@@ -18,6 +18,7 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -222,6 +223,7 @@ public final class GuestFsSync {
         syncGuestUser(rootfs, inst.effectiveUsername(), inst.shell, true);
         syncInstanceNixLinks(ctx, inst);
         syncResolvConf(ctx, rootfs);
+        syncHostsIpv4Pin(ctx, rootfs, inst);
         syncOpenGlDriverLink(rootfs);
         syncGlibcLoaderLink(rootfs);
         syncGlibcToolsLinks(rootfs);
@@ -1021,6 +1023,28 @@ public final class GuestFsSync {
                 try { Os.remove(rc.getPath()); } catch (Throwable ignored) {}
             }
             PosixFs.writeTextIfChanged(rc, sb.toString());
+        } catch (Throwable ignored) {}
+    }
+
+    private static void syncHostsIpv4Pin(Context ctx, File rootfs, Instance inst) {
+        String host = HostsPinLogic.hostOf(MirrorLogic.alpineBase(PrefsStore.effectiveMirror(ctx, inst)));
+        if (host == null) return;
+        InetAddress[] resolved;
+        try {
+            resolved = InetAddress.getAllByName(host);
+        } catch (Throwable ignored) {
+            return;
+        }
+        String content = HostsPinLogic.hostsPinContent(host, Arrays.asList(resolved));
+        if (content == null) return;
+        try {
+            File etc = new File(rootfs, "etc");
+            etc.mkdirs();
+            File hosts = new File(etc, "hosts");
+            if (PosixFs.isSymlink(hosts)) {
+                try { Os.remove(hosts.getPath()); } catch (Throwable ignored) {}
+            }
+            PosixFs.writeTextIfChanged(hosts, content);
         } catch (Throwable ignored) {}
     }
 }

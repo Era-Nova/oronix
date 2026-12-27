@@ -225,6 +225,11 @@ public final class InstanceProvisioner {
         if (new File(rootfs, "usr/bin/brotli").exists()) return;
         GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, inst.effectiveProxy(ctx),
             "apk update && apk add --no-cache brotli", 64 * 1024, cancel, null);
+        if (r.exitCode != 0 && HostsPinLogic.isNetworkLevelFailure(r.output)) {
+            FlakeAssetSync.syncRuntimeConfig(ctx, inst);
+            r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, inst.effectiveProxy(ctx),
+                "apk update && apk add --no-cache brotli", 64 * 1024, cancel, null);
+        }
         if (r.exitCode != 0) {
             throw GuestCommandRunner.guestCommandFailed(ctx, "apk", inst.id, r,
                 I18n.t(S.distro_err_install_brotli, NixCommonLogic.extractError(r.exitCode, r.output)));
@@ -640,9 +645,14 @@ public final class InstanceProvisioner {
         FlakeAssetSync.syncRuntimeConfig(ctx, inst);
 
         listener.onStage(I18n.t(S.distro_stage_install_nix_boot), 94);
-        runStageCmd(ctx, rootfs, inst.effectiveProxy(ctx),
-            "apk update && apk add --no-cache nix ca-certificates bash git coreutils xz tar brotli openssh-client-default && update-ca-certificates",
-            null, listener, 94);
+        String bootCmd = "apk update && apk add --no-cache nix ca-certificates bash git coreutils xz tar brotli openssh-client-default && update-ca-certificates";
+        try {
+            runStageCmd(ctx, rootfs, inst.effectiveProxy(ctx), bootCmd, null, listener, 94);
+        } catch (GuestCommandRunner.GuestCommandException e) {
+            if (!HostsPinLogic.isNetworkLevelFailure(e.getMessage())) throw e;
+            FlakeAssetSync.syncRuntimeConfig(ctx, inst);
+            runStageCmd(ctx, rootfs, inst.effectiveProxy(ctx), bootCmd, null, listener, 94);
+        }
         inst.shell = InstanceStore.detectShell(rootfs, "/bin/bash");
         FlakeAssetSync.syncRuntimeConfig(ctx, inst);
     }

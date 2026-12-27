@@ -70,6 +70,7 @@
   "distro.cutout_max_dp": "≤ %d dp 铺满",
   "distro.err_abi_missing_janux": "未找到或无法读取原生运行时组件 libjanux.so（当前架构：%s），请重新安装官方 arm64-v8a APK。",
   "distro.err_abi_translated_mismatch": "检测到宿主内核为 %1$s，但当前 Oronix 安装包仅包含 %2$s 原生二进制（Janux 无法在 ARM 转译层 / x86_64 模拟器下运行）。请在原生 arm64-v8a Android 10+ 设备上使用。",
+  "distro.err_apk_network_hint": "apk 网络层失败（常见为 IPv6 不可达或 DNS 异常）：Oronix 已将镜像钉为 IPv4 并重试一次。若仍失败，请检查网络、设置代理或在「镜像源」切换镜像。",
   "distro.err_cancelled": "操作已取消",
   "distro.err_create_dir": "无法创建目标目录: %s",
   "distro.err_dns": "DNS 解析失败：%s（请检查应用联网权限、私人 DNS，或在「设置 → HTTP 代理」填入代理）",

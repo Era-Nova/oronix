@@ -70,6 +70,7 @@
   "distro.cutout_max_dp": "Fill if ≤ %d dp",
   "distro.err_abi_missing_janux": "Native runtime binary (libjanux.so) is missing or corrupted on this %s device. Try reinstalling the official arm64-v8a APK.",
   "distro.err_abi_translated_mismatch": "Host kernel is %1$s, but this Oronix APK only ships %2$s native binaries (Janux cannot run under ARM translation / x86_64 emulators). Please use a native arm64-v8a Android 10+ device.",
+  "distro.err_apk_network_hint": "Network-level apk failure (often broken IPv6 or DNS): Oronix pinned the mirror to IPv4 and retried once. If it persists, check the network, set a proxy, or switch mirrors in Settings.",
   "distro.err_cancelled": "Operation cancelled",
   "distro.err_create_dir": "Unable to create target directory: %s",
   "distro.err_dns": "DNS resolution failed: %s (check app network permission, Private DNS, or set a proxy in Settings → Network)",

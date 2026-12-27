@@ -69,6 +69,8 @@
 - **Keep `base-oronix-packages` distinct from `nixpkgs-oronix-packages`**: sharing one GC root allows Store index refreshes to clobber the managed base pin.
 - **Isolate software Lavapipe ICDs from hardware shims**: `Instance.resolveEffectiveVkIcd()` falls back to `GuestConfigLogic.LVP_VK_ICD` (`lvp_icd.aarch64.json`) when no hardware pack is active (bypassing DRM-only `powervr_mesa`), while `isSoftwareVkIcdSpec()` strictly blocks Zink, `libzinkkopper.so`, Electron ANGLE-Vulkan, and `vGBM`.
 - **Keep PATs out of `nix.conf`**: writing `extra-access-tokens` to `0600` `/etc/nix/oronix-access-tokens.conf` keeps secrets out of `ConfigEditorActivity` while preserving user overrides in `nix.local.conf`.
+- **Pin the apk bootstrap mirror to IPv4 in the guest `/etc/hosts`**: musl returns DNS addresses in response order and libfetch connects without Happy-Eyeballs fallback, so AAAA-first CDNs (USTC/TUNA/NJU) stall or fail on networks whose IPv6 egress is blackholed (upstream: apk-tools#10862, docker-alpine#307).
+- **Retry apk stages once on the `temporary error` marker**: `HostsPinLogic` + `GuestFsSync.syncHostsIpv4Pin` write the mirror's IPv4 into `/etc/hosts` from `syncRuntimeConfig` (musl prefers hosts); both apk stages refresh runtime config and retry once on network-level failures.
 
 ## 5. Verification
 

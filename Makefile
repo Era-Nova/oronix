@@ -398,6 +398,7 @@ test-java:
 			app/java/today/honkai/oronix/core/UpdateManifestLogic.java \
 			app/java/today/honkai/oronix/distro/AppCompatLogic.java \
 			app/java/today/honkai/oronix/distro/DesktopEntryLogic.java \
+			app/java/today/honkai/oronix/distro/HostsPinLogic.java \
 			app/java/today/honkai/oronix/store/NixStoreLogic.java \
 			app/java/today/honkai/oronix/store/StoreFeaturedLogic.java \
 			app/java/today/honkai/oronix/template/BuiltinTemplates.java \
@@ -450,6 +451,7 @@ test-java:
 			app/test/today/honkai/oronix/core/UpdateManifestLogicTest.java \
 			app/test/today/honkai/oronix/distro/AppCompatLogicTest.java \
 			app/test/today/honkai/oronix/distro/DesktopEntryLogicTest.java \
+			app/test/today/honkai/oronix/distro/HostsPinLogicTest.java \
 			app/test/today/honkai/oronix/store/NixStoreLogicTest.java \
 			app/test/today/honkai/oronix/store/StoreFeaturedLogicTest.java \
 			app/test/today/honkai/oronix/template/ConfigBundleLogicTest.java \

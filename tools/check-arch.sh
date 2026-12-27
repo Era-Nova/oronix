@@ -243,6 +243,7 @@ PURE_JVM_FILES=(
     "$JAVA_ROOT/core/UpdateManifestLogic.java"
     "$JAVA_ROOT/distro/AppCompatLogic.java"
     "$JAVA_ROOT/distro/DesktopEntryLogic.java"
+    "$JAVA_ROOT/distro/HostsPinLogic.java"
     "$JAVA_ROOT/store/NixStoreLogic.java"
     "$JAVA_ROOT/store/StoreFeaturedLogic.java"
     "$JAVA_ROOT/template/BuiltinTemplates.java"

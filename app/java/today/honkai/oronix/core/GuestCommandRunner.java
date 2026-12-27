@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.PtyBridge;
 import today.honkai.oronix.S;
+import today.honkai.oronix.distro.HostsPinLogic;
 import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.DiagnosticsLogic;
 import today.honkai.oronix.platform.ReliabilityLogic;
@@ -272,6 +273,10 @@ public final class GuestCommandRunner {
             android.util.Log.w("Oronix.Distro", line);
             AppLogStore.append(cleanInst, AppLogStore.CAT_EVENT, "distro", line);
         }
-        return new GuestCommandException(exitCode, message, diag, inc);
+        String finalMessage = message;
+        if (message != null && HostsPinLogic.isNetworkLevelFailure(output)) {
+            finalMessage = message + "\n" + I18n.t(S.distro_err_apk_network_hint);
+        }
+        return new GuestCommandException(exitCode, finalMessage, diag, inc);
     }
 }

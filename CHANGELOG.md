@@ -40,6 +40,9 @@ Starting from `v0.3.1`, entries are grouped under both Chinese and English into 
 - 修复离线官方预设缓存中残留 `vkcube-wayland` 与旧实例缺失 `user-dirs.dirs` 兜底的问题
   - `TemplateLogic.readCustomApps()` 针对官方预设目录同步通过 `DesktopEntryLogic.migrateLegacyPresetCustomAppExec()` 将历史 `vkcube-wayland` 规范化为 `vkcube --wsi wayland`（保持第三方自定义目录原样不变）
   - 在 `GuestConfigLogic.buildFallbackUserDirsProfile()` 与 `GuestFsSync` 旧底座回退分支中补充幂等且 `set -eu` 安全的 `~/.config/user-dirs.dirs` 与标准 XDG 目录初始化，覆盖 v0.5.7 之前创建且尚未更新底座的实例
+- 修复 IPv6 出口不可达（黑洞）网络下创建实例时 Stage-0 apk 引导报「temporary error」失败的问题
+  - 引导前经 `HostsPinLogic` 将镜像主机解析出的 IPv4 钉入客体 `/etc/hosts`（musl 优先 hosts，规避 AAAA 优先 CDN 在 IPv6 黑洞网络下的挂起/失败），镜像为 IP 字面量或无 IPv4 时自动跳过
+  - 两条 apk 链路（Stage-0 引导与 brotli 补装）在网络层失败时自动刷新运行时配置并重试一次，失败对话框补充定向提示
 
 ### English
 
@@ -75,6 +78,9 @@ Starting from `v0.3.1`, entries are grouped under both Chinese and English into 
 - Normalize legacy `vkcube-wayland` in cached official preset catalogs and add `user-dirs.dirs` fallback for pre-v0.5.7 instances
   - Applies `DesktopEntryLogic.migrateLegacyPresetCustomAppExec()` in `TemplateLogic.readCustomApps()` for official catalogs so stale offline `presets-index.json` caches normalize `vkcube-wayland` to `vkcube --wsi wayland` without altering third-party catalogs
   - Adds an idempotent, `set -eu`-safe `GuestConfigLogic.buildFallbackUserDirsProfile()` snippet to `GuestFsSync`'s legacy profile fallback branch so pre-v0.5.7 instances initialize `~/.config/user-dirs.dirs` and standard XDG directories even before updating their managed base
+- Fixed Stage-0 apk bootstrap failing with "temporary error" on networks where IPv6 egress is blackholed
+  - `HostsPinLogic` + `GuestFsSync.syncHostsIpv4Pin` pin the apk mirror host's resolved IPv4 into the guest `/etc/hosts` (musl prefers hosts, avoiding AAAA-first CDN hangs on blackholed IPv6); IP-literal mirrors or hosts without IPv4 are skipped
+  - Both apk stages (Stage-0 bootstrap and brotli install) refresh runtime config and retry once on network-level failures, with a targeted hint in the error dialog
 
 ## v0.5.10 (2026-12-26)
 
