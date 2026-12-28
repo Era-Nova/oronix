@@ -181,6 +181,7 @@
   "store.avail_none_rollback": "已清理 · 不可回滚",
   "store.avail_remote_check": "已清理 · 联网检测",
   "store.avail_remote_refetch": "已清理 · 联网重拉",
+  "store.badge_channel": "频道",
   "store.badge_external": "外部",
   "store.badge_installed": "已装",
   "store.badge_source_changed": "源已变",

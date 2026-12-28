@@ -181,6 +181,7 @@
   "store.avail_none_rollback": "Cleaned · No rollback",
   "store.avail_remote_check": "Cleaned · Check online",
   "store.avail_remote_refetch": "Cleaned · Re-fetch",
+  "store.badge_channel": "Channel",
   "store.badge_external": "External",
   "store.badge_installed": "Installed",
   "store.badge_source_changed": "Source changed",

@@ -237,7 +237,9 @@ final class StoreListAdapter extends BaseAdapter {
         }
         h.nameTv.setText(pkg.displayTitle());
         boolean managed = pkg.isManaged();
-        h.revPillTv.setText(managed ? NixStoreLogic.shortRev(pkg.rev) : I18n.t(S.store_badge_external));
+        boolean channel = ChannelLogic.PACKAGES.sourceId().equals(pkg.sourceId);
+        h.revPillTv.setText(!managed ? I18n.t(S.store_badge_external)
+            : channel ? I18n.t(S.store_badge_channel) : NixStoreLogic.shortRev(pkg.rev));
         h.revPillTv.setTextColor(managed ? p.greenPillText : p.textSecondary);
         h.revPill.setBackground(managed ? h.greenPillBg : h.mutedPillBg);
 
@@ -259,7 +261,8 @@ final class StoreListAdapter extends BaseAdapter {
         }
 
         String sub = NixStoreLogic.storePathDisplayName(pkg.storePath);
-        if (managed && !NixStoreLogic.DEFAULT_SOURCE_ID.equals(pkg.sourceId)) sub += " · " + pkg.sourceId;
+        if (channel) sub += " · " + I18n.t(S.store_channel_source);
+        else if (managed && !NixStoreLogic.DEFAULT_SOURCE_ID.equals(pkg.sourceId)) sub += " · " + pkg.sourceId;
         if (!pkg.desktopKeys.isEmpty()) {
             int dn = pkg.desktopKeys.size();
             sub += I18n.p(S.store_app_count_one, S.store_app_count_other, dn, dn);
