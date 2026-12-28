@@ -187,6 +187,32 @@ public final class ChannelLogic {
         }
     }
 
+    /**
+     * What an installed package becomes in the current root: the same package again, or the packages of
+     * {@code splitTemplate} that replace a bundled preset.
+     */
+    public static final class Target {
+        public final List<Package> packages;
+        public final String splitTemplate;
+
+        private Target(List<Package> packages, String splitTemplate) {
+            this.packages = Collections.unmodifiableList(new ArrayList<>(packages));
+            this.splitTemplate = splitTemplate;
+        }
+
+        public static Target of(Package pkg) {
+            return new Target(Collections.singletonList(pkg), "");
+        }
+
+        public static Target split(String template, List<Package> packages) {
+            return new Target(packages, template);
+        }
+
+        public boolean isSplit() {
+            return !splitTemplate.isEmpty();
+        }
+    }
+
     /** The package a Store catalog item installs. */
     public static Package packageOf(StoreCatalogLogic.Item item) {
         return new Package(item.attr, item.out, item.drv, item.version);
@@ -201,6 +227,58 @@ public final class ChannelLogic {
         if (it != null) return packageOf(it);
         String out = outputs.get("packages." + attr);
         return out != null ? new Package(attr, out, "", "") : null;
+    }
+
+    /** Template id → the package attributes it installs, read from the root's {@link #TEMPLATES_JSON}. */
+    public static Map<String, List<String>> parseTemplatePackages(InputStream in) throws IOException {
+        JsonStream js = new JsonStream(in);
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        js.expect('{');
+        while (!js.tryConsume('}')) {
+            String id = js.readString();
+            js.expect(':');
+            List<String> attrs = new ArrayList<>();
+            js.expect('{');
+            while (!js.tryConsume('}')) {
+                String k = js.readString();
+                js.expect(':');
+                if ("packages".equals(k)) {
+                    js.expect('[');
+                    while (!js.tryConsume(']')) {
+                        attrs.add(js.readString());
+                        if (!js.tryConsume(',')) { js.expect(']'); break; }
+                    }
+                } else {
+                    js.skipValue(0);
+                }
+                if (!js.tryConsume(',')) { js.expect('}'); break; }
+            }
+            out.put(id, Collections.unmodifiableList(attrs));
+            if (!js.tryConsume(',')) { js.expect('}'); break; }
+        }
+        return out;
+    }
+
+    /** Template listing the packages of each preset the channel once served as one bundled package. */
+    private static final Map<String, String> BUNDLED_PRESETS = Map.of(
+        "preset-starter", "starter-desktop",
+        "preset-niri", "niri-desktop",
+        "preset-kde", "kde-desktop",
+        "preset-gpu-benchmark", "gpu-benchmark",
+        "preset-creative", "creative-suite",
+        "preset-dev", "dev-workspace",
+        "preset-vulkan-ai", "local-vulkan-ai",
+        "preset-box64-wine", "box64-wine",
+        "preset-cli", "cli-workspace");
+
+    /**
+     * The template whose packages replace an installed {@code oronix-preset-*} bundle at {@code storePath},
+     * or {@code null} when the path is no such bundle.
+     */
+    public static String bundledPresetTemplate(String storePath) {
+        if (!NixCommonLogic.isValidStorePath(storePath)) return null;
+        String name = storePath.substring(storePath.indexOf('-') + 1);
+        return name.startsWith("oronix-") ? BUNDLED_PRESETS.get(name.substring("oronix-".length())) : null;
     }
 
     /** GC root name → channel attribute of the base for {@code profile}. */

@@ -6,6 +6,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
@@ -25,6 +26,7 @@ public final class ChannelStore {
         public final Map<String, String> outputs;
         private final File dir;
         private StoreCatalogLogic.Catalog store;
+        private Map<String, List<String>> templatePackages;
 
         Channel(String root, long seq, Map<String, String> outputs, File dir) {
             this.root = root;
@@ -52,6 +54,16 @@ public final class ChannelStore {
                 }
             }
             return store;
+        }
+
+        /** Template id → package attributes from the root's {@link ChannelLogic#TEMPLATES_JSON}, parsed on first use. */
+        public Map<String, List<String>> templatePackages() throws IOException {
+            if (templatePackages == null) {
+                try (InputStream in = open(ChannelLogic.TEMPLATES_JSON)) {
+                    templatePackages = ChannelLogic.parseTemplatePackages(in);
+                }
+            }
+            return templatePackages;
         }
 
         /** The package named {@code attr}, or {@code null} when this root does not serve it. */

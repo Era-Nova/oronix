@@ -600,24 +600,35 @@ public final class NixStoreLogicTest {
                 + " '--unfree' '--replace-key' 'htop'\n").equals(rfCmd),
             "buildRestoreFlakeCmd delegates cleanly to nix-profile-op.sh: " + rfCmd);
         String spCmd = NixStoreLogic.buildInstallStorePathCmd("nix",
-            "/nix/store/ffffffffffffffffffffffffffffffff-htop-3.5.3", "", "htop", null);
+            Collections.singletonList("/nix/store/ffffffffffffffffffffffffffffffff-htop-3.5.3"),
+            Collections.emptyList(), "htop", null);
         check(("exec /bin/sh '/etc/oronix/scripts/nix-profile-op.sh' 'install-store-path'"
                 + " '--profile' '/nix/var/nix/profiles/oronix/nix/profile'"
                 + " '--store-path' '/nix/store/ffffffffffffffffffffffffffffffff-htop-3.5.3'"
                 + " '--replace-key' 'htop'\n").equals(spCmd),
             "buildInstallStorePathCmd delegates cleanly to nix-profile-op.sh: " + spCmd);
         String spDrvCmd = NixStoreLogic.buildInstallStorePathCmd("nix",
-            "/nix/store/ffffffffffffffffffffffffffffffff-obsidian-1.9",
-            "/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-obsidian-1.9.drv", "", null);
+            Collections.singletonList("/nix/store/ffffffffffffffffffffffffffffffff-obsidian-1.9"),
+            Collections.singletonList("/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-obsidian-1.9.drv"), "", null);
         check(("exec /bin/sh '/etc/oronix/scripts/nix-profile-op.sh' 'install-store-path'"
                 + " '--profile' '/nix/var/nix/profiles/oronix/nix/profile'"
                 + " '--store-path' '/nix/store/ffffffffffffffffffffffffffffffff-obsidian-1.9'"
                 + " '--drv' '/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-obsidian-1.9.drv'\n").equals(spDrvCmd),
             "buildInstallStorePathCmd passes the derivation of a package built on the device: " + spDrvCmd);
+        String splitCmd = NixStoreLogic.buildInstallStorePathCmd("nix", Arrays.asList(
+                "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-kitty-0.44", "/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-zenity-4.2"),
+            Collections.emptyList(), "oronix-preset-starter", null);
+        check(("exec /bin/sh '/etc/oronix/scripts/nix-profile-op.sh' 'install-store-path'"
+                + " '--profile' '/nix/var/nix/profiles/oronix/nix/profile'"
+                + " '--store-path' '/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-kitty-0.44'"
+                + " '--store-path' '/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-zenity-4.2'"
+                + " '--replace-key' 'oronix-preset-starter'\n").equals(splitCmd),
+            "buildInstallStorePathCmd installs several paths in place of a bundle: " + splitCmd);
         boolean badDrv = false;
         try {
-            NixStoreLogic.buildInstallStorePathCmd("nix", "/nix/store/ffffffffffffffffffffffffffffffff-obsidian-1.9",
-                "obsidian.drv", "", null);
+            NixStoreLogic.buildInstallStorePathCmd("nix",
+                Collections.singletonList("/nix/store/ffffffffffffffffffffffffffffffff-obsidian-1.9"),
+                Collections.singletonList("obsidian.drv"), "", null);
         } catch (IllegalArgumentException e) {
             badDrv = true;
         }
@@ -685,8 +696,8 @@ public final class NixStoreLogicTest {
         NixStoreLogic.InstalledPkg pkgChannel = installedPkg("channel:packages", "wm-niri", "",
             "/nix/store/66666666666666666666666666666666-oronix-wm-niri-0.1.0", Collections.emptyList(), "wm-niri",
             "0.1.0", "", "", false, Collections.emptyList());
-        ChannelLogic.Package niriTarget = new ChannelLogic.Package("wm-niri",
-            "/nix/store/77777777777777777777777777777777-oronix-wm-niri-0.2.0", "", "0.2.0");
+        ChannelLogic.Target niriTarget = ChannelLogic.Target.of(new ChannelLogic.Package("wm-niri",
+            "/nix/store/77777777777777777777777777777777-oronix-wm-niri-0.2.0", "", "0.2.0"));
         NixStoreLogic.UpdateSummary channelUs = NixStoreLogic.classifyUpdates(Collections.singletonList(
             new NixStoreLogic.UpdateCandidate(pkgChannel, null, null,
                 new NixStoreLogic.PkgRow("wm-niri", "wm-niri", "0.2.0", false, ""), false, true, niriTarget)));
@@ -800,7 +811,8 @@ public final class NixStoreLogicTest {
             "buildRestoreFlakeCmd emits --priority and --replace-key: " + prioRestore);
 
         String prioStorePath = NixStoreLogic.buildInstallStorePathCmd("nix",
-            "/nix/store/ffffffffffffffffffffffffffffffff-flutter-3.50.3", "", "flutter", 6);
+            Collections.singletonList("/nix/store/ffffffffffffffffffffffffffffffff-flutter-3.50.3"),
+            Collections.emptyList(), "flutter", 6);
         check(prioStorePath.contains("'install-store-path'") && prioStorePath.contains("'--priority' '6'")
             && prioStorePath.contains("'--replace-key' 'flutter'"),
             "buildInstallStorePathCmd emits --priority and --replace-key: " + prioStorePath);
@@ -826,7 +838,8 @@ public final class NixStoreLogicTest {
             () -> NixStoreLogic.buildInstallCmd("nix", def.flakeRef(true), "bad^attr", false, false, false, "", "", null),
             () -> NixStoreLogic.buildRestoreFlakeCmd("nix", "", "htop", false, "", null),
             () -> NixStoreLogic.buildRestoreFlakeCmd("nix", def.flakeRef(true), "bad attr", false, "", null),
-            () -> NixStoreLogic.buildInstallStorePathCmd("nix", "/tmp/not-store", "", "", null),
+            () -> NixStoreLogic.buildInstallStorePathCmd("nix", Collections.singletonList("/tmp/not-store"),
+                Collections.emptyList(), "", null),
             () -> NixStoreLogic.buildRemoveCmd("nix", ""),
             () -> NixStoreLogic.buildRemoveCmd("nix", "bad\nkey"),
             () -> NixStoreLogic.buildRemoveCmd("nix", "bad\0key"));

@@ -39,8 +39,9 @@ validate_store_path() {
   esac
 }
 
+# Installs every target (none contains whitespace) into one new profile generation.
 run_profile_install() {
-  _target="$1"
+  _targets="$*"
   set -- profile install --max-jobs 0 --offline --option flake-registry ''
   if [ "$ALLOW_UNFREE" -eq 1 ]; then
     set -- "$@" --impure
@@ -48,7 +49,8 @@ run_profile_install() {
   if [ "$HAS_PRIO" -eq 1 ]; then
     set -- "$@" --priority "$PRIO"
   fi
-  set -- "$@" --profile "$PROF" "$_target"
+  # shellcheck disable=SC2086
+  set -- "$@" --profile "$PROF" $_targets
   if [ "$ALLOW_UNFREE" -eq 1 ]; then
     NIXPKGS_ALLOW_UNFREE=1 nix "$@"
   else
@@ -57,11 +59,10 @@ run_profile_install() {
 }
 
 safe_replace_install() {
-  _target="$1"
   OLD_PROF=$(readlink "$PROF" 2>/dev/null || true)
   nix profile remove --profile "$PROF" "$REPLACE_KEY" || true
   rc=0
-  run_profile_install "$_target" || rc=$?
+  run_profile_install "$@" || rc=$?
   if [ "$rc" -ne 0 ]; then
     if [ -n "$OLD_PROF" ] && [ "$(readlink "$PROF" 2>/dev/null || true)" != "$OLD_PROF" ]; then
       nix profile rollback --profile "$PROF" >/dev/null 2>&1 || true
@@ -125,7 +126,7 @@ run_build_restore_offline() {
 
 PROF=""
 TARGET=""
-STORE_PATH=""
+STORE_PATHS=""
 KEY=""
 MODE=""
 ALLOW_UNFREE=0
@@ -134,7 +135,7 @@ HAS_PRIO=0
 PRIO=""
 REPLACE_KEY=""
 EXISTING_PATH=""
-DRV=""
+DRVS=""
 
 case "$OP" in
   install)
@@ -229,32 +230,40 @@ case "$OP" in
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --profile) [ "$#" -ge 2 ] || { echo 'missing --profile value' >&2; exit 2; }; PROF="$2"; shift 2 ;;
-        --store-path) [ "$#" -ge 2 ] || { echo 'missing --store-path value' >&2; exit 2; }; STORE_PATH="$2"; shift 2 ;;
+        --store-path) [ "$#" -ge 2 ] || { echo 'missing --store-path value' >&2; exit 2; }; STORE_PATHS="$STORE_PATHS $2"; shift 2 ;;
         --priority) [ "$#" -ge 2 ] || { echo 'missing --priority value' >&2; exit 2; }; HAS_PRIO=1; PRIO="$2"; shift 2 ;;
         --replace-key) [ "$#" -ge 2 ] || { echo 'missing --replace-key value' >&2; exit 2; }; REPLACE_KEY="$2"; shift 2 ;;
-        --drv) [ "$#" -ge 2 ] || { echo 'missing --drv value' >&2; exit 2; }; DRV="$2"; shift 2 ;;
+        --drv) [ "$#" -ge 2 ] || { echo 'missing --drv value' >&2; exit 2; }; DRVS="$DRVS $2"; shift 2 ;;
         *) echo "unknown install-store-path option: $1" >&2; exit 2 ;;
       esac
     done
     [ -n "$PROF" ] || { echo 'missing --profile' >&2; exit 2; }
-    validate_store_path "$STORE_PATH" || { echo "invalid --store-path: $STORE_PATH" >&2; exit 2; }
-    if [ -n "$DRV" ]; then
-      validate_store_path "$DRV" || { echo "invalid --drv: $DRV" >&2; exit 2; }
-    fi
+    [ -n "$STORE_PATHS" ] || { echo 'missing --store-path' >&2; exit 2; }
+    for p in $STORE_PATHS; do
+      validate_store_path "$p" || { echo "invalid --store-path: $p" >&2; exit 2; }
+    done
+    for d in $DRVS; do
+      validate_store_path "$d" || { echo "invalid --drv: $d" >&2; exit 2; }
+    done
     if [ "$HAS_PRIO" -eq 1 ]; then
       validate_int "$PRIO" || { echo "invalid --priority: $PRIO" >&2; exit 2; }
     fi
     mkdir -p "$(dirname "$PROF")"
-    if [ -n "$DRV" ]; then
-      build_drv_outputs "$DRV"
-    fi
-    realise_substituted "$STORE_PATH"
+    for d in $DRVS; do
+      build_drv_outputs "$d"
+    done
+    for p in $STORE_PATHS; do
+      realise_substituted "$p"
+    done
+    # shellcheck disable=SC2086
     if [ -n "$REPLACE_KEY" ]; then
-      safe_replace_install "$STORE_PATH"
+      safe_replace_install $STORE_PATHS
     else
-      run_profile_install "$STORE_PATH"
+      run_profile_install $STORE_PATHS
     fi
-    printf 'ORONIX_STORE_PATH=%s\n' "$STORE_PATH"
+    for p in $STORE_PATHS; do
+      printf 'ORONIX_STORE_PATH=%s\n' "$p"
+    done
     ;;
 
   remove)

@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
-import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.distro.AppCatalog;
@@ -142,7 +141,9 @@ final class StoreBatchUpdateHelper {
                     progress.onStage(I18n.t(S.store_batch_preflight_step, idx, total, title), pct);
 
                     if (c.target != null) {
-                        items.add(new PreflightItem(c, null, null, STATUS_READY, I18n.t(S.store_channel_source), -1L));
+                        String note = c.target.isSplit() ? I18n.t(S.store_split_into, c.target.packages.size())
+                            : I18n.t(S.store_channel_source);
+                        items.add(new PreflightItem(c, null, null, STATUS_READY, note, -1L));
                         continue;
                     }
                     String prevErr = sourceFetchErrs.get(c.spec.id);
@@ -422,9 +423,13 @@ final class StoreBatchUpdateHelper {
                         ? S.store_batch_preflight_step : S.store_batch_running_step, idx, qSize, title), basePct);
 
                     try {
+                        if (it.cand.target != null && it.cand.target.isSplit()) {
+                            NixStoreRepo.splitBundle(app, inst, it.cand.pkg, it.cand.target, cancel, onStepLine);
+                            succeeded.add(title + " (" + I18n.t(S.store_split_into, it.cand.target.packages.size()) + ")");
+                            continue;
+                        }
                         if (it.cand.target != null) {
-                            NixStoreRepo.installStorePath(app, inst, ChannelLogic.PACKAGES.sourceId(),
-                                it.cand.target, null, cancel, onStepLine);
+                            NixStoreRepo.installStorePath(app, inst, it.cand.target.packages.get(0), null, cancel, onStepLine);
                             String verDelta = formatVersionDelta(it.cand);
                             succeeded.add(verDelta.isEmpty() ? title : (title + " (" + verDelta + ")"));
                             continue;

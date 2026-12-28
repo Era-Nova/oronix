@@ -81,6 +81,19 @@ public final class ChannelLogicTest {
         checkRejected(() -> ChannelLogic.parseOutputs(new ByteArrayInputStream(
             "{\"core\":\"/tmp/x\"}".getBytes(StandardCharsets.UTF_8))), "output that is not a store path");
 
+        Map<String, java.util.List<String>> tpl = ChannelLogic.parseTemplatePackages(new ByteArrayInputStream((
+            "{\"kde-desktop\":{\"base\":\"desktop\",\"packages\":[\"dolphin\",\"kdialog\"],"
+                + "\"name\":{\"en\":\"KDE\"}},\"minimal\":{\"base\":\"cli\"}}").getBytes(StandardCharsets.UTF_8)));
+        check(Arrays.asList("dolphin", "kdialog").equals(tpl.get("kde-desktop")), "template packages read in order");
+        check(tpl.get("minimal").isEmpty(), "template without packages lists none");
+
+        check("starter-desktop".equals(ChannelLogic.bundledPresetTemplate(
+            "/nix/store/i3aizra1rzg9877w17h1cd1hcv7zxs22-oronix-preset-starter")), "bundled preset maps to its template");
+        check(ChannelLogic.bundledPresetTemplate("/nix/store/i3aizra1rzg9877w17h1cd1hcv7zxs22-oronix-preset-office-fonts") == null,
+            "preset without a template is no split");
+        check(ChannelLogic.bundledPresetTemplate("/nix/store/i3aizra1rzg9877w17h1cd1hcv7zxs22-kitty-0.44") == null,
+            "ordinary package is no bundled preset");
+
         check(Arrays.asList("runtime", "config").equals(
             new java.util.ArrayList<>(ChannelLogic.baseAttrs("cli").keySet())), "cli base links");
         check("bases.desktop.opengl-driver".equals(ChannelLogic.baseAttrs("desktop").get("opengl-driver")),

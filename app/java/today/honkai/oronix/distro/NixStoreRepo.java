@@ -207,10 +207,10 @@ public final class NixStoreRepo {
         public final NixStoreLogic.PkgRow row;
         public final boolean sameVersion;
         public final boolean isForward;
-        public final ChannelLogic.Package target;
+        public final ChannelLogic.Target target;
 
         UpdateInfo(NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceState state,
-                   NixStoreLogic.PkgRow row, boolean sameVersion, boolean isForward, ChannelLogic.Package target) {
+                   NixStoreLogic.PkgRow row, boolean sameVersion, boolean isForward, ChannelLogic.Target target) {
             this.spec = spec;
             this.state = state;
             this.row = row;
@@ -847,15 +847,48 @@ public final class NixStoreRepo {
 
     /**
      * Installs a channel package by store path, substituting it from the configured caches (building its
-     * {@code drv} on the device first when it has one), and records it as {@code attr} of {@code sourceId};
-     * an earlier install of the same item is replaced in place.
+     * {@code drv} on the device first when it has one); an earlier install of the same attribute is replaced in place.
      */
-    public static NixStoreLogic.InstalledPkg installStorePath(Context ctx, Instance inst, String sourceId,
-                                                              ChannelLogic.Package pkg, Integer profilePriority,
+    public static NixStoreLogic.InstalledPkg installStorePath(Context ctx, Instance inst, ChannelLogic.Package pkg,
+                                                              Integer profilePriority,
                                                               HttpClient.CancelToken cancel,
                                                               Consumer<String> onStatus) throws IOException {
-        String attr = pkg.attr;
-        String storePath = pkg.out;
+        return installStorePaths(ctx, inst, Collections.singletonList(pkg), null, profilePriority, cancel, onStatus)
+            .get(0);
+    }
+
+    /**
+     * Replaces the bundled preset {@code bundle} with the packages of the split {@code target} in one profile
+     * generation, skipping packages the instance already has; a failed install restores the bundle.
+     */
+    public static List<NixStoreLogic.InstalledPkg> splitBundle(Context ctx, Instance inst,
+                                                               NixStoreLogic.InstalledPkg bundle,
+                                                               ChannelLogic.Target target,
+                                                               HttpClient.CancelToken cancel,
+                                                               Consumer<String> onStatus) throws IOException {
+        Set<String> have = new HashSet<>();
+        for (NixStoreLogic.InstalledPkg p : listInstalled(ctx, inst)) {
+            if (p.profileKey.equals(bundle.profileKey)) continue;
+            if (!p.attr.isEmpty()) have.add(NixStoreLogic.stripSystemAttrPrefix(p.attr));
+            if (!p.manifestAttrPath.isEmpty()) have.add(NixStoreLogic.stripSystemAttrPrefix(p.manifestAttrPath));
+        }
+        List<ChannelLogic.Package> todo = new ArrayList<>();
+        for (ChannelLogic.Package q : target.packages) if (!have.contains(q.attr)) todo.add(q);
+        if (todo.isEmpty()) {
+            removePackage(ctx, inst, bundle, cancel, onStatus);
+            return Collections.emptyList();
+        }
+        return installStorePaths(ctx, inst, todo, bundle, null, cancel, onStatus);
+    }
+
+    /** Installs {@code pkgs} in one profile generation, replacing {@code bundle} or else each package's earlier install. */
+    private static List<NixStoreLogic.InstalledPkg> installStorePaths(Context ctx, Instance inst,
+                                                                      List<ChannelLogic.Package> pkgs,
+                                                                      NixStoreLogic.InstalledPkg bundle,
+                                                                      Integer profilePriority,
+                                                                      HttpClient.CancelToken cancel,
+                                                                      Consumer<String> onStatus) throws IOException {
+        String sourceId = ChannelLogic.PACKAGES.sourceId();
         SharedNixStore.ensureSharedNix(ctx);
         FlakeAssetSync.syncRuntimeConfig(ctx, inst);
         String safeId = SharedNixStore.safeNixId(inst.id);
@@ -867,12 +900,19 @@ public final class NixStoreRepo {
                 SharedNixStore.syncInstanceNixLinks(ctx, inst);
                 Map<String, NixStoreLogic.ProfileElem> before = readManifest(rootfs, safeId);
                 List<NixStoreLogic.InstalledPkg> mergedBefore = NixStoreLogic.mergeInstalled(readInstalled(inst), before);
-                NixStoreLogic.InstalledPkg prev = findExistingPkg(mergedBefore, sourceId, attr);
-                String replaceKey = prev != null ? prev.profileKey : "";
+                NixStoreLogic.InstalledPkg prev = bundle == null && pkgs.size() == 1
+                    ? findExistingPkg(mergedBefore, sourceId, pkgs.get(0).attr) : null;
+                String replaceKey = bundle != null ? bundle.profileKey : prev != null ? prev.profileKey : "";
                 Integer effPriority = resolveEffectivePriority(profilePriority, before, replaceKey);
-                status(onStatus, I18n.t(pkg.drv.isEmpty() ? S.repo_stage_cache_dl_install : S.repo_stage_local_build_install));
+                List<String> outs = new ArrayList<>();
+                List<String> drvs = new ArrayList<>();
+                for (ChannelLogic.Package q : pkgs) {
+                    outs.add(q.out);
+                    if (!q.drv.isEmpty()) drvs.add(q.drv);
+                }
+                status(onStatus, I18n.t(drvs.isEmpty() ? S.repo_stage_cache_dl_install : S.repo_stage_local_build_install));
                 GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, inst.effectiveProxy(ctx),
-                    NixStoreLogic.buildInstallStorePathCmd(safeId, storePath, pkg.drv, replaceKey, effPriority),
+                    NixStoreLogic.buildInstallStorePathCmd(safeId, outs, drvs, replaceKey, effPriority),
                     MAX_CMD_BYTES, cancel, onStatus);
                 if (r.exitCode != 0) {
                     NixCommonLogic.ProfileConflict conflict = NixCommonLogic.parseProfileConflict(r.output);
@@ -883,21 +923,25 @@ public final class NixStoreRepo {
                         NixStoreLogic.extractError(r.exitCode, r.output));
                 }
                 Map<String, NixStoreLogic.ProfileElem> after = readManifest(rootfs, safeId);
-                List<String> paths = Collections.singletonList(storePath);
-                String profileKey = findProfileKey(before.keySet(), after, paths, replaceKey);
-                NixStoreLogic.ProfileElem elem = after.get(profileKey);
-                List<String> desktopKeys = scanDesktopKeys(rootfs,
-                    elem != null && !elem.storePaths.isEmpty() ? elem.storePaths : paths);
-                int livePriority = elem != null ? elem.priority
-                    : (effPriority != null ? NixCommonLogic.clampProfilePriority(effPriority) : NixStoreLogic.DEFAULT_PROFILE_PRIORITY);
-                NixStoreLogic.InstalledPkg entry = new NixStoreLogic.InstalledPkg(
-                    sourceId, attr, "", storePath, desktopKeys, profileKey, pkg.version, "", "", !pkg.drv.isEmpty(),
-                    NixStoreLogic.pushPkgHistory(prev, storePath, System.currentTimeMillis()),
-                    "", "", livePriority);
-                upsertInstalledEntry(inst, entry, replaceKey);
+                List<NixStoreLogic.InstalledPkg> entries = new ArrayList<>();
+                for (ChannelLogic.Package q : pkgs) {
+                    List<String> paths = Collections.singletonList(q.out);
+                    String profileKey = findProfileKey(before.keySet(), after, paths, prev != null ? replaceKey : "");
+                    NixStoreLogic.ProfileElem elem = after.get(profileKey);
+                    List<String> desktopKeys = scanDesktopKeys(rootfs,
+                        elem != null && !elem.storePaths.isEmpty() ? elem.storePaths : paths);
+                    int livePriority = elem != null ? elem.priority
+                        : (effPriority != null ? NixCommonLogic.clampProfilePriority(effPriority) : NixStoreLogic.DEFAULT_PROFILE_PRIORITY);
+                    NixStoreLogic.InstalledPkg entry = new NixStoreLogic.InstalledPkg(
+                        sourceId, q.attr, "", q.out, desktopKeys, profileKey, q.version, "", "", !q.drv.isEmpty(),
+                        NixStoreLogic.pushPkgHistory(prev, q.out, System.currentTimeMillis()),
+                        "", "", livePriority);
+                    upsertInstalledEntry(inst, entry, replaceKey);
+                    entries.add(entry);
+                }
                 FlakeAssetSync.syncRuntimeConfig(ctx, inst);
                 AppCatalog.invalidate(inst.id);
-                return entry;
+                return entries;
             } finally {
                 SharedNixStore.exitNixLock();
             }
@@ -989,7 +1033,8 @@ public final class NixStoreRepo {
                 }
                 if (conflict == null && (r == null || r.exitCode != 0)) {
                     r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy,
-                        NixStoreLogic.buildInstallStorePathCmd(safeId, target.storePath, "", replaceKey, effPriority),
+                        NixStoreLogic.buildInstallStorePathCmd(safeId, Collections.singletonList(target.storePath),
+                            Collections.emptyList(), replaceKey, effPriority),
                         MAX_CMD_BYTES, cancel, onStatus);
                     if (r.exitCode != 0) {
                         conflict = NixCommonLogic.parseProfileConflict(r.output);
@@ -1162,7 +1207,10 @@ public final class NixStoreRepo {
         return out;
     }
 
-    /** Channel packages whose store path moved in the current packages channel root. */
+    /**
+     * Channel packages whose store path moved in the current packages channel root, and bundled presets,
+     * which split into their template's packages.
+     */
     private static void addChannelUpdates(Context ctx, List<NixStoreLogic.InstalledPkg> installed,
                                           Map<String, UpdateInfo> out) {
         String sid = ChannelLogic.PACKAGES.sourceId();
@@ -1170,12 +1218,28 @@ public final class NixStoreRepo {
             ChannelStore.Channel channel = SharedNixStore.channel(ctx, ChannelLogic.PACKAGES).current();
             if (channel == null) return;
             for (NixStoreLogic.InstalledPkg p : installed) {
-                if (p.profileKey.isEmpty() || !sid.equals(p.sourceId)) continue;
+                if (p.profileKey.isEmpty()) continue;
+                String template = ChannelLogic.bundledPresetTemplate(p.storePath);
+                if (template != null) {
+                    List<String> attrs = channel.templatePackages().get(template);
+                    if (attrs == null) continue;
+                    List<ChannelLogic.Package> parts = new ArrayList<>();
+                    for (String a : attrs) {
+                        ChannelLogic.Package q = channel.pkg(a);
+                        if (q != null) parts.add(q);
+                    }
+                    NixStoreLogic.PkgRow row = new NixStoreLogic.PkgRow(p.displayTitle(), p.displayTitle(), "", false, "");
+                    out.put(p.profileKey, new UpdateInfo(null, null, row, false, true,
+                        ChannelLogic.Target.split(template, parts)));
+                    continue;
+                }
+                if (!sid.equals(p.sourceId)) continue;
                 ChannelLogic.Package target = channel.pkg(p.attr);
                 if (target == null || target.out.equals(p.storePath)) continue;
                 NixStoreLogic.PkgRow row = new NixStoreLogic.PkgRow(target.attr, target.attr, target.version,
                     !target.drv.isEmpty(), "");
-                out.put(p.profileKey, new UpdateInfo(null, null, row, NixStoreLogic.isSameVersion(p, row), true, target));
+                out.put(p.profileKey, new UpdateInfo(null, null, row, NixStoreLogic.isSameVersion(p, row), true,
+                    ChannelLogic.Target.of(target)));
             }
         } catch (IOException e) {
             Log.w(TAG, "packages channel unreadable", e);

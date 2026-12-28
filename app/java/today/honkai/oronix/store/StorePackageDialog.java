@@ -14,6 +14,7 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
@@ -543,9 +544,19 @@ final class StorePackageDialog {
         String title = I18n.t(pkg.drv.isEmpty() ? S.store_op_install : S.store_op_build_install, name);
         act.runCancellableOp(title, (cancel, onStatus) ->
             NixStoreRepo.installStorePath(act.getApplicationContext(), act.instance,
-                ChannelLogic.PACKAGES.sourceId(), pkg, profilePriority, cancel, onStatus),
+                pkg, profilePriority, cancel, onStatus),
             entry -> onInstalled(act, entry),
             err -> handleConflictOrError(act, name, err, prio -> startChannelInstall(act, pkg, name, prio)));
+    }
+
+    private static void startSplit(StoreActivity act, NixStoreLogic.InstalledPkg bundle, ChannelLogic.Target target) {
+        String name = bundle.displayTitle();
+        act.runCancellableOp(I18n.t(S.store_op_split, name), (cancel, onStatus) ->
+            NixStoreRepo.splitBundle(act.getApplicationContext(), act.instance, bundle, target, cancel, onStatus),
+            entries -> {
+                Toast.makeText(act, I18n.t(S.store_split_done_toast, name, entries.size()), Toast.LENGTH_SHORT).show();
+                act.reloadStateAsync();
+            });
     }
 
     private static void onInstalled(StoreActivity act, NixStoreLogic.InstalledPkg entry) {
@@ -646,14 +657,22 @@ final class StorePackageDialog {
         box.addView(infoTv);
 
         UiKit.StyledDialog sd = StoreUi.scrollDialog(act, p, pkg.displayTitle(), box, 0.6f);
-        if (upd != null && upd.target != null) {
+        if (upd != null && upd.target != null && upd.target.isSplit()) {
+            List<String> attrs = new ArrayList<>();
+            for (ChannelLogic.Package q : upd.target.packages) attrs.add(q.attr);
+            box.addView(StoreUi.actionRow(act, p, I18n.t(S.store_split_into, attrs.size()),
+                I18n.t(S.store_split_sub, TextUtils.join(", ", attrs)), true, v -> {
+                sd.dismiss();
+                startSplit(act, pkg, upd.target);
+            }));
+        } else if (upd != null && upd.target != null) {
             String title = upd.sameVersion ? I18n.t(S.store_update_install)
                 : I18n.t(S.store_update_to, upd.row.version);
             String sub = upd.sameVersion ? I18n.t(S.store_same_ver_rev_changed)
                 : I18n.t(S.store_info_source, I18n.t(S.store_channel_source));
             box.addView(StoreUi.actionRow(act, p, title, sub, true, v -> {
                 sd.dismiss();
-                startChannelInstall(act, upd.target, pkg.displayTitle(), null);
+                startChannelInstall(act, upd.target.packages.get(0), pkg.displayTitle(), null);
             }));
         } else if (upd != null) {
             String title = !upd.sameVersion

@@ -1045,7 +1045,7 @@ public final class TemplateApplyHelper {
                 });
                 try {
                     if (it.channel != null) {
-                        NixStoreRepo.installStorePath(app, inst, ChannelLogic.PACKAGES.sourceId(), it.channel,
+                        NixStoreRepo.installStorePath(app, inst, it.channel,
                             null, cancel, onStepLine);
                         succeeded.add(it.pkg.attr);
                         continue;

@@ -513,7 +513,7 @@ public final class NixStoreLogic {
 
     /**
      * An installed package with a different build available: either {@code row.attr} evaluated from
-     * {@code spec} at {@code state}, or the channel package {@code target} (then {@code spec} and
+     * {@code spec} at {@code state}, or the packages-channel {@code target} (then {@code spec} and
      * {@code state} are null).
      */
     public static final class UpdateCandidate {
@@ -523,10 +523,10 @@ public final class NixStoreLogic {
         public final PkgRow row;
         public final boolean sameVersion;
         public final boolean isForward;
-        public final ChannelLogic.Package target;
+        public final ChannelLogic.Target target;
 
         public UpdateCandidate(InstalledPkg pkg, SourceSpec spec, SourceState state,
-                               PkgRow row, boolean sameVersion, boolean isForward, ChannelLogic.Package target) {
+                               PkgRow row, boolean sameVersion, boolean isForward, ChannelLogic.Target target) {
             this.pkg = pkg;
             this.spec = spec;
             this.state = state;
@@ -1433,16 +1433,20 @@ public final class NixStoreLogic {
      * Substitutes {@code storePath} (after building {@code drv} on the device when it is non-empty) and
      * installs it into the instance profile.
      */
-    public static String buildInstallStorePathCmd(String safeId, String storePath, String drv,
+    /** Installs {@code storePaths} into one profile generation, building the outputs of {@code drvs} first. */
+    public static String buildInstallStorePathCmd(String safeId, List<String> storePaths, List<String> drvs,
                                                   String replaceProfileKey, Integer profilePriority) {
-        if (!isValidStorePath(storePath)) throw new IllegalArgumentException("invalid storePath");
+        if (storePaths.isEmpty()) throw new IllegalArgumentException("no store paths");
         List<String> args = new ArrayList<>();
         args.add("install-store-path");
         args.add("--profile");
         args.add(MirrorLogic.nixInstanceProfilePath(safeId));
-        args.add("--store-path");
-        args.add(storePath);
-        if (!drv.isEmpty()) {
+        for (String path : storePaths) {
+            if (!isValidStorePath(path)) throw new IllegalArgumentException("invalid storePath");
+            args.add("--store-path");
+            args.add(path);
+        }
+        for (String drv : drvs) {
             if (!isValidStorePath(drv)) throw new IllegalArgumentException("invalid drv");
             args.add("--drv");
             args.add(drv);
