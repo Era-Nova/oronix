@@ -291,25 +291,25 @@ public final class TemplateLogicTest {
         check(kdeMiss.missing.isEmpty() && kdeMiss.alreadyInstalled.size() == 1,
             "selectMissingPackages detects installed preset-kde");
 
-        /* 6. Disabled linked honkai cache detection */
+        /* 6. Disabled linked cache detection */
         List<NixStoreLogic.SourceSpec> linkedSources = Collections.singletonList(
             new NixStoreLogic.SourceSpec("community-flake", "Community", NixStoreLogic.SOURCE_TYPE_FLAKE,
-                "github:community/flake", "", "", MirrorLogic.EXTRA_CACHE_ID_HONKAI, false));
-        MirrorLogic.ExtraCacheSpec honkaiEnabled = MirrorLogic.BUILTIN_HONKAI_CACHE;
+                "github:community/flake", "", "", "honkai", false));
+        MirrorLogic.ExtraCacheSpec honkaiEnabled = NixStoreLogic.QRZBING_NUR_SUGGESTION.cache;
         MirrorLogic.ExtraCacheSpec honkaiDisabled = new MirrorLogic.ExtraCacheSpec(
             honkaiEnabled.id, honkaiEnabled.name, honkaiEnabled.url,
-            honkaiEnabled.publicKey, honkaiEnabled.priority, false, true);
+            honkaiEnabled.publicKey, honkaiEnabled.priority, false);
 
         check(TemplateLogic.collectDisabledLinkedCaches(
                 kde, linkedSources, Collections.singletonList(honkaiEnabled)).isEmpty(),
             "enabled honkai cache needs no prompt");
         List<MirrorLogic.ExtraCacheSpec> kdeDisabled = TemplateLogic.collectDisabledLinkedCaches(
             kde, linkedSources, Collections.singletonList(honkaiDisabled));
-        check(kdeDisabled.size() == 1 && MirrorLogic.EXTRA_CACHE_ID_HONKAI.equals(kdeDisabled.get(0).id),
+        check(kdeDisabled.size() == 1 && "honkai".equals(kdeDisabled.get(0).id),
             "disabled honkai cache detected for a package from a linked source");
         List<MirrorLogic.ExtraCacheSpec> wpsDisabled = TemplateLogic.collectDisabledLinkedCaches(
             wps, linkedSources, Collections.singletonList(honkaiDisabled));
-        check(wpsDisabled.size() == 1 && MirrorLogic.EXTRA_CACHE_ID_HONKAI.equals(wpsDisabled.get(0).id),
+        check(wpsDisabled.size() == 1 && "honkai".equals(wpsDisabled.get(0).id),
             "disabled honkai cache deduplicated across packages of one source");
 
         /* 7. deduplicateInstanceName & formatPackageSummary */

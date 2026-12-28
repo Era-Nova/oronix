@@ -88,11 +88,23 @@ public final class NixStoreLogic {
 
     }
 
-    /** Third-party flake the Sources page offers to prefill; adding it stays the user's choice. */
-    public static final SourceSpec QRZBING_NUR_SUGGESTION = new SourceSpec("", "qrzbing/nur-packages",
-        SOURCE_TYPE_FLAKE, "github:qrzbing/nur-packages",
-        "https://raw.githubusercontent.com/qrzbing/nur-packages/main/store/index.json", "",
-        MirrorLogic.EXTRA_CACHE_ID_HONKAI, false);
+    /** A third-party flake the Sources page offers to prefill, with the binary cache its packages are built into. */
+    public static final class Suggestion {
+        public final SourceSpec source;
+        public final MirrorLogic.ExtraCacheSpec cache;
+
+        Suggestion(SourceSpec source, MirrorLogic.ExtraCacheSpec cache) {
+            this.source = source;
+            this.cache = cache;
+        }
+    }
+
+    /** Adding it stays the user's choice; adding it also adds and enables its cache. */
+    public static final Suggestion QRZBING_NUR_SUGGESTION = new Suggestion(
+        new SourceSpec("", "qrzbing/nur-packages", SOURCE_TYPE_FLAKE, "github:qrzbing/nur-packages",
+            "https://raw.githubusercontent.com/qrzbing/nur-packages/main/store/index.json", "", "honkai", false),
+        new MirrorLogic.ExtraCacheSpec("honkai", "Honkai Cachix", "https://honkai.cachix.org",
+            "honkai.cachix.org-1:pl519y6s+PfkAR9Iqwsy5o5e+wjE2AZZrG9qB0SMrm8=", 0, true));
 
     public static List<SourceSpec> builtinSources() {
         return Collections.singletonList(SourceSpec.nixosUnstable());

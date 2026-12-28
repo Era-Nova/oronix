@@ -34,7 +34,6 @@ public final class UpdateManifestLogic {
     public static final String ID_API = "api";
     public static final String ID_GPU_DRIVER = "gpu_driver";
     public static final String ID_MANAGED_BASE = "managed_base";
-    public static final String ID_MIRRORS_CATALOG = "mirrors_catalog";
 
     /* Companion package & protocol compatibility constants. */
     public static final String HOST_PACKAGE = "today.honkai.oronix";

@@ -971,12 +971,11 @@ public final class ConfigTransferHelper {
         /* 2. Network & Mirrors — Sensitive FIRST (customMirrors must merge before safe mirror check) */
         if (doNetSens) {
             if (!gs.customMirrors.isEmpty()) mergeCustomMirrors(app, gs.customMirrors);
-            mergeExtraCaches(app, gs.extraCaches, false, true);
+            mergeExtraCaches(app, gs.extraCaches);
             if (!gs.customSources.isEmpty()) mergeCustomSources(app, gs.customSources);
         }
         /* 3. Network & Mirrors — Safe SECOND */
         if (doNetSafe) {
-            mergeExtraCaches(app, gs.extraCaches, true, false);
             runSpecialImportHooks(app, gs, ConfigBundleLogic.SEC_NETWORK);
         }
         if (doNetSens || doNetSafe) {
@@ -1116,34 +1115,19 @@ public final class ConfigTransferHelper {
             if (m != null && !m.id.isEmpty()) byId.put(m.id, m);
         }
         for (MirrorLogic.MirrorSpec m : incoming) {
-            if (m != null && !m.builtin && !m.id.isEmpty() && !MirrorLogic.isBuiltinId(m.id) && m.hasAnyUrl()) {
+            if (m.isComplete() && !MirrorLogic.isBuiltinId(m.id)) {
                 byId.put(m.id, m);
             }
         }
         PrefsStore.saveCustomMirrors(app, new ArrayList<>(byId.values()));
     }
 
-    private static void mergeExtraCaches(Context app, List<MirrorLogic.ExtraCacheSpec> incoming,
-                                         boolean includeBuiltin, boolean includeCustom) {
-        if (incoming == null || incoming.isEmpty()) return;
+    private static void mergeExtraCaches(Context app, List<MirrorLogic.ExtraCacheSpec> incoming) {
+        if (incoming.isEmpty()) return;
         Map<String, MirrorLogic.ExtraCacheSpec> byId = new LinkedHashMap<>();
-        for (MirrorLogic.ExtraCacheSpec c : PrefsStore.getExtraCaches(app)) {
-            if (c != null && !c.id.isEmpty()) byId.put(c.id, c);
-        }
-        boolean changed = false;
-        for (MirrorLogic.ExtraCacheSpec c : incoming) {
-            if (c == null || c.id.isEmpty() || c.url.isEmpty()) continue;
-            MirrorLogic.ExtraCacheSpec b = MirrorLogic.findBuiltinExtraCacheById(c.id);
-            boolean isBuiltin = b != null;
-            if (isBuiltin && includeBuiltin) {
-                byId.put(b.id, new MirrorLogic.ExtraCacheSpec(b.id, b.name, b.url, b.publicKey, c.priority, c.enabled, true));
-                changed = true;
-            } else if (!isBuiltin && includeCustom) {
-                byId.put(c.id, c);
-                changed = true;
-            }
-        }
-        if (changed) PrefsStore.saveExtraCaches(app, new ArrayList<>(byId.values()));
+        for (MirrorLogic.ExtraCacheSpec c : PrefsStore.getExtraCaches(app)) byId.put(c.id, c);
+        for (MirrorLogic.ExtraCacheSpec c : incoming) byId.put(c.id, c);
+        PrefsStore.saveExtraCaches(app, new ArrayList<>(byId.values()));
     }
 
     private static void mergeCustomSources(Context app, List<NixStoreLogic.SourceSpec> incoming) {

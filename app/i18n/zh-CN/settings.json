@@ -278,7 +278,6 @@
   "setsec.comp_check_stage_gpu": "检查 GPU 驱动目录…",
   "setsec.comp_check_stage_manifest": "检查更新清单…",
   "setsec.comp_check_stage_channel": "正在检查软件包频道...",
-  "setsec.comp_check_stage_mirrors": "刷新镜像目录…",
   "setsec.comp_dlg_avail": "最新：%s",
   "setsec.comp_dlg_breaker": "%s 连续崩溃已熔断，建议更新或查看日志。",
   "setsec.comp_dlg_compat_api": "Oronix API 协议 v%d · 零网络同签名",

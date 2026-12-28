@@ -3,7 +3,6 @@ package today.honkai.oronix.distro;
 import android.content.Context;
 import android.os.Environment;
 import today.honkai.oronix.core.GuestConfigLogic;
-import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PrefsStore;
 
@@ -33,7 +32,6 @@ public final class DistroPrefs {
     }
 
     public static MirrorLogic.MirrorSpec effectiveMirror(Context ctx, Instance inst) {
-        MirrorCatalogStore.activeCatalog(ctx);
         if (inst != null && inst.mirrorId != null && !inst.mirrorId.isEmpty()
                 && !MirrorLogic.MIRROR_MANUAL.equals(inst.mirrorId)) {
             return MirrorLogic.find(PrefsStore.getCustomMirrors(ctx), inst.mirrorId);

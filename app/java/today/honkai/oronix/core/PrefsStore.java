@@ -42,7 +42,6 @@ public final class PrefsStore {
     static final String KEY_USER_AGENT = "user_agent";
     static final String KEY_GITHUB_MIRROR = "github_mirror";
     static final String KEY_GITHUB_MIRROR_MODE = "github_mirror_mode";
-    static final String MIRROR_TUNA = MirrorLogic.ID_TUNA;
 
     /* --- Display / Viewport / HUD / External Display --- */
     public static final String KEY_STATUS_BAR_MODE = "wayland_status_bar";
@@ -207,14 +206,13 @@ public final class PrefsStore {
 
     /* ======================== MIRROR / NETWORK / PROXY ======================== */
 
-    public static String defaultMirrorId(Context ctx) {
-        return MirrorCatalogStore.defaultMirrorId(ctx);
-    }
     public static String getMirror(Context ctx) {
-        SharedPreferences sp = prefs(ctx);
-        return sp.contains(KEY_MIRROR) ? sp.getString(KEY_MIRROR, defaultMirrorId(ctx)) : defaultMirrorId(ctx);
+        String id = prefs(ctx).getString(KEY_MIRROR, null);
+        return id != null ? id : MirrorsLogic.active().defaultMirrorId(I18n.effectiveTag());
     }
     public static void setMirror(Context ctx, String v) { prefs(ctx).edit().putString(KEY_MIRROR, v).apply(); }
+    /** Returns to the default mirror for the app language. */
+    public static void clearMirror(Context ctx) { prefs(ctx).edit().remove(KEY_MIRROR).apply(); }
     public static String getProxy(Context ctx) { return prefs(ctx).getString(KEY_PROXY, "").trim(); }
     public static void setProxy(Context ctx, String v) { prefs(ctx).edit().putString(KEY_PROXY, v != null ? v.trim() : "").apply(); }
     public static boolean isSyncMirrorsEnabled(Context ctx) { return prefs(ctx).getBoolean(KEY_SYNC_MIRRORS, true); }
@@ -236,9 +234,7 @@ public final class PrefsStore {
         SharedPreferences sp = prefs(ctx);
         boolean hasMode = sp.contains(KEY_GITHUB_MIRROR_MODE);
         boolean hasLegacy = sp.contains(KEY_GITHUB_MIRROR);
-        if (!hasMode && !hasLegacy) {
-            return MirrorCatalogStore.defaultGithubMirrorMode(ctx);
-        }
+        if (!hasMode && !hasLegacy) return GithubMirrorPolicy.GH_MIRROR_MODE_AUTO;
         return GithubMirrorPolicy.migrateGithubMirrorMode(
             hasMode,
             sp.getString(KEY_GITHUB_MIRROR_MODE, ""),
@@ -253,20 +249,7 @@ public final class PrefsStore {
     private static boolean preferCnGithubByLocaleOrMirror(Context ctx) {
         if (I18n.isChinese()) return true;
         MirrorLogic.MirrorSpec active = activeMirror(ctx);
-        return active != null && "cn".equalsIgnoreCase(active.region);
-    }
-
-    static String getGithubMirror(Context ctx) {
-        MirrorCatalogStore.activeCatalog(ctx);
-        String mode = getGithubMirrorMode(ctx);
-        if (GithubMirrorPolicy.GH_MIRROR_MODE_CUSTOM.equals(mode)) {
-            return getGithubCustomMirror(ctx);
-        }
-        if (GithubMirrorPolicy.shouldPreferCnMirror(mode, preferCnGithubByLocaleOrMirror(ctx), getProxy(ctx))) {
-            return GithubMirrorPolicy.firstHealthyPublicMirror(
-                GithubMirrorPolicy.SHARED_MIRROR_COOLDOWN, System.currentTimeMillis());
-        }
-        return "";
+        return "cn".equals(active.region);
     }
 
     public static List<GithubMirrorPolicy.CandidateUrl> githubCandidateUrls(Context ctx, String targetUrl, String effectiveProxy) {
@@ -275,7 +258,6 @@ public final class PrefsStore {
 
     public static List<GithubMirrorPolicy.CandidateUrl> githubCandidateUrls(Context ctx, String targetUrl,
                                                                           String effectiveProxy, boolean bypassCooldown) {
-        MirrorCatalogStore.activeCatalog(ctx);
         return GithubMirrorPolicy.buildGithubCandidateUrls(
             targetUrl, getGithubMirrorMode(ctx), getGithubCustomMirror(ctx),
             preferCnGithubByLocaleOrMirror(ctx), effectiveProxy,
@@ -332,15 +314,7 @@ public final class PrefsStore {
         ed.apply();
     }
 
-    static void setGithubMirror(Context ctx, String v) {
-        String norm = MirrorLogic.normalizeUrl(v);
-        setGithubMirrorConfig(ctx,
-            norm.isEmpty() ? GithubMirrorPolicy.GH_MIRROR_MODE_DIRECT : GithubMirrorPolicy.GH_MIRROR_MODE_CUSTOM,
-            norm);
-    }
-
     public static List<MirrorLogic.MirrorSpec> getCustomMirrors(Context ctx) {
-        MirrorCatalogStore.activeCatalog(ctx);
         List<MirrorLogic.MirrorSpec> out = new ArrayList<>();
         String raw = prefs(ctx).getString(KEY_CUSTOM_MIRRORS, "");
         if (raw == null || raw.isEmpty()) return out;
@@ -350,9 +324,8 @@ public final class PrefsStore {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 MirrorLogic.MirrorSpec m = new MirrorLogic.MirrorSpec(
-                    o.optString("id", ""), o.optString("name", ""), o.optString("baseUrl", ""),
-                    o.optString("alpine", ""), o.optString("nix", ""), false);
-                if (!m.id.isEmpty() && !MirrorLogic.isBuiltinId(m.id) && m.hasAnyUrl()) out.add(m);
+                    o.optString("id", ""), o.optString("name", ""), o.optString("store", ""), o.optString("channels", ""));
+                if (m.isComplete() && !MirrorLogic.isBuiltinId(m.id)) out.add(m);
             }
         } catch (Throwable ignored) {}
         return out;
@@ -366,9 +339,8 @@ public final class PrefsStore {
                     JSONObject o = new JSONObject();
                     o.put("id", m.id);
                     o.put("name", m.name);
-                    if (!m.baseUrl.isEmpty()) o.put("baseUrl", m.baseUrl);
-                    if (!m.alpine.isEmpty()) o.put("alpine", m.alpine);
-                    if (!m.nix.isEmpty()) o.put("nix", m.nix);
+                    o.put("store", m.store);
+                    o.put("channels", m.channels);
                     arr.put(o);
                 } catch (Throwable ignored) {}
             }
@@ -377,7 +349,6 @@ public final class PrefsStore {
     }
 
     public static List<MirrorLogic.ExtraCacheSpec> getExtraCaches(Context ctx) {
-        MirrorCatalogStore.activeCatalog(ctx);
         List<MirrorLogic.ExtraCacheSpec> stored = new ArrayList<>();
         String raw = prefs(ctx).getString(KEY_EXTRA_CACHES, "");
         if (raw != null && !raw.isEmpty()) {
@@ -393,7 +364,7 @@ public final class PrefsStore {
                 }
             } catch (Throwable ignored) {}
         }
-        return MirrorLogic.mergeExtraCaches(stored);
+        return stored;
     }
 
     public static void saveExtraCaches(Context ctx, List<MirrorLogic.ExtraCacheSpec> list) {
@@ -423,7 +394,6 @@ public final class PrefsStore {
     }
 
     public static MirrorLogic.MirrorSpec activeMirror(Context ctx) {
-        MirrorCatalogStore.activeCatalog(ctx);
         return MirrorLogic.find(getCustomMirrors(ctx), getMirror(ctx));
     }
 

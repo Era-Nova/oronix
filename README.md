@@ -131,7 +131,7 @@ adb shell "settings put global settings_enable_monitor_phantom_procs false"
 
 **Developer docs**: [janux/README.md](janux/README.md) · [AGENTS.md](AGENTS.md) · [app/i18n/README.md](app/i18n/README.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
-**Companion repos**: [`Era-Nova/oronix-gpu`](https://github.com/Era-Nova/oronix-gpu) (signed GPU drivers) · [`Era-Nova/oronix-mirrors`](https://github.com/Era-Nova/oronix-mirrors) (signed mirrors) · [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages) (core / bases / presets / Store) · [`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard) (KeyBridge companion APK) · [`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge) (UsbBridge companion APK & embedded `oronix-usb` / `serial` / `flash` CLIs) · [`qrzbing/nur-packages`](https://github.com/qrzbing/nur-packages) (NUR/Attic)
+**Companion repos**: [`Era-Nova/oronix-gpu`](https://github.com/Era-Nova/oronix-gpu) (signed GPU drivers) · [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages) (core / bases / presets / Store / mirrors) · [`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard) (KeyBridge companion APK) · [`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge) (UsbBridge companion APK & embedded `oronix-usb` / `serial` / `flash` CLIs) · [`qrzbing/nur-packages`](https://github.com/qrzbing/nur-packages) (NUR/Cachix)
 
 ---
 

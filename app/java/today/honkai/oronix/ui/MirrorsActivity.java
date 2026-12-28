@@ -18,9 +18,8 @@ import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.R;
 import today.honkai.oronix.S;
-import today.honkai.oronix.core.MirrorCatalogLogic;
-import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
+import today.honkai.oronix.core.MirrorsLogic;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.distro.DistroPrefs;
 import today.honkai.oronix.distro.FlakeAssetSync;
@@ -32,12 +31,8 @@ import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.widget.FormBuilder;
 import today.honkai.oronix.widget.UiKit;
 
-/** Dedicated page for catalog quick profiles, primary mirrors, extra binary caches, and HTTP headers. */
+/** Dedicated page for primary mirrors, extra binary caches, and HTTP headers. */
 public final class MirrorsActivity extends OronixActivity {
-    private final Runnable catalogListener = () -> {
-        if (isAlive()) renderPage();
-    };
-
     @Override
     protected boolean tracksWaylandForeground() {
         return false;
@@ -62,27 +57,12 @@ public final class MirrorsActivity extends OronixActivity {
 
     @Override
     protected void onOronixResume() {
-        MirrorCatalogStore.addListener(catalogListener);
-        if (!MirrorCatalogStore.isLoaded()) MirrorCatalogStore.warmAsync(this);
         renderPage();
     }
 
     @Override
-    protected void onOronixPause() {
-        MirrorCatalogStore.removeListener(catalogListener);
-    }
-
-    @Override
-    protected void onDestroy() {
-        MirrorCatalogStore.removeListener(catalogListener);
-        super.onDestroy();
-    }
-
-    @Override
     protected void onRenderPage(FormBuilder form) {
-        MirrorCatalogLogic.MirrorCatalog cat = MirrorCatalogStore.activeCatalog(this);
         MirrorLogic.MirrorSpec active = PrefsStore.activeMirror(this);
-        String ghMode = PrefsStore.getGithubMirrorMode(this);
         List<MirrorLogic.MirrorSpec> custom = PrefsStore.getCustomMirrors(this);
         List<MirrorLogic.ExtraCacheSpec> extras = PrefsStore.getExtraCaches(this);
 
@@ -97,20 +77,8 @@ public final class MirrorsActivity extends OronixActivity {
             PrefsStore.githubMirrorSummaryLabel(this, proxy));
         String sourcesSub = I18n.t(S.mirror_related_sources_sub, NixStoreRepo.allSources(this).size());
 
-        form.section(I18n.t(S.mirror_catalog_sec), 4, card -> {
-                LinearLayout refreshBtn = UiKit.compactTonalButton(this, I18n.t(S.common_refresh), 0,
-                    p.accentSoft, p.accentText, p.accentPressed);
-                refreshBtn.setOnClickListener(v -> refreshCatalogNow());
-                String catSub = (cat.description.isEmpty() ? "" : (cat.description + " \u00b7 ")) + "#" + cat.catalogSeq;
-                card.row(cat.name, catSub, refreshBtn, this::refreshCatalogNow);
-                for (MirrorCatalogLogic.ProfileSpec prof : cat.profiles) {
-                    boolean sel = prof.defaultMirrorId.equals(active.id)
-                        && prof.githubMirrorMode.equals(ghMode);
-                    card.option(prof.name, prof.description, sel, () -> applyQuickProfile(prof));
-                }
-            })
-            .section(I18n.t(S.mirror_sec_builtin), card -> {
-                for (MirrorLogic.MirrorSpec m : MirrorLogic.builtinMirrors()) {
+        form.section(I18n.t(S.mirror_sec_builtin), card -> {
+                for (MirrorLogic.MirrorSpec m : MirrorsLogic.active().nix.values()) {
                     addMirrorRow(card, m, active.id);
                 }
             })
@@ -140,42 +108,9 @@ public final class MirrorsActivity extends OronixActivity {
                     () -> startActivity(new Intent(this, SourcesActivity.class))));
     }
 
-    private void applyQuickProfile(MirrorCatalogLogic.ProfileSpec prof) {
-        MirrorCatalogStore.applyProfile(this, prof);
-        renderPage();
-        if (PrefsStore.isSyncMirrorsEnabled(this)) syncAllAsync();
-        Toast.makeText(this, I18n.t(S.mirror_profile_applied, prof.name), Toast.LENGTH_SHORT).show();
-    }
-
-    private void refreshCatalogNow() {
-        Context app = getApplicationContext();
-        AsyncActionRunner.runWithProgress(this, p,
-            I18n.t(S.mirror_catalog_sec),
-            I18n.t(S.setsec_comp_check_stage_mirrors),
-            true, I18n.t(S.setsec_op_failed),
-            (cancel, progress) -> MirrorCatalogStore.refreshOfficialCatalog(app, cancel),
-            res -> {
-                if (!isAlive() || res == null) return;
-                if (res.status == MirrorCatalogStore.RefreshStatus.UPDATED) {
-                    Toast.makeText(this, I18n.t(S.mirror_catalog_updated, res.catalog.catalogSeq),
-                        Toast.LENGTH_SHORT).show();
-                    renderPage();
-                } else if (res.status == MirrorCatalogStore.RefreshStatus.NOT_MODIFIED
-                        || res.status == MirrorCatalogStore.RefreshStatus.UNCONFIGURED_KEYS) {
-                    Toast.makeText(this, I18n.t(S.mirror_catalog_up_to_date), Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(this, res.error.isEmpty() ? I18n.t(S.setsec_op_failed) : res.error,
-                        Toast.LENGTH_LONG).show();
-                }
-            },
-            null, null);
-    }
-
     private void addMirrorRow(FormBuilder.CardBuilder card, MirrorLogic.MirrorSpec m, String activeId) {
         boolean sel = m.id.equals(activeId);
-        View trailing = m.builtin
-            ? (!m.healthy ? UiKit.pill(this, I18n.t(S.mirror_unhealthy_badge), p.amberSoft, p.amberText, 0, 22, 11f, 999f) : null)
-            : makeDotsButton(v -> showCustomMenu(v, m));
+        View trailing = MirrorLogic.isBuiltinId(m.id) ? null : makeDotsButton(v -> showCustomMenu(v, m));
         card.option(MirrorLogic.displayName(m), MirrorLogic.subtitle(m), sel, trailing, () -> selectMirror(m));
     }
 
@@ -216,7 +151,7 @@ public final class MirrorsActivity extends OronixActivity {
                 }
                 if (instChanged) InstanceStore.save(this);
                 if (m.id.equals(PrefsStore.getMirror(this))) {
-                    PrefsStore.setMirror(this, PrefsStore.defaultMirrorId(this));
+                    PrefsStore.clearMirror(this);
                     if (PrefsStore.isSyncMirrorsEnabled(this)) syncAllAsync();
                 } else if (instChanged) {
                     syncAllAsync();
@@ -231,18 +166,18 @@ public final class MirrorsActivity extends OronixActivity {
     private void showMirrorDialog(MirrorLogic.MirrorSpec editing) {
         UiKit.InputField nameField = UiKit.inputField(this, p, I18n.t(S.mirror_field_name),
             I18n.t(S.mirror_field_name_hint), editing != null ? editing.name : "", false);
-        UiKit.InputField baseField = UiKit.inputField(this, p, I18n.t(S.mirror_field_base),
-            "https://mirrors.example.com", editing != null ? editing.baseUrl : "", false);
-        baseField.edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        UiKit.InputField nixField = UiKit.inputField(this, p, I18n.t(S.mirror_field_nix),
-            "https://.../nix-channels/store", editing != null ? editing.nix : "", false);
-        nixField.edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        UiKit.InputField storeField = UiKit.inputField(this, p, I18n.t(S.mirror_field_nix),
+            "https://mirrors.example.com/nix-channels/store", editing != null ? editing.store : "", false);
+        storeField.edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        UiKit.InputField channelsField = UiKit.inputField(this, p, I18n.t(S.mirror_field_channels),
+            "https://mirrors.example.com/nix-channels", editing != null ? editing.channels : "", false);
+        channelsField.edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
 
         UiKit.StyledDialog sd = UiKit.detailDialog(this, p,
             I18n.t(editing != null ? S.mirror_edit_title : S.mirror_add_custom), 0.65f)
             .addBodyView(nameField.root, 0, 0)
-            .addBodyView(baseField.root, 10, 0)
-            .addBodyView(nixField.root, 10, 0);
+            .addBodyView(storeField.root, 10, 0)
+            .addBodyView(channelsField.root, 10, 0);
         sd.addCancelAction(p);
         sd.addPrimaryAction(p, I18n.t(S.common_save), () -> {
             String name = nameField.getTrimmed();
@@ -250,25 +185,19 @@ public final class MirrorsActivity extends OronixActivity {
                 nameField.setError(I18n.t(S.mirror_err_name_empty));
                 return;
             }
-            UiKit.InputField[] urlFields = { baseField, nixField };
+            UiKit.InputField[] urlFields = { storeField, channelsField };
             String[] norms = new String[urlFields.length];
             for (int i = 0; i < urlFields.length; i++) {
                 String t = urlFields[i].getTrimmed();
-                if (t.isEmpty()) { norms[i] = ""; continue; }
                 norms[i] = MirrorLogic.normalizeUrl(t);
                 if (norms[i].isEmpty()) {
-                    urlFields[i].setError(I18n.t(S.mirror_err_url_invalid, t));
+                    urlFields[i].setError(t.isEmpty() ? I18n.t(S.mirror_err_need_url) : I18n.t(S.mirror_err_url_invalid, t));
                     return;
                 }
             }
             List<MirrorLogic.MirrorSpec> list = PrefsStore.getCustomMirrors(this);
             String id = editing != null ? editing.id : uniqueCustomId(list, name);
-            String alpine = editing != null ? editing.alpine : "";
-            MirrorLogic.MirrorSpec spec = new MirrorLogic.MirrorSpec(id, name, norms[0], alpine, norms[1], false);
-            if (!spec.hasAnyUrl()) {
-                baseField.setError(I18n.t(S.mirror_err_need_url));
-                return;
-            }
+            MirrorLogic.MirrorSpec spec = new MirrorLogic.MirrorSpec(id, name, norms[0], norms[1]);
             if (editing != null) {
                 for (int i = 0; i < list.size(); i++) {
                     if (list.get(i).id.equals(editing.id)) { list.set(i, spec); break; }
@@ -298,7 +227,7 @@ public final class MirrorsActivity extends OronixActivity {
             for (int i = 0; i < list.size(); i++) {
                 if (list.get(i).id.equals(c.id)) {
                     MirrorLogic.ExtraCacheSpec o = list.get(i);
-                    list.set(i, new MirrorLogic.ExtraCacheSpec(o.id, o.name, o.url, o.publicKey, o.priority, on, o.builtin));
+                    list.set(i, new MirrorLogic.ExtraCacheSpec(o.id, o.name, o.url, o.publicKey, o.priority, on));
                     break;
                 }
             }
@@ -306,19 +235,14 @@ public final class MirrorsActivity extends OronixActivity {
             syncCachesWithNotice(this, null);
         });
         trailing.addView(sw);
-        if (!c.builtin) {
-            trailing.addView(makeDotsButton(v -> showExtraCacheMenu(v, c)), UiKit.lpWrap(this, 4, 0, 0, 0));
-        }
+        trailing.addView(makeDotsButton(v -> showExtraCacheMenu(v, c)), UiKit.lpWrap(this, 4, 0, 0, 0));
 
         String keyShort = c.publicKey.length() > 30 ? (c.publicKey.substring(0, 30) + "…") : c.publicKey;
-        String sub = (c.builtin ? I18n.t(S.mirror_builtin_prefix) : "") + c.effectiveUrl()
-            + (keyShort.isEmpty() ? "" : ("\n" + keyShort));
-        card.row(c.displayName(), sub, trailing,
-            c.builtin ? sw::toggle : () -> showExtraCacheDialog(c));
+        String sub = c.effectiveUrl() + (keyShort.isEmpty() ? "" : ("\n" + keyShort));
+        card.row(c.displayName(), sub, trailing, () -> showExtraCacheDialog(c));
     }
 
     private void showExtraCacheMenu(View anchor, MirrorLogic.ExtraCacheSpec c) {
-        if (c.builtin) return;
         PopupMenu pm = new PopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, I18n.t(S.common_edit));
         pm.getMenu().add(0, 2, 1, I18n.t(S.common_delete));

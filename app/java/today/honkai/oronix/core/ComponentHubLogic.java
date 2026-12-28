@@ -18,12 +18,10 @@ public final class ComponentHubLogic {
         HOST_APP,
         COMPANION_APK,
         GPU_DRIVER,
-        GUEST_BASE,
-        DATA_RULES
+        GUEST_BASE
     }
 
     public enum UpdateTier {
-        SILENT_DATA,
         NOTIFY_BINARY,
         MANUAL_STORE
     }
@@ -97,7 +95,7 @@ public final class ComponentHubLogic {
                                long sizeBytes,
                                String detailNote) {
             this.id = nn(id);
-            this.kind = kind != null ? kind : ComponentKind.DATA_RULES;
+            this.kind = kind;
             this.tier = tier != null ? tier : UpdateTier.NOTIFY_BINARY;
             this.state = state != null ? state : InstallState.NOT_INSTALLED;
             this.installed = installed;
@@ -463,36 +461,6 @@ public final class ComponentHubLogic {
             "", "", "", "", "", 0L, "");
     }
 
-    /* ======================== 6b. MIRRORS CATALOG (TIER 1 SILENT) ======================== */
-
-    public static ComponentStatus evaluateMirrorsCatalog(long catalogSeq,
-                                                         long lastUpdatedAtMs,
-                                                         boolean usingVerifiedOnline) {
-        long seq = Math.max(0L, catalogSeq);
-        long ts = Math.max(0L, lastUpdatedAtMs);
-        String ver = (usingVerifiedOnline ? "cached" : "bundled") + (seq > 0L ? (" #" + seq) : "");
-        return new ComponentStatus(
-            UpdateManifestLogic.ID_MIRRORS_CATALOG,
-            ComponentKind.DATA_RULES,
-            UpdateTier.SILENT_DATA,
-            InstallState.INSTALLED_OK,
-            true,
-            ver,
-            0,
-            "",
-            0,
-            "",
-            false,
-            false,
-            "",
-            "",
-            "",
-            "",
-            "",
-            0L,
-            ts > 0L ? String.valueOf(ts) : "");
-    }
-
     /* ======================== 7. PASSIVE CHECK ELIGIBILITY ======================== */
 
     public static PassiveCheckDecision evaluatePassiveCheckEligibility(boolean autoCheckEnabled,
@@ -562,7 +530,6 @@ public final class ComponentHubLogic {
             && c.actionableUpdate
             && c.installed
             && !c.skipped
-            && c.tier != UpdateTier.SILENT_DATA
             && c.state == InstallState.UPDATE_AVAILABLE;
     }
 

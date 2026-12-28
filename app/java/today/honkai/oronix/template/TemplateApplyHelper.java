@@ -412,8 +412,7 @@ public final class TemplateApplyHelper {
         for (int i = 0; i < list.size(); i++) {
             MirrorLogic.ExtraCacheSpec c = list.get(i);
             if (targetIds.contains(c.id) && !c.enabled) {
-                list.set(i, new MirrorLogic.ExtraCacheSpec(
-                    c.id, c.name, c.url, c.publicKey, c.priority, true, c.builtin));
+                list.set(i, new MirrorLogic.ExtraCacheSpec(c.id, c.name, c.url, c.publicKey, c.priority, true));
                 changed = true;
             }
         }

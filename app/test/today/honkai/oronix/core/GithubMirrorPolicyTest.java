@@ -52,11 +52,11 @@ public final class GithubMirrorPolicyTest {
 
     private static void testMigrationAndCnPreference() {
         check(GithubMirrorPolicy.MIRROR_CONNECT_TIMEOUT_MS == 8000, "connect timeout constant");
-        List<String> pubMirrors = GithubMirrorPolicy.activePublicGithubMirrors();
+        List<String> pubMirrors = GithubMirrorPolicy.publicGithubMirrors();
         check(pubMirrors.size() == 2
             && "https://hk.gh-proxy.org".equals(pubMirrors.get(0))
             && "https://gh-proxy.com".equals(pubMirrors.get(1)),
-            "public github mirrors order");
+            "public github mirrors keep the order of mirrors.json");
         check(GithubMirrorPolicy.isPublicGithubMirror("https://hk.gh-proxy.org/")
             && GithubMirrorPolicy.isPublicGithubMirror("https://gh-proxy.com")
             && !GithubMirrorPolicy.isPublicGithubMirror("https://custom.mirror")
@@ -161,12 +161,9 @@ public final class GithubMirrorPolicyTest {
         long t0 = 1_000_000L;
 
         check(!cd.isInCooldown(m1, t0), "initially healthy");
-        check(m1.equals(GithubMirrorPolicy.firstHealthyPublicMirror(cd, t0)), "first healthy is m1");
         cd.recordFailure(m1, t0);
         check(cd.isInCooldown(m1, t0 + 5L * 60L * 1000L), "in cooldown at +5m");
         check(!cd.isInCooldown(m2, t0 + 5L * 60L * 1000L), "other mirror unaffected");
-        check(m2.equals(GithubMirrorPolicy.firstHealthyPublicMirror(cd, t0 + 5L * 60L * 1000L)),
-            "first healthy skips cooled-down m1");
 
         List<GithubMirrorPolicy.CandidateUrl> during = GithubMirrorPolicy.buildGithubCandidateUrls(
             dl, GithubMirrorPolicy.GH_MIRROR_MODE_AUTO, "", true, "", cd, t0 + 5L * 60L * 1000L);
@@ -174,8 +171,10 @@ public final class GithubMirrorPolicyTest {
             "skips cooled-down mirror");
 
         cd.recordFailure(m2, t0);
-        check(GithubMirrorPolicy.firstHealthyPublicMirror(cd, t0 + 1000L).isEmpty(),
-            "returns empty when all public mirrors in cooldown");
+        List<GithubMirrorPolicy.CandidateUrl> allCooling = GithubMirrorPolicy.buildGithubCandidateUrls(
+            dl, GithubMirrorPolicy.GH_MIRROR_MODE_AUTO, "", true, "", cd, t0 + 1000L);
+        check(allCooling.size() == 1 && !allCooling.get(0).isMirrored(),
+            "goes direct when every public mirror is in cooldown");
 
         check(!cd.isInCooldown(m1, t0 + GithubMirrorPolicy.MIRROR_COOLDOWN_MS), "cooldown expires at +10m");
         List<GithubMirrorPolicy.CandidateUrl> after = GithubMirrorPolicy.buildGithubCandidateUrls(

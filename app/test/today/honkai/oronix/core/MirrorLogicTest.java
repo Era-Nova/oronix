@@ -126,65 +126,61 @@ public final class MirrorLogicTest {
         check(MirrorLogic.normalizeUrl("https://a.com/x #comment").isEmpty(), "rejects space/hash");
         check(MirrorLogic.normalizeUrl("https://a.com/'quote'").isEmpty(), "rejects quotes");
 
-        /* 2. Built-in presets & priority-tagged substituters */
+        /* 2. Published mirrors & priority-tagged substituters */
         MirrorLogic.MirrorSpec nju = MirrorLogic.find(null, "nju");
-        check(nju.builtin && nju.baseUrl.equals("https://mirrors.nju.edu.cn"), "finds nju");
+        check(nju.store.equals("https://mirrors.nju.edu.cn/nix-channels/store")
+            && nju.channels.equals("https://mirrors.nju.edu.cn/nix-channels") && "cn".equals(nju.region)
+            && "tuna".equals(nju.backup) && MirrorLogic.isBuiltinId("nju"), "finds nju");
         check(MirrorLogic.nixSubstituters(nju)
             .equals("https://mirrors.nju.edu.cn/nix-channels/store?priority=10 https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=20 https://cache.nixos.org?priority=40"),
-            "nju nix with 3-tier domestic fallback chain");
+            "nju is followed by its backup tuna, then cache.nixos.org");
         MirrorLogic.MirrorSpec tuna = MirrorLogic.find(null, "tuna");
-        MirrorLogic.MirrorSpec bfsu = MirrorLogic.find(null, "bfsu");
-        MirrorLogic.MirrorSpec ustc = MirrorLogic.find(null, "ustc");
-        MirrorLogic.MirrorSpec cernet = MirrorLogic.find(null, "cernet");
         check(MirrorLogic.nixSubstituters(tuna)
             .equals("https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=10 https://mirrors.nju.edu.cn/nix-channels/store?priority=20 https://cache.nixos.org?priority=40"),
-            "tuna -> nju -> cache.nixos.org 3-tier chain");
-        check(MirrorLogic.nixSubstituters(bfsu)
-            .equals("https://mirrors.bfsu.edu.cn/nix-channels/store?priority=10 https://mirrors.nju.edu.cn/nix-channels/store?priority=20 https://cache.nixos.org?priority=40"),
-            "bfsu -> nju -> cache.nixos.org 3-tier chain");
-        check(MirrorLogic.nixSubstituters(ustc)
-            .equals("https://mirrors.ustc.edu.cn/nix-channels/store?priority=10 https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=20 https://cache.nixos.org?priority=40"),
-            "ustc -> tuna -> cache.nixos.org 3-tier chain");
-        check(MirrorLogic.nixSubstituters(cernet)
-            .equals("https://mirrors.cernet.edu.cn/nix-channels/store?priority=10 https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=20 https://cache.nixos.org?priority=40"),
-            "cernet -> tuna -> cache.nixos.org 3-tier chain");
-        for (MirrorLogic.MirrorSpec b : MirrorLogic.builtinMirrors()) {
-            if (MirrorLogic.ID_OFFICIAL.equals(b.id)) continue;
+            "tuna is followed by its backup nju, then cache.nixos.org");
+        for (MirrorLogic.MirrorSpec b : MirrorsLogic.active().nix.values()) {
+            if (b.backup.isEmpty()) continue;
             String[] parts = MirrorLogic.nixSubstituters(b).split(" ");
             check(parts.length == 3
-                && parts[0].endsWith("?priority=10")
-                && parts[1].endsWith("?priority=20")
-                && parts[2].equals("https://cache.nixos.org?priority=40")
-                && !parts[0].substring(0, parts[0].indexOf('?')).equals(parts[1].substring(0, parts[1].indexOf('?'))),
-                "domestic mirror " + b.id + " emits 3 distinct prioritized substituters");
+                && parts[0].equals(b.store + "?priority=10")
+                && parts[1].equals(MirrorLogic.find(null, b.backup).store + "?priority=20")
+                && parts[2].equals("https://cache.nixos.org?priority=40"),
+                "mirror " + b.id + " lists itself, its backup and cache.nixos.org");
         }
 
         MirrorLogic.MirrorSpec off = MirrorLogic.find(null, "official");
-        check(MirrorLogic.nixSubstituters(off).equals("https://cache.nixos.org?priority=40"), "official nix");
+        check(MirrorLogic.nixSubstituters(off).equals("https://cache.nixos.org?priority=40"),
+            "official lists cache.nixos.org once");
 
-        check(MirrorLogic.find(null, "nonexistent").id.equals("tuna"), "unknown id falls back to tuna");
-        check(MirrorLogic.find(null, "aliyun").id.equals("tuna"), "removed aliyun falls back to tuna");
+        check(MirrorLogic.find(null, "nonexistent").id.equals("official"), "unknown id falls back to the default for any language");
+        check(MirrorLogic.find(null, null).id.equals("official"), "no id falls back to the default for any language");
 
-        /* 3. Custom mirror & existing priority preservation */
+        /* 3. Custom mirrors & explicit priority */
         MirrorLogic.MirrorSpec custom = new MirrorLogic.MirrorSpec(
-            "custom-lan", "LAN", "https://lan.local/m/", "", "https://nix.local/store?priority=5", false);
+            "custom-lan", "LAN", "https://nix.local/store?priority=5", "https://nix.local/channels/");
         List<MirrorLogic.MirrorSpec> list = Collections.singletonList(custom);
         MirrorLogic.MirrorSpec got = MirrorLogic.find(list, "custom-lan");
-        check(!got.builtin && got.name.equals("LAN"), "finds custom mirror");
+        check(got == custom && got.isComplete() && !MirrorLogic.isBuiltinId(got.id), "finds custom mirror");
         check(MirrorLogic.nixSubstituters(got)
             .equals("https://nix.local/store?priority=5 https://cache.nixos.org?priority=40"),
-            "preserves explicit priority");
+            "preserves explicit priority and adds no backup");
+        check(MirrorLogic.find(list, "nju") == nju, "published mirrors win over custom ones with the same id");
         check(MirrorLogic.withPriority("https://x.local/s?foo=1", 10).equals("https://x.local/s?foo=1&priority=10"),
             "appends priority with &");
-        MirrorLogic.MirrorSpec offDup = new MirrorLogic.MirrorSpec("custom-off", "Off", "", "", "https://cache.nixos.org", false);
+        MirrorLogic.MirrorSpec offDup = new MirrorLogic.MirrorSpec(
+            "custom-off", "Off", "https://cache.nixos.org", "https://channels.nixos.org");
         check(MirrorLogic.nixSubstituters(offDup).equals("https://cache.nixos.org?priority=40"),
             "does not duplicate official cache");
+        MirrorLogic.MirrorSpec selfBackup = new MirrorLogic.MirrorSpec(
+            "x", "X", "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store", "https://c.example", "cn", "tuna");
+        check(MirrorLogic.nixBackupSubstituter(selfBackup).isEmpty(), "does not repeat the mirror as its own backup");
 
-        MirrorLogic.MirrorSpec empty = new MirrorLogic.MirrorSpec("custom-empty", "Empty", "ftp://bad", false);
-        check(!empty.hasAnyUrl(), "empty custom mirror invalid");
+        check(!new MirrorLogic.MirrorSpec("custom-empty", "Empty", "ftp://bad", "https://c.example").isComplete()
+            && !new MirrorLogic.MirrorSpec("custom-nochan", "N", "https://s.example", "").isComplete(),
+            "a custom mirror needs a store and a channels URL");
 
         /* 4. nix.conf generation & D-Bus self-include stripping */
-        String conf = MirrorLogic.buildNixConf(nju);
+        String conf = MirrorLogic.buildNixConf(nju, null);
         check(conf.contains("experimental-features = nix-command flakes\n"), "enables flakes");
         check(conf.contains("stalled-download-timeout = 20\n"), "sets stalled timeout");
         check(conf.contains("download-attempts = 3\n"), "sets download attempts");
@@ -193,13 +189,13 @@ public final class MirrorLogicTest {
             "sets 3-tier prioritized substituters for nju");
         check(conf.contains("trusted-public-keys = " + MirrorLogic.OFFICIAL_NIX_KEY + "\n"),
             "sets official trusted-public-keys");
-        String tunaConf = MirrorLogic.buildNixConf(tuna);
+        String tunaConf = MirrorLogic.buildNixConf(tuna, null);
         check(tunaConf.contains("substituters = https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=10 https://mirrors.nju.edu.cn/nix-channels/store?priority=20 https://cache.nixos.org?priority=40\n"),
             "sets 3-tier prioritized substituters for tuna");
-        String customConf = MirrorLogic.buildNixConf(custom);
+        String customConf = MirrorLogic.buildNixConf(custom, null);
         check(customConf.contains("substituters = https://nix.local/store?priority=5 https://cache.nixos.org?priority=40\n"),
             "custom mirror does not insert domestic backup");
-        String offConf = MirrorLogic.buildNixConf(off);
+        String offConf = MirrorLogic.buildNixConf(off, null);
         check(offConf.contains("substituters = https://cache.nixos.org?priority=40\n"),
             "official mirror keeps single cache.nixos.org substituter");
         check(conf.contains("!include /etc/nix/nix.local.conf\n"), "includes nix.local.conf");
@@ -268,14 +264,10 @@ public final class MirrorLogicTest {
             .equals("https://mirrors.nju.edu.cn/nix-channels/nixos-unstable"), "nju channel url");
         check(MirrorLogic.nixChannelUrl(off, "nixos-unstable")
             .equals("https://channels.nixos.org/nixos-unstable"), "official channel url");
-        MirrorLogic.MirrorSpec storeOnly = new MirrorLogic.MirrorSpec(
-            "custom-s", "S", "", "", "https://mirror.example.org/nix-channels/store?priority=7", false);
-        check(MirrorLogic.nixChannelUrl(storeOnly, "nixos-unstable")
-            .equals("https://mirror.example.org/nix-channels/nixos-unstable"), "derives channel from /store");
-        MirrorLogic.MirrorSpec cacheOnly = new MirrorLogic.MirrorSpec(
-            "custom-c", "C", "", "", "https://attic.example.org/main", false);
-        check(MirrorLogic.nixChannelUrl(cacheOnly, "nixos-unstable")
-            .equals("https://channels.nixos.org/nixos-unstable"), "falls back to official channel");
+        check(MirrorLogic.nixChannelUrl(custom, "nixos-24.11")
+            .equals("https://nix.local/channels/nixos-24.11"), "custom channel url");
+        check(MirrorLogic.nixChannelUrl(custom, " ")
+            .equals("https://nix.local/channels/" + MirrorLogic.DEFAULT_SOURCE_ID), "blank channel uses the default source");
         check(MirrorLogic.nixPrimarySubstituter(nju)
             .equals("https://mirrors.nju.edu.cn/nix-channels/store?priority=10"), "nju primary substituter");
         check(MirrorLogic.nixPrimarySubstituter(off).isEmpty(), "official has no separate primary");
@@ -311,35 +303,6 @@ public final class MirrorLogicTest {
             && MirrorLogic.findExtraCacheByUrl(extras, "https://nix-community.cachix.org///", "c2") != null
             && MirrorLogic.findExtraCacheByUrl(extras, "https://nix-community.cachix.org", "c1") == null,
             "findExtraCacheByUrl normalizes trailing slash and honors excludeId");
-
-        /* 10b. Built-in Honkai Cachix merge, toggle override & legacy URL deduplication */
-        check(MirrorLogic.isValidPublicKey(MirrorLogic.BUILTIN_HONKAI_CACHE.publicKey)
-            && MirrorLogic.BUILTIN_HONKAI_CACHE.builtin
-            && MirrorLogic.BUILTIN_HONKAI_CACHE.enabled
-            && MirrorLogic.isBuiltinExtraCacheId(MirrorLogic.EXTRA_CACHE_ID_HONKAI)
-            && !MirrorLogic.isBuiltinExtraCacheId("c1"),
-            "built-in honkai extra cache metadata");
-        List<MirrorLogic.ExtraCacheSpec> mergedDefault = MirrorLogic.mergeExtraCaches(null);
-        check(mergedDefault.size() == 1 && mergedDefault.get(0).id.equals(MirrorLogic.EXTRA_CACHE_ID_HONKAI)
-            && mergedDefault.get(0).enabled && mergedDefault.get(0).builtin,
-            "empty stored caches yields enabled built-in honkai cache");
-        String ncHonkai = MirrorLogic.buildNixConf(nju, mergedDefault);
-        check(ncHonkai.contains("extra-substituters = https://honkai.cachix.org\n")
-            && ncHonkai.contains("extra-trusted-public-keys = " + MirrorLogic.BUILTIN_HONKAI_CACHE.publicKey + "\n"),
-            "buildNixConf emits built-in honkai cache when enabled");
-        List<MirrorLogic.ExtraCacheSpec> storedOv = java.util.Arrays.asList(
-            new MirrorLogic.ExtraCacheSpec("legacy-id", "My Honkai", "https://honkai.cachix.org/",
-                MirrorLogic.BUILTIN_HONKAI_CACHE.publicKey, 45, false),
-            new MirrorLogic.ExtraCacheSpec("c1", "NC", "https://nix-community.cachix.org",
-                "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=", 41, true));
-        List<MirrorLogic.ExtraCacheSpec> mergedOv = MirrorLogic.mergeExtraCaches(storedOv);
-        check(mergedOv.size() == 2
-            && mergedOv.get(0).id.equals(MirrorLogic.EXTRA_CACHE_ID_HONKAI)
-            && mergedOv.get(0).builtin && !mergedOv.get(0).enabled && mergedOv.get(0).priority == 45
-            && mergedOv.get(1).id.equals("c1") && !mergedOv.get(1).builtin,
-            "mergeExtraCaches deduplicates by URL, preserves disabled toggle/priority, and appends custom caches");
-        check(!MirrorLogic.buildNixConf(nju, mergedOv).contains("honkai.cachix.org"),
-            "buildNixConf omits built-in honkai cache when disabled by user");
 
         /* 11. ELF64 PT_INTERP extraction, zip magic & sha256 digest normalization */
         byte[] elf = new byte[128];

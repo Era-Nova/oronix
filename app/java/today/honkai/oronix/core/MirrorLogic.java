@@ -5,24 +5,14 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import today.honkai.oronix.I18n;
-import today.honkai.oronix.S;
 
-/** Pure Java Nix mirror presets, config builders, and URL/path helpers (no Android deps). */
+/** Pure Java Nix mirror model, config builders, and URL/path helpers (no Android deps). */
 public final class MirrorLogic {
-    static final String ID_NJU = "nju";
-    static final String ID_CERNET = "cernet";
-    static final String ID_TUNA = "tuna";
-    static final String ID_BFSU = "bfsu";
-    static final String ID_USTC = "ustc";
-    static final String ID_OFFICIAL = "official";
     public static final String MIRROR_MANUAL = "manual";
 
     static final String OFFICIAL_NIX = "https://cache.nixos.org";
-    static final String OFFICIAL_NIX_CHANNELS = "https://channels.nixos.org";
     static final String OFFICIAL_NIX_KEY = "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=";
     public static final String DEFAULT_SOURCE_ID = "nixos-unstable";
     static final int PRIO_MIRROR = 10;
@@ -56,59 +46,36 @@ public final class MirrorLogic {
         }
     }
 
+    /** A Nix binary cache mirror: {@code store} is the substituter and {@code channels} serves {@code <channel>/git-revision}. */
     public static final class MirrorSpec {
         public final String id;
         public final String name;
-        public final String description;
+        public final String store;
+        public final String channels;
         public final String region;
-        public final String baseUrl;
-        public final String alpine;
-        public final String nix;
-        public final String backupId;
-        public final boolean healthy;
-        public final boolean builtin;
+        /** The mirror tried after this one, or {@code ""}. */
+        public final String backup;
 
-        public MirrorSpec(String id, String name, String baseUrl, boolean builtin) {
-            this(id, name, "", "", baseUrl, "", "", "", true, builtin);
-        }
-
-        public MirrorSpec(String id, String name, String baseUrl, String alpine, String nix, boolean builtin) {
-            this(id, name, "", "", baseUrl, alpine, nix, "", true, builtin);
-        }
-
-        public MirrorSpec(String id, String name, String description, String region,
-                          String baseUrl, String alpine, String nix, String backupId,
-                          boolean healthy, boolean builtin) {
+        public MirrorSpec(String id, String name, String store, String channels, String region, String backup) {
             this.id = id != null ? id.trim() : "";
-            this.name = name != null ? name.trim() : this.id;
-            this.description = description != null ? description.trim() : "";
+            this.name = name != null ? name.trim() : "";
+            this.store = normalizeUrl(store);
+            this.channels = normalizeUrl(channels);
             this.region = region != null ? region.trim().toLowerCase(Locale.ROOT) : "";
-            this.baseUrl = normalizeUrl(baseUrl);
-            this.alpine = normalizeUrl(alpine);
-            this.nix = normalizeUrl(nix);
-            this.backupId = backupId != null ? backupId.trim() : "";
-            this.healthy = healthy;
-            this.builtin = builtin;
+            this.backup = backup != null ? backup.trim() : "";
         }
 
-        public boolean hasAnyUrl() {
-            return ID_OFFICIAL.equals(id) || !baseUrl.isEmpty() || !alpine.isEmpty() || !nix.isEmpty();
+        /** A mirror the user added. */
+        public MirrorSpec(String id, String name, String store, String channels) {
+            this(id, name, store, channels, "", "");
         }
-    }
 
-    /** Returns built-in primary mirrors from the active signed/seed catalog snapshot. */
-    public static List<MirrorSpec> builtinMirrors() {
-        MirrorCatalogLogic.MirrorCatalog cat = MirrorCatalogLogic.activeCatalog();
-        List<MirrorSpec> out = new ArrayList<>(cat.mirrors.size());
-        for (MirrorCatalogLogic.MirrorEntry e : cat.mirrors) {
-            out.add(new MirrorSpec(e.id, e.name, e.description, e.region,
-                e.baseUrl, e.alpine, e.nix, e.backupId, e.healthy, true));
+        public boolean isComplete() {
+            return !id.isEmpty() && !store.isEmpty() && !channels.isEmpty();
         }
-        return Collections.unmodifiableList(out);
     }
 
     public static String displayName(MirrorSpec m) {
-        if (m == null) return "";
         return !m.name.isEmpty() ? m.name : m.id;
     }
 
@@ -454,31 +421,21 @@ public final class MirrorLogic {
         return v;
     }
 
+    /** The mirror {@code id} names among the published and the user's mirrors, or the default for every language. */
     public static MirrorSpec find(List<MirrorSpec> custom, String id) {
-        List<MirrorSpec> builtins = builtinMirrors();
-        if (id != null && !id.isEmpty()) {
-            for (MirrorSpec m : builtins) {
-                if (m.id.equals(id)) return m;
-            }
-            if (custom != null) {
-                for (MirrorSpec m : custom) {
-                    if (m.id.equals(id)) return m;
-                }
+        MirrorsLogic.Mirrors mirrors = MirrorsLogic.active();
+        MirrorSpec m = id != null ? mirrors.nix.get(id) : null;
+        if (m != null) return m;
+        if (custom != null && id != null) {
+            for (MirrorSpec c : custom) {
+                if (c.id.equals(id)) return c;
             }
         }
-        for (MirrorSpec m : builtins) {
-            if (ID_TUNA.equals(m.id)) return m;
-        }
-        for (MirrorSpec m : builtins) {
-            if (ID_OFFICIAL.equals(m.id)) return m;
-        }
-        return builtins.get(0);
+        return mirrors.nix.get(mirrors.defaults.get(MirrorsLogic.ANY_LANGUAGE));
     }
 
     public static boolean isBuiltinId(String id) {
-        if (id == null || id.isEmpty()) return false;
-        for (MirrorSpec m : builtinMirrors()) if (m.id.equals(id)) return true;
-        return false;
+        return id != null && MirrorsLogic.active().nix.containsKey(id);
     }
 
     static String withPriority(String url, int priority) {
@@ -486,70 +443,43 @@ public final class MirrorLogic {
         return url + (url.indexOf('?') >= 0 ? "&priority=" : "?priority=") + priority;
     }
 
-    /** Returns the mirror's own priority-tagged substituter, or "" when using only cache.nixos.org. */
-    public static String nixPrimarySubstituter(MirrorSpec m) {
-        String primary = "";
-        if (m != null && !m.nix.isEmpty()) primary = m.nix;
-        else if (m != null && !m.baseUrl.isEmpty()) primary = m.baseUrl + "/nix-channels/store";
-        if (primary.isEmpty() || primary.equals(OFFICIAL_NIX) || primary.startsWith(OFFICIAL_NIX + "?")) {
-            return "";
-        }
-        /* Mirrors report Priority: 40 like cache.nixos.org; ?priority=10 keeps Nix on the chosen mirror first. */
-        return withPriority(primary, PRIO_MIRROR);
-    }
-
-    /** Returns the catalog-defined backup mirror id for built-in mirrors, or "" for official/custom mirrors. */
-    static String backupDomesticMirrorId(MirrorSpec m) {
-        if (m == null || !m.builtin) return "";
-        return m.backupId;
-    }
-
     private static String stripUrlQuery(String url) {
-        if (url == null) return "";
         int q = url.indexOf('?');
         return q >= 0 ? url.substring(0, q) : url;
     }
 
-    /** Returns the paired domestic backup substituter tagged at priority=20, or "" if none / duplicate of primary. */
+    private static boolean isOfficialStore(String url) {
+        return OFFICIAL_NIX.equals(stripUrlQuery(url));
+    }
+
+    /** Returns the mirror's own priority-tagged substituter, or "" when the mirror is cache.nixos.org itself. */
+    public static String nixPrimarySubstituter(MirrorSpec m) {
+        if (isOfficialStore(m.store)) return "";
+        /* Mirrors report Priority: 40 like cache.nixos.org; ?priority=10 keeps Nix on the chosen mirror first. */
+        return withPriority(m.store, PRIO_MIRROR);
+    }
+
+    /** Returns the mirror's backup substituter tagged at priority=20, or "" if it has none or it duplicates another. */
     static String nixBackupSubstituter(MirrorSpec m) {
-        String backupId = backupDomesticMirrorId(m);
-        if (backupId.isEmpty() || backupId.equals(m.id)) return "";
-        MirrorSpec backup = null;
-        for (MirrorSpec b : builtinMirrors()) {
-            if (backupId.equals(b.id)) { backup = b; break; }
+        MirrorSpec backup = m.backup.isEmpty() ? null : MirrorsLogic.active().nix.get(m.backup);
+        if (backup == null || isOfficialStore(backup.store)
+                || stripUrlQuery(backup.store).equals(stripUrlQuery(m.store))) {
+            return "";
         }
-        if (backup == null) return "";
-        String url = !backup.nix.isEmpty() ? backup.nix
-            : (!backup.baseUrl.isEmpty() ? backup.baseUrl + "/nix-channels/store" : "");
-        if (url.isEmpty() || url.equals(OFFICIAL_NIX) || url.startsWith(OFFICIAL_NIX + "?")) return "";
-        String primaryBare = stripUrlQuery(nixPrimarySubstituter(m));
-        if (!primaryBare.isEmpty() && primaryBare.equals(stripUrlQuery(url))) return "";
-        return withPriority(url, PRIO_BACKUP_MIRROR);
+        return withPriority(backup.store, PRIO_BACKUP_MIRROR);
     }
 
     static String nixSubstituters(MirrorSpec m) {
-        String primary = nixPrimarySubstituter(m);
         String off = withPriority(OFFICIAL_NIX, PRIO_OFFICIAL);
-        if (primary.isEmpty()) {
-            if (m != null && m.nix.startsWith(OFFICIAL_NIX + "?")) return withPriority(m.nix, PRIO_OFFICIAL);
-            return off;
-        }
+        String primary = nixPrimarySubstituter(m);
+        if (primary.isEmpty()) return off;
         String backup = nixBackupSubstituter(m);
-        if (!backup.isEmpty()) {
-            return primary + " " + backup + " " + off;
-        }
-        return primary + " " + off;
+        return primary + (backup.isEmpty() ? "" : " " + backup) + " " + off;
     }
 
     public static String nixChannelUrl(MirrorSpec m, String channel) {
         String ch = (channel != null && !channel.trim().isEmpty()) ? channel.trim() : DEFAULT_SOURCE_ID;
-        if (m != null && !m.baseUrl.isEmpty()) return m.baseUrl + "/nix-channels/" + ch;
-        if (m != null && !m.nix.isEmpty()) {
-            int q = m.nix.indexOf('?');
-            String bare = q >= 0 ? m.nix.substring(0, q) : m.nix;
-            if (bare.endsWith("/store")) return bare.substring(0, bare.length() - 6) + "/" + ch;
-        }
-        return OFFICIAL_NIX_CHANNELS + "/" + ch;
+        return m.channels + "/" + ch;
     }
 
     public static String nixSystemForAbi(String abi) {
@@ -578,32 +508,6 @@ public final class MirrorLogic {
         return pointsToRuntime ? "" : null;
     }
 
-    public static final String EXTRA_CACHE_ID_HONKAI = "honkai";
-    public static final ExtraCacheSpec BUILTIN_HONKAI_CACHE = new ExtraCacheSpec(
-        EXTRA_CACHE_ID_HONKAI, "Honkai Cachix",
-        "https://honkai.cachix.org",
-        "honkai.cachix.org-1:pl519y6s+PfkAR9Iqwsy5o5e+wjE2AZZrG9qB0SMrm8=",
-        0, true, true);
-
-    /** Returns built-in extra binary caches from the active signed/seed catalog snapshot. */
-    public static List<ExtraCacheSpec> builtinExtraCaches() {
-        MirrorCatalogLogic.MirrorCatalog cat = MirrorCatalogLogic.activeCatalog();
-        if (cat.extraCaches.isEmpty()) return Collections.singletonList(BUILTIN_HONKAI_CACHE);
-        List<ExtraCacheSpec> out = new ArrayList<>(cat.extraCaches.size());
-        for (MirrorCatalogLogic.ExtraCacheEntry e : cat.extraCaches) {
-            out.add(new ExtraCacheSpec(e.id, e.name, e.url, e.publicKey, e.priority, e.enabledByDefault, true));
-        }
-        return Collections.unmodifiableList(out);
-    }
-
-    public static ExtraCacheSpec findBuiltinExtraCacheById(String id) {
-        if (id == null || id.isEmpty()) return null;
-        for (ExtraCacheSpec b : builtinExtraCaches()) {
-            if (b.id.equals(id)) return b;
-        }
-        return null;
-    }
-
     public static final class ExtraCacheSpec {
         public final String id;
         public final String name;
@@ -611,20 +515,14 @@ public final class MirrorLogic {
         public final String publicKey;
         public final int priority;
         public final boolean enabled;
-        public final boolean builtin;
 
         public ExtraCacheSpec(String id, String name, String url, String publicKey, int priority, boolean enabled) {
-            this(id, name, url, publicKey, priority, enabled, false);
-        }
-
-        public ExtraCacheSpec(String id, String name, String url, String publicKey, int priority, boolean enabled, boolean builtin) {
             this.id = id != null ? id.trim() : "";
             this.name = name != null ? name.trim() : "";
             this.url = normalizeUrl(url);
             this.publicKey = publicKey != null ? publicKey.trim() : "";
             this.priority = priority > 0 && priority <= 1000 ? priority : 0;
             this.enabled = enabled;
-            this.builtin = builtin;
         }
 
         public String displayName() {
@@ -637,40 +535,6 @@ public final class MirrorLogic {
         public String effectiveUrl() {
             return priority > 0 ? withPriority(url, priority) : url;
         }
-    }
-
-    public static boolean isBuiltinExtraCacheId(String id) {
-        return findBuiltinExtraCacheById(id) != null;
-    }
-
-    /** Merges built-in extra caches ahead of user-defined caches while preserving persisted toggle/priority overrides. */
-    static List<ExtraCacheSpec> mergeExtraCaches(List<ExtraCacheSpec> stored) {
-        List<ExtraCacheSpec> builtins = builtinExtraCaches();
-        List<ExtraCacheSpec> out = new ArrayList<>();
-        List<ExtraCacheSpec> matched = new ArrayList<>();
-        for (ExtraCacheSpec b : builtins) {
-            ExtraCacheSpec ov = findExtraCacheById(stored, b.id);
-            if (ov == null) ov = findExtraCacheByUrl(stored, b.url, null);
-            if (ov != null) {
-                matched.add(ov);
-                out.add(new ExtraCacheSpec(b.id, b.name, b.url, b.publicKey, ov.priority, ov.enabled, true));
-            } else {
-                out.add(b);
-            }
-        }
-        if (stored != null) {
-            for (ExtraCacheSpec c : stored) {
-                if (c == null || c.id.isEmpty() || c.url.isEmpty()) continue;
-                boolean consumed = false;
-                for (ExtraCacheSpec m : matched) {
-                    if (m == c) { consumed = true; break; }
-                }
-                if (!consumed && !isBuiltinExtraCacheId(c.id)) {
-                    out.add(new ExtraCacheSpec(c.id, c.name, c.url, c.publicKey, c.priority, c.enabled, false));
-                }
-            }
-        }
-        return out;
     }
 
     public static ExtraCacheSpec findExtraCacheById(List<ExtraCacheSpec> list, String id) {
@@ -707,10 +571,6 @@ public final class MirrorLogic {
             if (!ok) return false;
         }
         return true;
-    }
-
-    static String buildNixConf(MirrorSpec m) {
-        return buildNixConf(m, null);
     }
 
     public static String buildNixConf(MirrorSpec m, List<ExtraCacheSpec> extraCaches) {
@@ -901,13 +761,7 @@ public final class MirrorLogic {
     }
 
     public static String subtitle(MirrorSpec m) {
-        if (m == null) return "";
-        String url = !m.baseUrl.isEmpty() ? m.baseUrl : (!m.nix.isEmpty() ? m.nix : m.alpine);
-        if (!m.description.isEmpty()) {
-            return url.isEmpty() ? m.description : (m.description + "\n" + url);
-        }
-        if (ID_OFFICIAL.equals(m.id)) return "cache.nixos.org";
-        return !url.isEmpty() ? url : I18n.t(S.mirror_sub_custom);
+        return m.store;
     }
 
     static boolean isGzipHeader(byte[] head, int len) {

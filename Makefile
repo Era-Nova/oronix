@@ -13,7 +13,7 @@ BUILD_TOOLS ?= $(shell ls -d $(ANDROID_SDK_ROOT)/build-tools/* 2>/dev/null | sor
 D8_JAR ?= $(if $(wildcard $(BUILD_TOOLS)/lib/d8.jar),$(BUILD_TOOLS)/lib/d8.jar,$(BUILD_TOOLS)/d8.jar)
 ANDROID_JAR ?= $(shell ls -d $(ANDROID_SDK_ROOT)/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n 1)
 ORONIX_GPU_DIR ?= ../oronix-gpu
-ORONIX_MIRRORS_DIR ?= $(if $(wildcard ../Era-Nova/oronix-mirrors),../Era-Nova/oronix-mirrors,../oronix-mirrors)
+CHANNEL_PACKAGES_FLAKE ?= ../oronix-channel-packages
 KEYSTORE_PROPERTIES ?=
 KEYSTORE ?=
 KEY_ALIAS ?=
@@ -406,12 +406,10 @@ sync-assets:
 		cp "$$gpu_rules" app/assets/gpu/rules-seed.json; \
 		echo "Synced $$gpu_rules -> app/assets/gpu/rules-seed.json"; \
 	fi; \
-	mirrors_seed="$(ORONIX_MIRRORS_DIR)/catalog/v1/mirrors-seed.json"; \
-	if [ -f "$$mirrors_seed" ]; then \
-		mkdir -p app/assets/mirrors; \
-		cp "$$mirrors_seed" app/assets/mirrors/mirrors-seed.json; \
-		echo "Synced $$mirrors_seed -> app/assets/mirrors/mirrors-seed.json"; \
-	fi
+	mkdir -p app/assets/mirrors; \
+	nix eval --raw "$(CHANNEL_PACKAGES_FLAKE)#packages.aarch64-linux.channel.mirrorsJson" \
+		> app/assets/mirrors/mirrors.json; \
+	echo "Synced $(CHANNEL_PACKAGES_FLAKE) mirrors.json -> app/assets/mirrors/mirrors.json"
 
 android-bins: $(JANUX_SRCS) app/jni/pty/ptybridge.c $(PABRIDGE_SRCS) $(PABRIDGE_HDRS) $(WLBRIDGE_SRCS) $(WLBRIDGE_HDRS) $(GPBRIDGE_SRCS) $(GPBRIDGE_HDRS) app/jni/gpu/hwstub.c app/jni/gpu/zinkkopper.c app/jni/gpu/vgbm.c
 	@rm -rf build/jni/x86_64

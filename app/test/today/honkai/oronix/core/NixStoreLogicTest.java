@@ -400,13 +400,16 @@ public final class NixStoreLogicTest {
         check(builtins.size() == 1
             && NixStoreLogic.DEFAULT_SOURCE_ID.equals(builtins.get(0).id) && builtins.get(0).isChannel(),
             "nixos-unstable is the only built-in source");
-        NixStoreLogic.SourceSpec suggested = NixStoreLogic.QRZBING_NUR_SUGGESTION;
+        NixStoreLogic.SourceSpec suggested = NixStoreLogic.QRZBING_NUR_SUGGESTION.source;
+        MirrorLogic.ExtraCacheSpec suggestedCache = NixStoreLogic.QRZBING_NUR_SUGGESTION.cache;
         check(!suggested.builtin && suggested.isFlake()
             && "qrzbing-nur-packages".equals(NixStoreLogic.sanitizeSourceId(suggested.name))
             && "github:qrzbing/nur-packages".equals(suggested.flakeUrl)
             && "https://raw.githubusercontent.com/qrzbing/nur-packages/main/store/index.json".equals(suggested.indexUrl)
-            && MirrorLogic.EXTRA_CACHE_ID_HONKAI.equals(suggested.cacheId),
-            "qrzbing/nur-packages suggestion keeps the id, index, and cache of installs made from it");
+            && suggestedCache.id.equals(suggested.cacheId),
+            "qrzbing/nur-packages suggestion keeps the id and index of installs made from it and links its cache");
+        check("https://honkai.cachix.org".equals(suggestedCache.url) && suggestedCache.enabled
+            && MirrorLogic.isValidPublicKey(suggestedCache.publicKey), "the suggested cache is the enabled Honkai Cachix");
         check(NixStoreLogic.isBuiltinSourceId(NixStoreLogic.DEFAULT_SOURCE_ID)
             && !NixStoreLogic.isBuiltinSourceId("qrzbing-nur-packages")
             && !NixStoreLogic.isBuiltinSourceId("custom-nur"),

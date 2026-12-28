@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 /**
  * Pure-JVM canonical ASN.1 DER + Base64 {@code SHA256withECDSA} (NIST P-256 / secp256r1)
- * detached signature verifier shared by signed official catalogs ({@code oronix-gpu} &amp; {@code oronix-mirrors}).
+ * detached signature verifier for the signed {@code oronix-gpu} catalog.
  */
 public final class EcdsaP256Logic {
     private static final Pattern B64_SINGLE_LINE_RE = Pattern.compile("^[A-Za-z0-9+/]+={0,2}$");

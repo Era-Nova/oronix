@@ -67,7 +67,6 @@ public final class ComponentsActivity extends OronixActivity {
             case UpdateManifestLogic.ID_API:          return I18n.t(S.setsec_comp_api_title);
             case UpdateManifestLogic.ID_GPU_DRIVER:   return I18n.t(S.main_set_gpu_drivers);
             case UpdateManifestLogic.ID_MANAGED_BASE:    return I18n.t(S.setsec_comp_base_title);
-            case UpdateManifestLogic.ID_MIRRORS_CATALOG: return I18n.t(S.mirror_catalog_sec);
             default:                                     return id;
         }
     }
@@ -172,9 +171,6 @@ public final class ComponentsActivity extends OronixActivity {
             (cancel, progress) -> UpdateHubStore.checkAllNow(app, cancel, stage -> {
                 if (progress == null) return;
                 switch (stage) {
-                    case UpdateHubStore.STAGE_MIRRORS_CATALOG:
-                        progress.onStage(I18n.t(S.setsec_comp_check_stage_mirrors), 10);
-                        break;
                     case UpdateHubStore.STAGE_MANIFEST:
                         progress.onStage(I18n.t(S.setsec_comp_check_stage_manifest), 25);
                         break;

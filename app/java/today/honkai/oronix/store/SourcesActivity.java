@@ -135,19 +135,19 @@ public final class SourcesActivity extends OronixActivity {
     }
 
     private void showAddSourceChooser() {
-        NixStoreLogic.SourceSpec suggested = NixStoreLogic.QRZBING_NUR_SUGGESTION;
+        NixStoreLogic.Suggestion suggested = NixStoreLogic.QRZBING_NUR_SUGGESTION;
         boolean suggestedAdded = false;
         for (NixStoreLogic.SourceSpec s : StorePrefs.getCustomSources(this)) {
-            if (s.flakeUrl.equals(suggested.flakeUrl)) { suggestedAdded = true; break; }
+            if (s.flakeUrl.equals(suggested.source.flakeUrl)) { suggestedAdded = true; break; }
         }
         SelectionDialog.Builder b = SelectionDialog.builder(this, p, I18n.t(S.source_add_menu_title))
             .addOption(ADD_FLAKE_KEY, I18n.t(S.source_add_flake), null);
         if (!suggestedAdded) {
-            b.addOption(ADD_SUGGESTED_KEY, suggested.name, I18n.t(S.source_suggest_qrzbing_sub));
+            b.addOption(ADD_SUGGESTED_KEY, suggested.source.name, I18n.t(S.source_suggest_qrzbing_sub));
         }
         b.onSelect(opt -> {
                 if (ADD_FLAKE_KEY.equals(opt.key)) showSourceDialog(null, null);
-                else if (ADD_SUGGESTED_KEY.equals(opt.key)) showSourceDialog(null, suggested);
+                else if (ADD_SUGGESTED_KEY.equals(opt.key)) showSuggestionDialog(suggested);
             })
             .show();
     }
@@ -439,8 +439,27 @@ public final class SourcesActivity extends OronixActivity {
         return field;
     }
 
+    /**
+     * Prefills a new source from {@code suggested}, linked to the user's cache with the suggested URL or, until the
+     * source is saved, to the suggested cache itself.
+     */
+    private void showSuggestionDialog(NixStoreLogic.Suggestion suggested) {
+        MirrorLogic.ExtraCacheSpec existing =
+            MirrorLogic.findExtraCacheByUrl(PrefsStore.getExtraCaches(this), suggested.cache.url, null);
+        MirrorLogic.ExtraCacheSpec offered = existing != null ? existing : suggested.cache;
+        NixStoreLogic.SourceSpec src = suggested.source;
+        showSourceDialog(null, new NixStoreLogic.SourceSpec(src.id, src.name, src.type, src.flakeUrl, src.indexUrl,
+            src.attrStripPrefix, offered.id, false), offered);
+    }
+
     /** Edits {@code editing}, or adds a new source with its fields prefilled from {@code prefill} when given. */
     private void showSourceDialog(NixStoreLogic.SourceSpec editing, NixStoreLogic.SourceSpec prefill) {
+        showSourceDialog(editing, prefill, null);
+    }
+
+    /** {@code offered} is a cache the new source links to that is added and enabled when the source is saved. */
+    private void showSourceDialog(NixStoreLogic.SourceSpec editing, NixStoreLogic.SourceSpec prefill,
+                                  MirrorLogic.ExtraCacheSpec offered) {
         NixStoreLogic.SourceSpec initial = editing != null ? editing : prefill;
         LinearLayout box = StoreUi.vBox(this);
         UiKit.InputField nameField = addField(box, S.mirror_field_name, S.source_field_name_hint,
@@ -449,11 +468,11 @@ public final class SourcesActivity extends OronixActivity {
             initial != null ? initial.flakeUrl : "", 10, true, false);
 
         final String[] selectedCacheId = { "" };
-        if (initial != null && MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), initial.cacheId) != null) {
+        if (initial != null && findCache(initial.cacheId, offered) != null) {
             selectedCacheId[0] = initial.cacheId;
         }
         final boolean[] cacheTouched = { false };
-        addCachePickerSection(box, selectedCacheId, cacheTouched);
+        addCachePickerSection(box, selectedCacheId, cacheTouched, offered);
 
         final boolean[] advOpen = { initial != null && (!initial.indexUrl.isEmpty() || !initial.attrStripPrefix.isEmpty()) };
         TextView advToggle = UiKit.text(this, "", 12.5f, p.accentText, UiKit.SANS_MED);
@@ -481,7 +500,7 @@ public final class SourcesActivity extends OronixActivity {
         sd.addSecondaryAction(p, I18n.t(S.common_cancel), sd::dismiss);
         sd.addPrimaryAction(p, I18n.t(S.common_save), () -> {
             if (saveCustomNixSource(editing, nameField, flakeField, idxField, stripField,
-                    selectedCacheId[0], advOpen, syncAdv)) {
+                    selectedCacheId[0], offered, advOpen, syncAdv)) {
                 cacheTouched[0] = false;
                 sd.dismiss();
             }
@@ -489,7 +508,14 @@ public final class SourcesActivity extends OronixActivity {
         sd.show();
     }
 
-    private void addCachePickerSection(LinearLayout box, String[] selectedCacheId, boolean[] cacheTouched) {
+    /** The user's cache {@code id}, or {@code offered} when it has that id and the user has not added it yet. */
+    private MirrorLogic.ExtraCacheSpec findCache(String id, MirrorLogic.ExtraCacheSpec offered) {
+        MirrorLogic.ExtraCacheSpec c = MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), id);
+        return c == null && offered != null && offered.id.equals(id) ? offered : c;
+    }
+
+    private void addCachePickerSection(LinearLayout box, String[] selectedCacheId, boolean[] cacheTouched,
+                                       MirrorLogic.ExtraCacheSpec offered) {
         LinearLayout cacheHeader = UiKit.buttonRow(this);
         cacheHeader.setPadding(dp(2), dp(14), dp(2), dp(6));
         cacheHeader.addView(UiKit.text(this, I18n.t(S.source_cache_label), 12.5f, p.textSecondary, UiKit.SANS_MED),
@@ -512,7 +538,8 @@ public final class SourcesActivity extends OronixActivity {
         box.addView(cacheBox, UiKit.lpMatchWrap(this, 0, 0));
 
         Runnable updateCacheBox = () -> {
-            MirrorLogic.ExtraCacheSpec c = MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), selectedCacheId[0]);
+            MirrorLogic.ExtraCacheSpec c = findCache(selectedCacheId[0], offered);
+            boolean stored = MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), selectedCacheId[0]) != null;
             if (c == null) {
                 selectedCacheId[0] = "";
                 cacheText.setTextColor(p.textSecondary);
@@ -522,7 +549,7 @@ public final class SourcesActivity extends OronixActivity {
                 cacheText.setTextColor(p.textPrimary);
                 cacheText.setText(c.displayName() + (c.enabled ? "" : I18n.t(S.source_cache_disabled_suffix))
                     + "\n" + c.effectiveUrl());
-                editCacheBtn.setVisibility(c.builtin ? View.GONE : View.VISIBLE);
+                editCacheBtn.setVisibility(stored ? View.VISIBLE : View.GONE);
             }
         };
         updateCacheBox.run();
@@ -531,7 +558,9 @@ public final class SourcesActivity extends OronixActivity {
             SelectionDialog.Builder sb = SelectionDialog.builder(this, p, I18n.t(S.source_cache_pick_title))
                 .addOption("", I18n.t(S.source_cache_none_opt), null)
                 .selectedKey(selectedCacheId[0]);
-            for (MirrorLogic.ExtraCacheSpec c : PrefsStore.getExtraCaches(this)) {
+            List<MirrorLogic.ExtraCacheSpec> caches = PrefsStore.getExtraCaches(this);
+            if (offered != null && MirrorLogic.findExtraCacheById(caches, offered.id) == null) caches.add(0, offered);
+            for (MirrorLogic.ExtraCacheSpec c : caches) {
                 sb.addOption(c.id, c.displayName(), c.url + (c.enabled ? "" : I18n.t(S.source_cache_disabled_suffix)));
             }
             sb.addOption(SelectionDialog.Option.withIcon(CACHE_NEW_KEY, I18n.t(S.source_cache_new_opt), null, R.drawable.ic_add))
@@ -552,7 +581,7 @@ public final class SourcesActivity extends OronixActivity {
 
         editCacheBtn.setOnClickListener(v -> {
             MirrorLogic.ExtraCacheSpec cur = MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), selectedCacheId[0]);
-            if (cur == null || cur.builtin) return;
+            if (cur == null) return;
             MirrorsActivity.showExtraCacheDialog(this, p, cur, I18n.t(S.source_cache_edit_note), updated -> {
                 cacheTouched[0] = true;
                 updateCacheBox.run();
@@ -560,10 +589,23 @@ public final class SourcesActivity extends OronixActivity {
         });
     }
 
+    /** Adds {@code cache} to the user's caches, or enables the one with its id. */
+    private void enableCache(MirrorLogic.ExtraCacheSpec cache) {
+        List<MirrorLogic.ExtraCacheSpec> list = PrefsStore.getExtraCaches(this);
+        MirrorLogic.ExtraCacheSpec cur = MirrorLogic.findExtraCacheById(list, cache.id);
+        if (cur != null && cur.enabled) return;
+        MirrorLogic.ExtraCacheSpec on = cur != null ? cur : cache;
+        on = new MirrorLogic.ExtraCacheSpec(on.id, on.name, on.url, on.publicKey, on.priority, true);
+        if (cur != null) list.set(list.indexOf(cur), on);
+        else list.add(on);
+        PrefsStore.saveExtraCaches(this, list);
+        MirrorsActivity.syncCachesWithNotice(this, null);
+    }
+
     private boolean saveCustomNixSource(NixStoreLogic.SourceSpec editing, UiKit.InputField nameField,
                                         UiKit.InputField flakeField, UiKit.InputField idxField,
                                         UiKit.InputField stripField, String cacheId,
-                                        boolean[] advOpen, Runnable syncAdv) {
+                                        MirrorLogic.ExtraCacheSpec offered, boolean[] advOpen, Runnable syncAdv) {
         String name = nameField.getTrimmed();
         if (name.isEmpty()) { nameField.setError(I18n.t(S.source_err_name_empty)); return false; }
         String flakeUrl = NixStoreLogic.normalizeFlakeUrl(flakeField.getText());
@@ -576,6 +618,7 @@ public final class SourcesActivity extends OronixActivity {
             idxField.setError(I18n.t(S.source_err_index_invalid));
             return false;
         }
+        if (offered != null && offered.id.equals(cacheId)) enableCache(offered);
         if (!cacheId.isEmpty() && MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), cacheId) == null) {
             cacheId = "";
         }
@@ -614,9 +657,7 @@ public final class SourcesActivity extends OronixActivity {
         int others = linked != null ? NixStoreLogic.countSourcesUsingCache(NixStoreRepo.allSources(this), linked.id, spec.id) : 0;
 
         String msg = I18n.t(S.source_del_msg_base);
-        if (linked != null && linked.builtin) {
-            msg += "\n\n" + I18n.t(S.source_del_msg_builtin_cache, linked.displayName());
-        } else if (linked != null && others > 0) {
+        if (linked != null && others > 0) {
             msg += "\n\n" + I18n.p(S.source_del_msg_shared_cache_one, S.source_del_msg_shared_cache_other,
                 others, linked.displayName(), others);
         }
@@ -626,7 +667,7 @@ public final class SourcesActivity extends OronixActivity {
         msgTv.setPadding(dp(2), 0, dp(2), 0);
         box.addView(msgTv);
 
-        final CheckBox rmCacheCb = (linked != null && !linked.builtin && others == 0)
+        final CheckBox rmCacheCb = (linked != null && others == 0)
             ? StoreUi.checkBox(this, p, I18n.t(S.source_del_cb_cache, linked.displayName()), 13.5f, false)
             : null;
         if (rmCacheCb != null) box.addView(rmCacheCb, UiKit.lpMatchWrap(this, 12, 0));

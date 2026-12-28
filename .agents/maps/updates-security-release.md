@@ -9,12 +9,12 @@ Trace `platform/` refresh and installation through verification in `core/` to th
 
 | Tier | Allowed passive behavior |
 | --- | --- |
-| `SILENT_DATA` | Refresh mirror catalog v1, GPU catalog v2, compatibility recipes and preset index with ETags. Verify both catalog signatures. |
+| Silent data | Refresh GPU catalog v2 with ETags and verify its signature. Refresh the packages channel pointer. |
 | `NOTIFY_BINARY` | Check metadata for Oronix, KeyBridge, UsbBridge, API, GPU drivers and managed bases. Never auto-download binaries. Check companions passively only when installed. Show Home and Settings alerts only for installed, unskipped updates. |
 | `MANUAL_STORE` | Nix Package Store requires manual action. |
 
 - Respect the auto-check toggle, Wi-Fi/unmetered default, 12-hour cooldown and single active refresh. Handle 404, network and parse errors silently. Coalesce snapshots off-thread and publish in order. Keep PackageManager and hash I/O off the UI thread.
-- Fetch catalog `.sig` with identity encoding. Check pinned ECDSA P-256, canonical Base64 and ASN.1 DER, and monotonic `catalogSeq`. Preserve offline `app/assets/gpu/rules-seed.json` and `app/assets/mirrors/mirrors-seed.json`.
+- Fetch the GPU catalog `.sig` with identity encoding. Check pinned ECDSA P-256, canonical Base64 and ASN.1 DER, and monotonic `catalogSeq`. Preserve offline `app/assets/gpu/rules-seed.json`.
 - Fetch each APK manifest directly from `raw.githubusercontent.com/Era-Nova/<repo>/release-meta/release-manifest.json`. Support ETag 304, private `O_NOFOLLOW` 0600 caches, 32 KiB limit and exact `id` and `packageName` checks.
 
 ## Installer trust boundary
@@ -44,12 +44,11 @@ Increment `android:versionCode` once per RC and again for final. Match the tag m
 | Repository | Role |
 | :--- | :--- |
 | `Era-Nova/oronix-gpu` | Oronix Driver Spec v1 packs (Turnip, PanVK universal & Kirin 990), ECDSA P-256 signed `catalog/v2/index.json` & `rules-seed.json`. |
-| `Era-Nova/oronix-mirrors` | ECDSA P-256 signed official mirrors, Quick Profiles, GitHub proxies, extra caches & source catalog (`catalog/v1/index.json` & `mirrors-seed.json`). |
-| `Era-Nova/oronix-channel-packages` | Nix-signed packages channel: core, managed bases, Oronix packages, Store catalog, presets, compat rules. |
+| `Era-Nova/oronix-channel-packages` | Nix-signed packages channel: core, managed bases, Oronix packages, Store catalog, presets, compat rules, Nix mirrors and GitHub accelerators (`mirrors.json`; `make sync-assets` copies it into the APK). |
 | `Era-Nova/oronix-keyboard` | Zero-network, zero-permission `Oronix KeyBridge` companion APK (`today.honkai.oronix.keybridge`, Binder IPC v1, same cert). |
 | `Era-Nova/oronix-usbbridge` | Zero-network `Oronix UsbBridge` companion APK (`today.honkai.oronix.usbbridge`, Binder IPC v1, policy ceiling) + Linux CLIs. |
 | `Era-Nova/oronix-api` | Zero-network `Oronix API` companion APK (`today.honkai.oronix.api`, Binder IPC v1, 5-domain policy ceiling) + `oronix-api-tools`. |
-| `qrzbing/nur-packages` | Third-party NUR Flake source with the Honkai Attic cache, offered as `NixStoreLogic.QRZBING_NUR_SUGGESTION`. |
+| `qrzbing/nur-packages` | Third-party NUR Flake source offered as `NixStoreLogic.QRZBING_NUR_SUGGESTION`; adding it also adds and enables its Honkai Cachix cache. |
 
 ## Verification
 

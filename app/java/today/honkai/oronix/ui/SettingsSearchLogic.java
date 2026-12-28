@@ -324,7 +324,7 @@ public final class SettingsSearchLogic {
         entries.add(new Entry(
             TARGET_MIRRORS, secNetSources, I18n.t(S.main_set_mirrors_caches),
             I18n.t(S.main_set_mirrors) + " \u00b7 " + I18n.t(S.mirror_subtitle),
-            "mirrors mirror primary binary cache caches tuna ustc bfsu nju cernet official substituter attic cachix user-agent profile quick profile catalog oronix-mirrors 镜像源 主镜像源 镜像 二进制缓存 缓存 加速 一键预设 镜像目录"));
+            "mirrors mirror primary binary cache caches tuna ustc bfsu nju cernet official substituter attic cachix user-agent 镜像源 主镜像源 镜像 二进制缓存 缓存 加速"));
         entries.add(new Entry(
             TARGET_SOURCES, secNetSources, I18n.t(S.main_set_pkg_tpl_sources),
             I18n.t(S.source_subtitle),

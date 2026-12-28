@@ -469,24 +469,14 @@ public final class ConfigBundleLogic {
         }
 
         public boolean hasNetworkAndMirrors() {
-            if (hasSafeScalarInRange(SECTION_START[SEC_NETWORK], SECTION_END[SEC_NETWORK])) return true;
-            for (MirrorLogic.ExtraCacheSpec c : extraCaches) {
-                if (c != null && MirrorLogic.isBuiltinExtraCacheId(c.id)) return true;
-            }
-            return false;
+            return hasSafeScalarInRange(SECTION_START[SEC_NETWORK], SECTION_END[SEC_NETWORK]);
         }
 
         public boolean hasNetworkSensitive() {
             if (hasSensitiveScalarInRange(SECTION_START[SEC_NETWORK], SECTION_END[SEC_NETWORK])) {
                 return true;
             }
-            if (!customMirrors.isEmpty() || !customSources.isEmpty()) {
-                return true;
-            }
-            for (MirrorLogic.ExtraCacheSpec c : extraCaches) {
-                if (c != null && !MirrorLogic.isBuiltinExtraCacheId(c.id)) return true;
-            }
-            return false;
+            return !customMirrors.isEmpty() || !customSources.isEmpty() || !extraCaches.isEmpty();
         }
 
         boolean hasNetworkSectionData() {
@@ -737,15 +727,14 @@ public final class ConfigBundleLogic {
             w.beginArr();
             int cnt = 0;
             for (MirrorLogic.MirrorSpec m : gs.customMirrors) {
-                if (m == null || m.builtin || m.id.isEmpty() || MirrorLogic.isBuiltinId(m.id) || !m.hasAnyUrl()) continue;
+                if (!m.isComplete() || MirrorLogic.isBuiltinId(m.id)) continue;
                 if (cnt++ >= MAX_CUSTOM_MIRRORS) break;
                 w.arrElem();
                 w.beginObj();
                 w.fieldStr("id", m.id);
                 w.fieldStr("name", m.name);
-                if (!m.baseUrl.isEmpty()) w.fieldStr("baseUrl", m.baseUrl);
-                if (!m.alpine.isEmpty()) w.fieldStr("alpine", m.alpine);
-                if (!m.nix.isEmpty()) w.fieldStr("nix", m.nix);
+                w.fieldStr("store", m.store);
+                w.fieldStr("channels", m.channels);
                 w.endObj();
             }
             w.endArr();
@@ -1157,20 +1146,19 @@ public final class ConfigBundleLogic {
         while (!js.tryConsume(']')) {
             if (js.peekNonWs() == '{' && out.size() < MAX_CUSTOM_MIRRORS) {
                 js.expect('{');
-                String id = "", name = "", baseUrl = "", alpine = "", nix = "";
+                String id = "", name = "", store = "", channels = "";
                 while (!js.tryConsume('}')) {
                     String k = js.readString();
                     js.expect(':');
                     if ("id".equals(k) && js.peekNonWs() == '"') id = TemplateLogic.sanitizeSingleLine(js.readString(), 64);
                     else if ("name".equals(k) && js.peekNonWs() == '"') name = TemplateLogic.sanitizeSingleLine(js.readString(), 128);
-                    else if ("baseUrl".equals(k) && js.peekNonWs() == '"') baseUrl = js.readString();
-                    else if ("alpine".equals(k) && js.peekNonWs() == '"') alpine = js.readString();
-                    else if ("nix".equals(k) && js.peekNonWs() == '"') nix = js.readString();
+                    else if ("store".equals(k) && js.peekNonWs() == '"') store = js.readString();
+                    else if ("channels".equals(k) && js.peekNonWs() == '"') channels = js.readString();
                     else js.skipValue(0);
                     if (!js.tryConsume(',')) { js.expect('}'); break; }
                 }
-                MirrorLogic.MirrorSpec m = new MirrorLogic.MirrorSpec(id, name, baseUrl, alpine, nix, false);
-                if (!m.id.isEmpty() && !MirrorLogic.isBuiltinId(m.id) && m.hasAnyUrl() && seen.add(m.id)) {
+                MirrorLogic.MirrorSpec m = new MirrorLogic.MirrorSpec(id, name, store, channels);
+                if (m.isComplete() && !MirrorLogic.isBuiltinId(m.id) && seen.add(m.id)) {
                     out.add(m);
                 }
             } else {
@@ -1201,19 +1189,9 @@ public final class ConfigBundleLogic {
                     else js.skipValue(0);
                     if (!js.tryConsume(',')) { js.expect('}'); break; }
                 }
-                if (id.isEmpty() || !seen.add(id)) {
-                    /* skip invalid or duplicate */
-                } else if (MirrorLogic.isBuiltinExtraCacheId(id)) {
-                    /* Built-in caches keep their pinned official URL & public key; only toggle/priority are portable. */
-                    MirrorLogic.ExtraCacheSpec b = MirrorLogic.findBuiltinExtraCacheById(id);
-                    if (b != null) {
-                        out.add(new MirrorLogic.ExtraCacheSpec(b.id, b.name, b.url, b.publicKey, priority, enabled, true));
-                    }
-                } else {
-                    String cleanKey = MirrorLogic.isValidPublicKey(publicKey) ? publicKey.trim() : "";
-                    MirrorLogic.ExtraCacheSpec c = new MirrorLogic.ExtraCacheSpec(id, name, url, cleanKey, priority, enabled, false);
-                    if (!c.url.isEmpty()) out.add(c);
-                }
+                String cleanKey = MirrorLogic.isValidPublicKey(publicKey) ? publicKey.trim() : "";
+                MirrorLogic.ExtraCacheSpec c = new MirrorLogic.ExtraCacheSpec(id, name, url, cleanKey, priority, enabled);
+                if (!c.id.isEmpty() && !c.url.isEmpty() && seen.add(c.id)) out.add(c);
             } else {
                 js.skipValue(0);
             }
@@ -1419,12 +1397,10 @@ public final class ConfigBundleLogic {
                 netAndSources.add("[Global] proxy: " + proxy);
             }
             for (MirrorLogic.MirrorSpec m : gs.customMirrors) {
-                if (m == null) continue;
-                String url = !m.baseUrl.isEmpty() ? m.baseUrl : (!m.nix.isEmpty() ? m.nix : m.alpine);
-                netAndSources.add("[Global] mirror " + m.name + " (" + m.id + "): " + url);
+                netAndSources.add("[Global] mirror " + m.name + " (" + m.id + "): " + m.store + " " + m.channels);
             }
             for (MirrorLogic.ExtraCacheSpec c : gs.extraCaches) {
-                if (c == null || MirrorLogic.isBuiltinExtraCacheId(c.id)) continue;
+                if (c == null) continue;
                 String keyPart = !c.publicKey.isEmpty() ? (" [" + c.publicKey + "]") : "";
                 netAndSources.add("[Global] cache " + c.displayName() + ": " + c.url + keyPart);
             }

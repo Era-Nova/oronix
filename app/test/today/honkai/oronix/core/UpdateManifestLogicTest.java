@@ -64,7 +64,6 @@ public final class UpdateManifestLogicTest {
         check("api".equals(UpdateManifestLogic.ID_API), "ID_API");
         check("gpu_driver".equals(UpdateManifestLogic.ID_GPU_DRIVER), "ID_GPU_DRIVER");
         check("managed_base".equals(UpdateManifestLogic.ID_MANAGED_BASE), "ID_MANAGED_BASE");
-        check("mirrors_catalog".equals(UpdateManifestLogic.ID_MIRRORS_CATALOG), "ID_MIRRORS_CATALOG");
 
         check("today.honkai.oronix".equals(UpdateManifestLogic.HOST_PACKAGE), "HOST_PACKAGE");
         check("today.honkai.oronix.keybridge".equals(UpdateManifestLogic.KEYBRIDGE_PACKAGE), "KEYBRIDGE_PACKAGE");

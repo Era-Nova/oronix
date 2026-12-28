@@ -13,7 +13,6 @@ import today.honkai.oronix.S;
 import today.honkai.oronix.core.GithubMirrorPolicy;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.HttpClient;
-import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.distro.InstanceProvisioner;
@@ -163,7 +162,7 @@ final class SettingsNetworkSection implements SettingsSectionActivity.SectionCon
         boolean isGhAuto = GithubMirrorPolicy.GH_MIRROR_MODE_AUTO.equals(mirrorModeDraft);
         boolean isGhDirect = GithubMirrorPolicy.GH_MIRROR_MODE_DIRECT.equals(mirrorModeDraft);
         boolean isGhCustom = GithubMirrorPolicy.GH_MIRROR_MODE_CUSTOM.equals(mirrorModeDraft);
-        String ghAutoSub = buildGithubAutoSubtitle(act);
+        String ghAutoSub = buildGithubAutoSubtitle();
 
         form.section(I18n.t(S.setsec_net_sec_gh), card -> card
             .option(I18n.t(S.setsec_net_gh_auto_title), ghAutoSub, isGhAuto, () -> {
@@ -289,10 +288,9 @@ final class SettingsNetworkSection implements SettingsSectionActivity.SectionCon
                 () -> act.startActivity(new Intent(act, MirrorsActivity.class))));
     }
 
-    private static String buildGithubAutoSubtitle(Context ctx) {
-        List<String> nodes = MirrorCatalogStore.activeHealthyGithubMirrors(ctx);
+    private static String buildGithubAutoSubtitle() {
         StringBuilder hosts = new StringBuilder();
-        for (String prefix : nodes) {
+        for (String prefix : GithubMirrorPolicy.publicGithubMirrors()) {
             String h = MirrorLogic.extractUrlHost(prefix);
             if (!h.isEmpty()) {
                 if (hosts.length() > 0) hosts.append(", ");

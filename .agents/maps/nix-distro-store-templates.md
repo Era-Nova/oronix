@@ -19,11 +19,13 @@
 Project the config GC root into `$HOME/.local/state/oronix/config` for root and normal users. Source `profile.d/*.sh`, `/etc/oronix/instance-env.sh` (`KEY=VALUE`, `!KEY`, `unset KEY`) and readable regular `${XDG_CONFIG_HOME:-$HOME/.config}/oronix/profile.sh` without a rebuild.
 
 - Preserve `GSETTINGS_BACKEND=keyfile`, `GTK_A11Y=none`, `applications.menu` and idempotent `user-dirs.dirs` with a `set -eu`-safe fallback for pre-v0.5.7 instances.
-- Launch recipes and per-app env come from the packages channel `compat.json` (`AppCompatStore`), reloaded when the channel root changes. Launch scripts drop dangerous env keys such as `LD_PRELOAD`, `PATH` and `ORONIX_*` from it and from bundles.
+- Launch recipes and per-app env come from the packages channel `compat.json`, which `PackagesRootStore` reloads with `mirrors.json` when the channel root changes. Launch scripts drop dangerous env keys such as `LD_PRELOAD`, `PATH` and `ORONIX_*` from it and from bundles.
 
 ## Mirrors, credentials and archive import
 
-1. Verify mirror catalog v1 and its signature with dedicated pinned ECDSA P-256 keys and monotonic `catalogSeq`. Retain `app/assets/mirrors/mirrors-seed.json` offline. Use the snapshot for locale defaults, `backupId` chains, Quick Profiles, caches, flake sources and healthy GitHub proxies. If all are down try all official prefixes.
+1. Nix mirrors, GitHub accelerators and the default mirror per app language come from the packages channel's `mirrors.json` (`MirrorsLogic`). Until the channel is fetched they come from `app/assets/mirrors/mirrors.json`, because the seed and the first pointer are downloaded before Nix exists.
+   - nix.conf lists the mirror at priority 10, its `backup` at 20 and cache.nixos.org at 40. Extra caches are all the user's own.
+   - In GitHub `auto` mode, Chinese-language or China-region users try the accelerators in order before github.com.
 2. Fetch GitHub archives **outside** `NIX_LOCK`. Retry transient 502/503/504. Direct fallback allows 15 s connect and 30 s stalled. Limit archives to 64 MiB, validate gzip and bound revision probing. Reject HTTPS downgrades and redirects from non-loopback to loopback.
 3. Keep extraction inside the canonical root including parents. Require `lstat` regular files for hardlink fallback. Drain PAX metadata over 1 MiB without losing tar framing.
 4. Serialize shared store writes. For prefetch, lock around `nix store prefetch-file --unpack --json`, canonical non-symlink checks on guest tmp, unpack directory, `flake.nix` and `flake.lock`, and atomic GC pinning.
@@ -64,7 +66,7 @@ The process-wide `SharedNixStore.NIX_LOCK` couples all instances. Keep HTTP pref
 make test-java
 
 # Focused domain test runs (core, distro, store, template)
-for cls in core.ChannelLogicTest core.NixpkgsIndexLogicTest core.GlibcLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
+for cls in core.ChannelLogicTest core.NixpkgsIndexLogicTest core.GlibcLogicTest core.NixCommonLogicTest core.MirrorsLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
            core.GuestConfigLogicTest core.TarGzLogicTest distro.AppCompatLogicTest \
            distro.DesktopEntryLogicTest core.NixStoreLogicTest core.StoreCatalogLogicTest \
            template.ConfigBundleLogicTest template.TemplateLogicTest; do

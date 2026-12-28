@@ -30,7 +30,6 @@ import today.honkai.oronix.core.GlibcLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.GuestPathResolver;
 import today.honkai.oronix.core.HttpClient;
-import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.NixStoreLogic;
@@ -78,7 +77,6 @@ public final class NixStoreRepo {
     }
 
     public static List<NixStoreLogic.SourceSpec> allSources(Context ctx) {
-        if (ctx != null) MirrorCatalogStore.activeCatalog(ctx);
         List<NixStoreLogic.SourceSpec> out = new ArrayList<>();
         out.addAll(NixStoreLogic.builtinSources());
         out.addAll(StorePrefs.getCustomSources(ctx));

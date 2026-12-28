@@ -31,7 +31,6 @@ import today.honkai.oronix.core.CompanionPackageVerifier;
 import today.honkai.oronix.core.ComponentHubLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.HttpClient;
-import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.core.PrefsStore;
@@ -66,7 +65,6 @@ public final class UpdateHubStore {
     };
 
     public static final String STAGE_MANIFEST = "manifest";
-    public static final String STAGE_MIRRORS_CATALOG = "mirrors_catalog";
     public static final String STAGE_CHANNEL = "channel";
     public static final String STAGE_GPU_CATALOG = "gpu_catalog";
 
@@ -777,14 +775,8 @@ public final class UpdateHubStore {
         ComponentHubLogic.ComponentStatus baseStatus = ComponentHubLogic.evaluateManagedBase(
             nixInstances.size(), outdatedBaseIds.size(), installedTag, availableRoot, skipped);
 
-        /* 7. Mirrors & Sources Catalog (Tier 1 silent) */
-        ComponentHubLogic.ComponentStatus mirrorsStatus = ComponentHubLogic.evaluateMirrorsCatalog(
-            MirrorCatalogStore.activeCatalogSeq(app),
-            MirrorCatalogStore.lastUpdatedAtMs(app),
-            MirrorCatalogStore.isUsingVerifiedOnline(app));
-
         List<ComponentHubLogic.ComponentStatus> components = Arrays.asList(
-            selfStatus, kbStatus, usbStatus, apiStatus, gpuStatus, baseStatus, mirrorsStatus);
+            selfStatus, kbStatus, usbStatus, apiStatus, gpuStatus, baseStatus);
         ComponentHubLogic.HubSummary summary = ComponentHubLogic.summarize(components, dismissedFp);
 
         HubSnapshot snap = new HubSnapshot(
@@ -866,9 +858,6 @@ public final class UpdateHubStore {
 
                 /* Tier 1 silent data refreshes (official ETag-validated only). */
                 try {
-                    MirrorCatalogStore.refreshOfficialCatalog(app, null);
-                } catch (Throwable ignored) {}
-                try {
                     if (!TurnipRepo.isCachedCatalogV2Fresh(app)) {
                         TurnipRepo.fetchCatalogV2(app, false, null, null);
                     }
@@ -918,23 +907,6 @@ public final class UpdateHubStore {
         List<String> failureSummaries = new ArrayList<>();
         boolean anyUpdated = false;
         boolean cancelled = false;
-
-        /* 0. Official mirrors & sources catalog (Tier 1 silent, ECDSA P-256 verified) */
-        if (isCancelled(cancel)) {
-            cancelled = true;
-        } else {
-            notifyStage(onStage, STAGE_MIRRORS_CATALOG);
-            MirrorCatalogStore.RefreshResult mrr = MirrorCatalogStore.refreshOfficialCatalog(app, cancel);
-            if (isCancelled(cancel)) {
-                cancelled = true;
-            } else if (mrr.status == MirrorCatalogStore.RefreshStatus.UPDATED) {
-                anyUpdated = true;
-            } else if (mrr.status == MirrorCatalogStore.RefreshStatus.FAILED) {
-                String msg = !mrr.error.isEmpty() ? mrr.error : "refresh failed";
-                errors.put(STAGE_MIRRORS_CATALOG, msg);
-                failureSummaries.add("oronix-mirrors catalog: " + msg);
-            }
-        }
 
         /* 1. Per-component single-hop release-meta. */
         if (!cancelled) {

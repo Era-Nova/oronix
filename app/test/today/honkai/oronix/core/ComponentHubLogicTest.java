@@ -30,7 +30,6 @@ public final class ComponentHubLogicTest {
         testEvaluateCompanionApkMatrix();
         testEvaluateManagedBase();
         testEvaluateGpuDriverSummary();
-        testEvaluateMirrorsCatalog();
         testPassiveCheckEligibilityMatrix();
         testSummarizeAndHomeBannerFingerprint();
         testSkipVersionMapCodecAndBounds();
@@ -326,22 +325,6 @@ public final class ComponentHubLogicTest {
             "gpu up-to-date -> INSTALLED_OK");
     }
 
-    private static void testEvaluateMirrorsCatalog() {
-        ComponentHubLogic.ComponentStatus cached = ComponentHubLogic.evaluateMirrorsCatalog(3L, 1766654400000L, true);
-        check(UpdateManifestLogic.ID_MIRRORS_CATALOG.equals(cached.id)
-            && cached.tier == ComponentHubLogic.UpdateTier.SILENT_DATA
-            && cached.kind == ComponentHubLogic.ComponentKind.DATA_RULES
-            && cached.state == ComponentHubLogic.InstallState.INSTALLED_OK
-            && cached.installed && !cached.actionableUpdate
-            && "cached #3".equals(cached.installedVersion)
-            && "1766654400000".equals(cached.detailNote), "mirrors_catalog verified online copy is SILENT_DATA");
-
-        ComponentHubLogic.ComponentStatus bundled = ComponentHubLogic.evaluateMirrorsCatalog(1L, 0L, false);
-        check(bundled.tier == ComponentHubLogic.UpdateTier.SILENT_DATA
-            && !bundled.actionableUpdate && "bundled #1".equals(bundled.installedVersion)
-            && bundled.detailNote.isEmpty(), "mirrors_catalog bundled seed is SILENT_DATA, zero nag");
-    }
-
     private static void testPassiveCheckEligibilityMatrix() {
         long cd = ComponentHubLogic.DEFAULT_PASSIVE_COOLDOWN_MS;
         check(cd == 12L * 3600L * 1000L, "DEFAULT_PASSIVE_COOLDOWN_MS == 12h");
@@ -393,14 +376,13 @@ public final class ComponentHubLogicTest {
             5, "0.5.0", 1, false, 550, 1, kbReqHostPkg, empty, false);
         ComponentHubLogic.ComponentStatus gpuGap = ComponentHubLogic.evaluateGpuDriverSummary(
             false, "", "v27.0", 0, "", true, empty);
-        ComponentHubLogic.ComponentStatus mirrorsSilent = ComponentHubLogic.evaluateMirrorsCatalog(3L, 1000L, true);
         ComponentHubLogic.ComponentStatus baseSkipped = ComponentHubLogic.evaluateManagedBase(1, 1, "", BASE_ROOT,
             ComponentHubLogic.withSkipped(empty, UpdateManifestLogic.ID_MANAGED_BASE, BASE_ROOT));
 
         List<ComponentHubLogic.ComponentStatus> orderA = Arrays.asList(
-            hostUpd, kbUpd, compReqHost, gpuGap, mirrorsSilent, baseSkipped);
+            hostUpd, kbUpd, compReqHost, gpuGap, baseSkipped);
         List<ComponentHubLogic.ComponentStatus> orderB = Arrays.asList(
-            baseSkipped, mirrorsSilent, gpuGap, compReqHost, kbUpd, hostUpd);
+            baseSkipped, gpuGap, compReqHost, kbUpd, hostUpd);
 
         ComponentHubLogic.HubSummary sumA = ComponentHubLogic.summarize(orderA, "");
         ComponentHubLogic.HubSummary sumB = ComponentHubLogic.summarize(orderB, "");
@@ -427,7 +409,7 @@ public final class ComponentHubLogicTest {
 
         /* Zero actionable -> never shown */
         ComponentHubLogic.HubSummary none = ComponentHubLogic.summarize(
-            Arrays.asList(compReqHost, gpuGap, mirrorsSilent, baseSkipped), "");
+            Arrays.asList(compReqHost, gpuGap, baseSkipped), "");
         check(none.actionableUpdateCount == 0 && !none.shouldShowHomeBanner
             && none.bannerFingerprint.isEmpty() && none.actionableIds.isEmpty(),
             "zero actionable updates -> empty fingerprint and banner hidden");

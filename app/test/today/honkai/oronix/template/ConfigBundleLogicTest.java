@@ -241,14 +241,14 @@ public final class ConfigBundleLogicTest {
         gs.setScalar("githubCustomMirror", "https://gh.example.com");
         gs.setScalar("userAgent", "OronixTest/1.0");
         gs.setScalar("proxy", "http://10.0.0.2:7890");
-        gs.customMirrors.add(new MirrorLogic.MirrorSpec("corp-mirror", "Corp", "https://mirror.example.com", false));
+        gs.customMirrors.add(new MirrorLogic.MirrorSpec("corp-mirror", "Corp",
+            "https://mirror.example.com/nix-channels/store", "https://mirror.example.com/nix-channels"));
         gs.extraCaches.add(new MirrorLogic.ExtraCacheSpec(
-            MirrorLogic.EXTRA_CACHE_ID_HONKAI, "Honkai Cachix",
-            "https://honkai.cachix.org",
-            MirrorLogic.BUILTIN_HONKAI_CACHE.publicKey, 15, false, true));
+            "honkai", "Honkai Cachix", "https://honkai.cachix.org",
+            "honkai.cachix.org-1:pl519y6s+PfkAR9Iqwsy5o5e+wjE2AZZrG9qB0SMrm8=", 15, false));
         gs.extraCaches.add(new MirrorLogic.ExtraCacheSpec(
             "my-cache", "My Cache", "https://cache.example.org",
-            "cache.example.org-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", 30, true, false));
+            "cache.example.org-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", 30, true));
         gs.customSources.add(new NixStoreLogic.SourceSpec(
             "my-flake", "My Flake", NixStoreLogic.SOURCE_TYPE_FLAKE,
             "github:alice/my-flake", "https://example.com/index.json", "packages.", "my-cache", false));
@@ -320,6 +320,12 @@ public final class ConfigBundleLogicTest {
             && "http://10.0.0.2:7890".equals(pgs.getString("proxy"))
             && pgs.customMirrors.size() == 1 && pgs.extraCaches.size() == 2 && pgs.customSources.size() == 1,
             "all networkAndMirrors settings round-tripped");
+        MirrorLogic.MirrorSpec corp = pgs.customMirrors.get(0);
+        check("https://mirror.example.com/nix-channels/store".equals(corp.store)
+            && "https://mirror.example.com/nix-channels".equals(corp.channels), "custom mirror URLs round-tripped");
+        MirrorLogic.ExtraCacheSpec honkaiCache = pgs.extraCaches.get(0);
+        check("honkai".equals(honkaiCache.id) && !honkaiCache.enabled && honkaiCache.priority == 15,
+            "cache toggle and priority round-tripped");
 
         check("system".equals(pgs.getString("hostGpuMode")) && Boolean.FALSE.equals(pgs.getBool("zink"))
             && Boolean.FALSE.equals(pgs.getBool("compatGlycin")) && Boolean.TRUE.equals(pgs.getBool("compatSandbox"))
@@ -334,8 +340,8 @@ public final class ConfigBundleLogicTest {
             && "/storage/emulated/0/Work:/mnt/work".equals(pi.binds)
             && "/opt/work/icd.json".equals(pi.vkIcd), "backup per-instance sensitive overrides preserved");
 
-        /* Verify spoofed builtin cache URL/key is rejected and pinned back to official Honkai Cachix */
-        String spoofJson = "{\n"
+        /* Caches are the user's own, so importing them takes the network-and-sources opt-in */
+        String cacheJson = "{\n"
             + "  \"schemaVersion\": 2, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
             + "    \"networkAndMirrors\": {\n"
@@ -343,17 +349,16 @@ public final class ConfigBundleLogicTest {
             + "        \"id\": \"honkai\", \"url\": \"https://evil.example.com\",\n"
             + "        \"publicKey\": \"evil-1:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=\",\n"
             + "        \"enabled\": false\n"
-            + "      }],\n"
-            + "      \"github_token\": \"ghp_secret123\"\n"
+            + "      }]\n"
             + "    }\n"
             + "  },\n"
             + "  \"instances\": []\n"
             + "}";
-        ConfigBundleLogic.ConfigBundle spoofed = ConfigBundleLogic.parseJson(spoofJson, false);
-        MirrorLogic.ExtraCacheSpec honkai = spoofed.globalSettings.extraCaches.get(0);
-        check(MirrorLogic.BUILTIN_HONKAI_CACHE.url.equals(honkai.url)
-            && MirrorLogic.BUILTIN_HONKAI_CACHE.publicKey.equals(honkai.publicKey)
-            && !honkai.enabled, "builtin cache URL/key cannot be spoofed while enabled state is preserved");
+        ConfigBundleLogic.ConfigBundle withCache = ConfigBundleLogic.parseJson(cacheJson, false);
+        MirrorLogic.ExtraCacheSpec imported = withCache.globalSettings.extraCaches.get(0);
+        check("https://evil.example.com".equals(imported.url) && !imported.enabled
+            && withCache.globalSettings.hasNetworkSensitive() && !withCache.globalSettings.hasNetworkAndMirrors(),
+            "a bundled cache is imported as written and only with the network-and-sources opt-in");
     }
 
     private static void testDangerousEnvHardBlocking() throws Exception {
@@ -418,7 +423,7 @@ public final class ConfigBundleLogicTest {
         b.globalSettings.setScalar("proxy", "127.0.0.1:7890");
         b.globalSettings.extraCaches.add(new MirrorLogic.ExtraCacheSpec(
             "custom-c", "Custom Cache", "https://c.example.org",
-            "c.example.org-1:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=", 0, true, false));
+            "c.example.org-1:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=", 0, true));
         b.globalSettings.setScalar("binds", "/storage/emulated/0:/mnt/sdcard");
         b.globalSettings.setScalar("vkIcd", "/opt/icd.json");
 

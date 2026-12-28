@@ -92,21 +92,14 @@ public final class GithubMirrorPolicy {
         return prefix + "/" + cleanUrl;
     }
 
-    /** Returns active healthy public GitHub mirror prefixes from the active catalog snapshot (with all-down fallback). */
-    public static List<String> activePublicGithubMirrors() {
-        return MirrorCatalogLogic.activeCatalog().activeHealthyGithubMirrorPrefixes();
+    /** The published GitHub download accelerator prefixes, in the order clients try them. */
+    public static List<String> publicGithubMirrors() {
+        return MirrorsLogic.active().github;
     }
 
     public static boolean isPublicGithubMirror(String prefix) {
         String norm = MirrorLogic.normalizeUrl(prefix);
-        return !norm.isEmpty() && MirrorCatalogLogic.activeCatalog().allGithubMirrorPrefixes().contains(norm);
-    }
-
-    static String firstHealthyPublicMirror(MirrorCooldown cooldown, long nowMs) {
-        for (String m : activePublicGithubMirrors()) {
-            if (cooldown == null || !cooldown.isInCooldown(m, nowMs)) return m;
-        }
-        return "";
+        return !norm.isEmpty() && publicGithubMirrors().contains(norm);
     }
 
     /**
@@ -162,7 +155,7 @@ public final class GithubMirrorPolicy {
             return out;
         }
         if (shouldPreferCnMirror(mirrorMode, isChinese, effectiveProxy)) {
-            for (String m : activePublicGithubMirrors()) {
+            for (String m : publicGithubMirrors()) {
                 if (cooldown == null || !cooldown.isInCooldown(m, nowMs)) {
                     out.add(new CandidateUrl(applyGithubMirror(clean, m), m));
                 }
@@ -227,8 +220,8 @@ public final class GithubMirrorPolicy {
         return "\u2022\u2022\u2022\u2022" + tail;
     }
 
-    /** Immutable 5-host first-party GitHub allowlist (shared with catalog validation & PAT guard). */
-    public static boolean isFirstPartyGithubHost(String rawHost) {
+    /** Immutable 5-host first-party GitHub allowlist for the token guard. */
+    private static boolean isFirstPartyGithubHost(String rawHost) {
         if (rawHost == null || rawHost.isEmpty()) return false;
         String lower = rawHost.trim().toLowerCase(Locale.ROOT);
         return "api.github.com".equals(lower)

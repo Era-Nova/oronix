@@ -248,6 +248,7 @@ public final class InstanceProvisioner {
         ChannelStore.Channel channel = refreshChannel
             ? SharedNixStore.refreshChannel(ctx, inst, ChannelLogic.PACKAGES, cancel, listener)
             : SharedNixStore.ensureChannel(ctx, inst, ChannelLogic.PACKAGES, cancel, listener);
+        PackagesRootStore.ensureLoaded(ctx);
         Map<String, String> links = baseLinks(inst, channel);
         List<String> removed = new ArrayList<>();
         String safeId = SharedNixStore.safeNixId(inst.id);
@@ -287,11 +288,10 @@ public final class InstanceProvisioner {
         }
     }
 
-    /** Moves the packages channel to its latest root, installs the instance base from it, and loads its compat rules. */
+    /** Moves the packages channel to its latest root and installs the instance base from it. */
     public static void updateManagedBase(Context ctx, Instance inst, HttpClient.CancelToken cancel,
                                          InstallListener listener) throws IOException {
         installRuntimeBase(ctx, inst, cancel, listener, true);
-        AppCompatStore.ensureLoaded(ctx);
         AppLogStore.append(inst.id, AppLogStore.CAT_EVENT, "distro",
             "Managed base updated (profile=" + inst.effectiveBaseProfile() + ")");
     }
@@ -518,6 +518,11 @@ public final class InstanceProvisioner {
             new File(app.getFilesDir(), "store-featured.etag").delete();
             new File(app.getFilesDir(), "updates-v1.json").delete();
             new File(app.getFilesDir(), "updates-v1.etag").delete();
+            File mirrorsDir = new File(app.getFilesDir(), "mirrors");
+            for (String name : new String[] {"official-index.json", "official-index.sig", "official-index.etag"}) {
+                new File(mirrorsDir, name).delete();
+            }
+            mirrorsDir.delete();
             List<NixStoreLogic.SourceSpec> custom = StorePrefs.getCustomSources(app);
             for (String sid : new String[] {ChannelLogic.RETIRED_FLAKE_SOURCE_ID, "qrzbing-nur-packages"}) {
                 boolean kept = false;
