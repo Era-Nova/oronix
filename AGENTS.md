@@ -55,15 +55,14 @@ Before coding on any **Known Debt**, cross-domain lifecycle, or repeat bug, chec
 
 ## 3. True Hard Invariants (Non-Negotiable)
 
-`make apk` compiles `core/` alone with only `I18n` and `S`, so a `core/` reference to any other Oronix package fails to compile. The 7 static checks in `tools/check-arch.sh` run in `make test-java` (including JDK-free ARM64 CI):
+`make apk` compiles `core/` alone with only `I18n` and `S`, so a `core/` reference to any other Oronix package fails to compile. The 6 static checks in `tools/check-arch.sh` run in `make test-java` (including JDK-free ARM64 CI):
 
 | Check | Requirement |
 | :--- | :--- |
 | 1–2. Packages & Anchors | Match package to directory; zero internal wildcard imports; keep 6 Manifest (`OronixApp`, `MainActivity`, `ShortcutLaunchActivity`, `OronixDocumentsProvider`, `OronixClipProvider`, `LinuxService`) and 4 JNI (`WaylandServer`, `PulseServer`, `PtyBridge`, `GamepadServer`) anchors in `today.honkai.oronix`. |
-| 3. `store/` boundary | Only the root, `ui/` and `template/` packages may reference `store/` from outside it. |
-| 4. Pure-JVM | Register pure-JVM production classes once in `tools/pure-jvm-classes.txt`; zero `android.*` refs in manifest classes or `app/test/`; tests auto-discover via `PureJvmTestRunner` on JDK 11+. |
-| 5–6. UI & Manifest | Zero AndroidX, `AlertDialog`, or `Spinner` in `app/java/` (`--release 11 -Xlint:deprecation`); main Manifest/APK declare zero `BIND_ACCESSIBILITY_SERVICE`/`AccessibilityService` and zero USB permissions. |
-| 7. Agent docs | `tools/check-agents.py` enforces budgets, prose density, live paths, 1:1 map index, module ownership, and `<= 12` internal source file refs per map. |
+| 3. Pure-JVM | Register pure-JVM production classes once in `tools/pure-jvm-classes.txt`; zero `android.*` refs in manifest classes or `app/test/`; tests auto-discover via `PureJvmTestRunner` on JDK 11+. |
+| 4–5. UI & Manifest | Zero AndroidX, `AlertDialog`, or `Spinner` in `app/java/` (`--release 11 -Xlint:deprecation`); main Manifest/APK declare zero `BIND_ACCESSIBILITY_SERVICE`/`AccessibilityService` and zero USB permissions. |
+| 6. Agent docs | `tools/check-agents.py` enforces budgets, prose density, live paths, 1:1 map index, module ownership, and `<= 12` internal source file refs per map. |
 
 - **Security & redaction**: redact credentials, tokens, proxies, and private paths in every diagnostic report/upload (`DiagnosticsLogic.redact()`); keep secrets out of logs and backups.
 - **Nix & UI responsiveness**: use `--max-jobs 0` (never `--max-jobs 1` + fallback); lazy-load JNI bridges; keep I/O, `/proc`, logcat, probes, and Nix off the UI thread.
@@ -75,7 +74,7 @@ Before coding on any **Known Debt**, cross-domain lifecycle, or repeat bug, chec
 
 ```bash
 make i18n                # Compile & validate modular i18n tables (JDK 11+)
-./tools/check-arch.sh    # All 7 static architecture & doc checks
+./tools/check-arch.sh    # All 6 static architecture & doc checks
 make test-java           # Arch gates + scripts + all tools/test_*.py + isolated JVM suites
 make test-jni            # Host C bridge tests (Wayland, GPU shims, audio, PTY, gamepad)
 make test-janux          # Host janux build + C regression suite (or make -C janux test SUITE=fs)

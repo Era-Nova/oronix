@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static doc-rot gate for AGENTS.md, CLAUDE.md, and .agents/maps/*.md (check 7 of tools/check-arch.sh).
+"""Static doc-rot check for AGENTS.md, CLAUDE.md, and .agents/maps/*.md (check 6 of tools/check-arch.sh).
 
 Enforces 5 high-signal checks with zero third-party dependencies:
   A. Budget          -- AGENTS.md <= 16,384 B / 220 lines; each map <= 14,336 B / 260 lines;
@@ -438,7 +438,7 @@ def run_checks(root: Path) -> tuple[list[str], str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Verify AGENTS.md, CLAUDE.md, and .agents/maps/*.md (check 7 of tools/check-arch.sh)."
+        description="Verify AGENTS.md, CLAUDE.md, and .agents/maps/*.md (check 6 of tools/check-arch.sh)."
     )
     parser.add_argument(
         "--root",

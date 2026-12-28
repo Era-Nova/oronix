@@ -5,7 +5,7 @@
 
 ## Ownership and runtime layout
 
-- `distro/` provisions instances and projects guest config. `store/` manages package profiles, sources, updates and GC. `template/` owns presets and reviewed imports. Keep common Nix, archive and HTTP policy independent of `store/` per the `store/` check in `tools/check-arch.sh`.
+- `distro/` provisions instances and projects guest config. `store/` manages package profiles, sources, updates and GC. `template/` owns presets and reviewed imports.
 - Before provisioning cross-check `Os.uname().machine`, `Build.SUPPORTED_64_BIT_ABIS` and packaged `libjanux.so` ELF64 `e_machine`. Reject translated or x86_64 emulators and missing libraries. Verify the `oronix-seed` SHA-256 even on cache hits. The seed's Nix substitutes `core` from the packages channel into GC root `oronix/core` and is then deleted. `syncCoreLinks` links core `bin/*` into `/usr/bin` on each launch.
 - Share `<filesDir>/nix` at `/nix`. Isolate `<filesDir>/instances/<id>`, `/nix/var/nix/profiles/oronix/<safeId>/profile` and `/nix/var/nix/gcroots/oronix/<safeId>/{runtime,opengl-driver,fonts-conf,config}`.
 - Core and bases come from the packages channel `Era-Nova/oronix-channel-packages` (`ChannelLogic`, `ChannelStore`). Fetch the unsigned pointer, realise the root trusting only the channel key, require `ca` null and `seq` at least the current root and the APK floor `Spec.minSeq`, then `nix-env --set` `/nix/var/nix/profiles/oronix/channels/packages`.
@@ -52,7 +52,7 @@ The process-wide `SharedNixStore.NIX_LOCK` couples all instances. Keep HTTP pref
 ## Verification
 
 ```bash
-# Static architecture checks (incl. store/ isolation) + all pure-JVM Java tests
+# Static architecture checks + all pure-JVM Java tests
 make test-java
 
 # Focused domain test runs (core, distro, store, template)
