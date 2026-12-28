@@ -19,6 +19,10 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - 内置离线目录种子（`app/assets/mirrors/mirrors-seed.json`，同步支持 `make sync-assets`）并接入第一级静默 ETag 刷新，与 GPU 驱动目录复用统一的规范 ASN.1 DER / Base64 ECDSA P-256 验签与 `catalogSeq` 单调递增防回滚
   - 动态驱动内置主镜像与备用回退链、健康 GitHub 加速节点池（全节点标记异常时自动回退全部官方节点交由冷却机制探测）、内置额外二进制缓存及内置 Flake 源，支持按语言环境的首次安装默认配置，并在 **镜像源** 新增顶部目录与一键预设卡片（支持在中文/英文界面下自由套用国内或直连预设）
   - 加固镜像 URL / SSRF 校验（拦截 CGNAT、基准测试/Fake-IP、NAT64/6to4/Teredo、非规范八进制与纯数字顶级域，镜像候选无代理时启用公网 DNS 校验）
+- 新增可选的 Oronix nixpkgs 索引，内置 nixpkgs 源搜索与安装无需在手机上求值
+  - 索引由 Nix 签名的 `oronix-channel-nixpkgs-index` 频道发布并跟随 nixos-unstable，只收录 cache.nixos.org 已有成品的包；在 **软件源** 中开关，关闭后回到官方频道在本机求值
+- 第三方 flake 源可通过 `oronixTemplates` 输出提供模板
+  - 刷新源时读取 `oronixTemplates.<system>`（格式与官方模板相同），模板随源一起出现在模板列表中，删除源即一并移除
 
 #### 优化改进
 - 专项优化 `scrcpy --new-display` 虚拟屏串流体验，支持在虚拟屏内直接拉起桌面与终端
@@ -31,6 +35,13 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - 为 `MainActivity` 监听器引入合帧重绘与滚动位置保留（并在设置搜索结果态屏蔽无关后台事件重绘），为 `InstanceDetailActivity` 补齐 100ms 应用搜索防抖与顶部卡片合帧刷新
   - 在 `MainActivity` 仅于「设置」标签页动态注册原生预测性返回回调（有搜索词先清搜索、再回首页，回到首页即注销以保留 Android 14+ 原生缩回桌面动效），并基于平台 `TransitionManager` / `ViewPropertyAnimator` 在 `UiKit` 补齐轻量切页淡入与新建实例高级选项平滑展开动效
   - 在 `screenWidthDp >= 840` 平板宽屏下将 `MainActivity` 底部导航切换为左侧竖向导航栏（含选中胶囊指示、系统栏/挖孔/输入法边距适配与内容区独立居中），并为组件中心、模板预设、GPU 驱动与软件源放宽宽屏布局；同时统一设置页开关为原地更新、平滑显隐或动画后合帧重绘，避免点击开关打断原生滑动动效
+- 商店精选、官方模板与应用兼容规则改由 packages 频道提供
+  - 模板逐个列出频道中的软件包，不同模板共用的包按属性名跳过，不再互相冲突
+  - 已安装的旧版整包预设（如 `preset-kde`）在更新列表中显示为可拆分，拆分为模板中的各个软件包，失败时回滚到拆分前
+- 底座与已装软件的 glibc 保持兼容
+  - 更新底座前检查已装软件闭包中的 glibc，比新底座旧时保留当前底座，并列出需要先更新或卸载的软件
+  - 安装后若软件的 glibc 比本实例图形驱动旧，提示其可能无法使用 GPU 加速；命令行程序不受影响
+- 清理 Nix 存储时为每个实例和频道 profile 保留当前与上一代，仍可回滚一次
 
 #### Bug 修复
 - 修复可靠性诊断将 `remove task` 误判为省电查杀的问题，并补齐异常退出尾日志与信号采集
@@ -51,6 +62,10 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - 移除实验性 Aquicast 浏览器/VR 串流，电脑端串流推荐改用 `scrcpy --new-display`
   - 移除内置 `CastServer`、按需 Web 客户端下载管理及对应设置项、搜索索引与中英文 i18n 文案；完整保留外接显示器投屏（含数位板模式）与外部 Linux 桌面窗口管理器（`oronix-wm-v1` / Niri）
   - 兼容读取旧版 `schemaVersion: 1` 便携配置备份时静默忽略已废弃的串流字段，并在后台自动清理历史残留的本地缓存目录
+- 移除「模板源」，第三方模板改由 flake 源的 `oronixTemplates` 输出提供
+  - 便携配置备份不再包含自定义模板源
+  - 不再内置 `oronix-packages` 与 `qrzbing/nur-packages` 源（后者在 **软件源** 中作为可一键添加的建议保留），WPS 模板随之移除；已安装的软件保留在实例中
+- 应用与伴侣 APK 的更新信息只读取各仓库的 `release-meta/release-manifest.json`，不再读取冻结仓库中的 `updates-v1.json`
 
 ### English
 
@@ -64,6 +79,10 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - Bundles the offline seed (`app/assets/mirrors/mirrors-seed.json`, synced via `make sync-assets`) and hooks Tier-1 silent ETag refresh using the shared canonical ASN.1 DER / Base64 ECDSA P-256 verifier and monotonic `catalogSeq` anti-rollback
   - Dynamically drives built-in mirrors and backup chains, healthy GitHub proxy pools (falling back to all official nodes if all are marked unhealthy), built-in extra caches, built-in Flake sources, locale-aware fresh-install defaults, and a compact top Catalog & Quick Profiles card in **Mirrors**
   - Hardens mirror/SSRF checks (blocking CGNAT, benchmarking/Fake-IP, NAT64/6to4/Teredo, malformed octal/numeric-TLD hosts, and enforcing public DNS on unproxied mirrored fetches)
+- Add an optional Oronix nixpkgs index so the built-in nixpkgs source searches and installs without evaluating on the device
+  - The Nix-signed `oronix-channel-nixpkgs-index` channel publishes it, follows nixos-unstable and lists only packages already built on cache.nixos.org; toggle it under **Sources**, and turning it off evaluates the official channel on the device
+- Third-party flake sources can provide templates through an `oronixTemplates` output
+  - Refreshing a source reads `oronixTemplates.<system>` (the official template format); its templates appear with the source and go away when it is deleted
 
 #### Improved
 - Polish `scrcpy --new-display` virtual-display workflows for desktop and terminal launches
@@ -76,6 +95,13 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - Coalesces `MainActivity` listener redraws per frame while preserving scroll offsets (skipping redundant rebuilds while viewing Settings search results), and adds 100ms app-search debouncing plus coalesced hero refreshes in `InstanceDetailActivity`
   - Dynamically registers native `OnBackInvokedCallback` in `MainActivity` only while on the Settings tab (clearing search first, then returning Home and unregistering to preserve Android 14+ predictive back-to-home animation), and adds lightweight platform `UiKit` micro-transitions for tab cross-fades and smooth advanced-options expansion in `CreateInstanceActivity`
   - Switches `MainActivity` to a left navigation rail on wide tablets (`screenWidthDp >= 840`) with active pill indicator, cutout/IME insets, and content-pane centering, enables wide layout on Components, Templates, GPU Drivers, and Sources hubs, and preserves native `Switch` animations across settings screens via in-place row updates, smooth visibility toggles, and post-animation coalesced redraws
+- The Store's curated list, official templates and app compatibility rules come from the packages channel
+  - Templates list the channel's packages one by one, and a package shared by several templates is skipped by attribute instead of colliding
+  - Installed bundled presets (such as `preset-kde`) show in the update list as splittable into their template's packages, rolling back if the split fails
+- Bases stay compatible with the glibc of installed packages
+  - Before a base update, the glibc in each installed package's closure is checked; when one is older than the new base's, the instance keeps its base and the packages to update or remove first are listed
+  - After an install, a package on an older glibc than the instance's graphics driver gets a notice that it may lose GPU acceleration; command-line programs are unaffected
+- Cleaning the Nix store keeps the current and previous generation of every instance and channel profile, so each can still roll back once
 
 #### Fixed
 - Fix `remove task` misdiagnosis in reliability alerts and capture isolated abnormal app exit tails
@@ -96,6 +122,10 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - Remove experimental Aquicast browser/VR streaming in favor of `scrcpy --new-display`
   - Removes built-in `CastServer`, on-demand Web client management, settings, search entries, and bilingual i18n copy while fully preserving External Display projection (with Graphics Tablet Mode) and external Linux Desktop WMs (`oronix-wm-v1` / Niri)
   - Silently ignores retired streaming keys when importing legacy `schemaVersion: 1` portable config backups and cleans up leftover legacy local cache directories in the background
+- Template sources are removed; third-party templates come from flake sources' `oronixTemplates` output
+  - Portable configuration backups no longer carry custom template sources
+  - The built-in `oronix-packages` and `qrzbing/nur-packages` sources are gone (the latter stays as a one-tap suggestion under **Sources**), and so is the WPS template; installed software stays in the instance
+- App and companion APK updates read only each repository's `release-meta/release-manifest.json`, no longer the frozen repository's `updates-v1.json`
 
 ## v0.5.11 (2026-12-27)
 

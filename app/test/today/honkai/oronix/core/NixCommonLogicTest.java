@@ -78,7 +78,6 @@ public final class NixCommonLogicTest {
     }
 
     private static void testNixCommonLogic() throws Exception {
-        check("https://raw.githubusercontent.com/Era-Nova/oronix-packages/master".equals(NixCommonLogic.ORONIX_PACKAGES_RAW_BASE), "raw base");
         check("default-opengl-driver".equals(NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_NAME), "default opengl-driver gcroot name");
         check("/nix/var/nix/gcroots/oronix/default-opengl-driver".equals(NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_PATH),
             "default opengl-driver gcroot path");

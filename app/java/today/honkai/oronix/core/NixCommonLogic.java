@@ -22,8 +22,6 @@ import today.honkai.oronix.S;
 public final class NixCommonLogic {
     private NixCommonLogic() {}
 
-    public static final String ORONIX_PACKAGES_RAW_BASE =
-        "https://raw.githubusercontent.com/Era-Nova/oronix-packages/master";
     public static final String NIXPKGS_GCROOT_PREFIX = "nixpkgs-";
     public static final String DEFAULT_OPENGL_DRIVER_GCROOT_NAME = "default-opengl-driver";
     public static final String DEFAULT_OPENGL_DRIVER_GCROOT_PATH =

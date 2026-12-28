@@ -98,63 +98,34 @@ Oronix 内置零外部依赖的纯 C Wayland 合成器（`libwlbridge.so`），�
 Oronix 将软件源（`SourcesActivity`）、主镜像与额外二进制缓存（`MirrorsActivity`）、统一宿主与客体 GPU 驱动页（`TurnipActivity` + `GpuCatalogLogic.planOneTapGpu` + `GuestGpuStore`）以及伴生扩展与核心组件更新（`ComponentsActivity` + `UpdateHubStore`）纳入统一的 **三级更新策略**（`ComponentHubLogic`）：
 
 - **第一级（`SILENT_DATA` 静默数据）**：经共享 `EcdsaP256Logic` 验签的 `Era-Nova/oronix-mirrors` `catalog/v1/index.json` + `.sig`（配套内置离线 `app/assets/mirrors/mirrors-seed.json`）与经 ECDSA P-256（`k1`/`k2`）签名的 `Era-Nova/oronix-gpu` `catalog/v2/index.json` + `.sig`（配套内置离线 `app/assets/gpu/rules-seed.json` 与 `catalogSeq` 防回滚）在被动节流检查期间通过条件 HTTP `ETag` 静默更新（12 小时冷却、默认仅 Wi-Fi/不计费网络、零界面打扰）。
-- **第二级（`NOTIFY_BINARY` 仅检查与提醒）**：主程序（`oronix`）、同签名伴生 APK（`keybridge`、`usbbridge`、`api`，优先单跳直读各仓 `release-meta/release-manifest.json` 并平滑回退 `updates-v1.json`）、宿主/客体 GPU 驱动（`gpu_driver`）与 Nix 托管底座（`managed_base`，比对实例底座 GC root 与最新的 packages 频道根目录）仅在后台拉取元数据，绝不自动下载二进制；**仅对已安装且未跳过版本的组件**在首页展示可关闭的弱提示横幅与设置标签小圆点。
+- **第二级（`NOTIFY_BINARY` 仅检查与提醒）**：主程序（`oronix`）、同签名伴生 APK（`keybridge`、`usbbridge`、`api`，单跳直读各仓 `release-meta/release-manifest.json`）、宿主/客体 GPU 驱动（`gpu_driver`）与 Nix 托管底座（`managed_base`，比对实例底座 GC root 与最新的 packages 频道根目录）仅在后台拉取元数据，绝不自动下载二进制；**仅对已安装且未跳过版本的组件**在首页展示可关闭的弱提示横幅与设置标签小圆点。
 - **第三级（`MANUAL_STORE` 纯手动商店）**：Nix 软件包商店保持完全由用户手动触发更新。
 - **应用内强校验 APK 安装器（`CompanionApkInstaller` + `CompanionPackageVerifier`）**：伴生插件与应用自更新严格白名单校验 `https://github.com/Era-Nova/` 与 `https://raw.githubusercontent.com/Era-Nova/`（迁移期兼容旧 `qrzbing/`）地址，逐跳校验 HTTPS-only 与非回环重定向，流式常量时间比对 SHA-256 写入 `0700` 目录的 `O_NOFOLLOW` 临时文件（上限 64 MiB），在提交 `PackageInstaller.Session` 之前先通过 `getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)` 拒绝多签名并校验精确 `packageName`、单调递增 `versionCode` 及与当前运行 Oronix 主程序完全一致的单一签名证书，随后以显式包名可变 `PendingIntent` 与 `RECEIVER_NOT_EXPORTED`（API 33+）唤起系统安装确认页。
 
-#### 配套更新清单契约（`Era-Nova/oronix-packages` `catalog/updates-v1.json`）
+#### 配套更新清单契约（`release-meta/release-manifest.json`）
 
-Oronix 拉取 `https://raw.githubusercontent.com/Era-Nova/oronix-packages/master/catalog/updates-v1.json`（首次发布前遇到 HTTP 404 会静默容错）。可直接复制到仓库使用的 `schemaVersion: 1` 模板如下：
+每个 APK 仓库（`Era-Nova/oronix`、`oronix-keyboard`、`oronix-usbbridge`、`oronix-api`）发布 `https://raw.githubusercontent.com/Era-Nova/<repo>/release-meta/release-manifest.json`；HTTP 404 表示尚未发布。`id` 与 `packageName` 必须与组件一致。可直接复制使用的 `schemaVersion: 1` 模板如下：
 
 ```json
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T00:00:00Z",
-  "base": {
-    "rev": "0123456789abcdef0123456789abcdef01234567",
-    "date": "2026-12-26",
-    "summary": {
-      "en": "Updated managed Desktop & CLI base profiles and glibc runtime defaults",
-      "zh-CN": "更新托管 Desktop / CLI 基础底座与 glibc 运行时默认配置"
-    }
-  },
-  "packages": {
-    "oronix": {
-      "packageName": "today.honkai.oronix",
-      "versionCode": 27,
-      "versionName": "0.5.10",
-      "sha256": "<64-char-lowercase-hex-sha256>",
-      "sizeBytes": 1439671,
-      "apkUrl": "https://github.com/Era-Nova/oronix/releases/download/v0.5.10/oronix-v0.5.10.apk",
-      "releaseUrl": "https://github.com/Era-Nova/oronix/releases/tag/v0.5.10",
-      "date": "2026-12-26",
-      "summary": {
-        "en": "Era-Nova migration & standalone KeyBridge support",
-        "zh-CN": "支持 Era-Nova 组织迁移与独立 KeyBridge 仓库"
-      }
-    },
-    "keybridge": {
-      "packageName": "today.honkai.oronix.keybridge",
-      "versionCode": 27,
-      "versionName": "1.0.0",
-      "sha256": "<64-char-lowercase-hex-sha256>",
-      "sizeBytes": 41757,
-      "apkUrl": "https://github.com/Era-Nova/oronix-keyboard/releases/download/v1.0.0/oronix-keybridge-v1.0.0.apk",
-      "releaseUrl": "https://github.com/Era-Nova/oronix-keyboard/releases/tag/v1.0.0",
-      "minHostVersionCode": 27,
-      "protocolVersion": 1,
-      "date": "2026-12-26",
-      "summary": {
-        "en": "Zero-permission accessibility shortcut companion",
-        "zh-CN": "零权限无障碍快捷键伴生插件"
-      }
-    }
-  }
+  "id": "usbbridge",
+  "packageName": "today.honkai.oronix.usbbridge",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "sha256": "<64 hex>",
+  "sizeBytes": 45846,
+  "apkUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/download/v1.0.0/oronix-usbbridge-v1.0.0.apk",
+  "releaseUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/tag/v1.0.0",
+  "minHostVersionCode": 28,
+  "protocolVersion": 1,
+  "date": "2026-12-26",
+  "summary": { "en": "Oronix UsbBridge v1.0.0", "zh-CN": "Oronix UsbBridge v1.0.0" }
 }
 ```
 
 > [!IMPORTANT]
-> **Cachix 推送后原子发布不变量**：`Era-Nova/oronix-packages` 的 CI 必须先完成 `bases.{desktop,cli}` 全部产物构建并推送至 Cachix/Attic 二进制缓存，**随后再原子提交** `catalog/updates-v1.json` 中的 `base.rev`（并在 Release APK 资产全部上传完成后再更新 `packages.*` 条目），确保手机端 `--max-jobs 0` 客户端永不拉到未入缓存的 `base.rev` 或失效的 `apkUrl`。
+> **发布顺序**：先上传 Release APK，再更新 `release-manifest.json`，确保客户端永不拿到失效的 `apkUrl`。
 
 ### 轻量级多语言（i18n）管线
 

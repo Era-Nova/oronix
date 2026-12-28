@@ -57,8 +57,6 @@ import today.honkai.oronix.gpu.TurnipStore;
  * Tier 3 manual-only).
  */
 public final class UpdateHubStore {
-    private static final String MANIFEST_FILE = "updates-v1.json";
-    private static final String ETAG_FILE = "updates-v1.etag";
     private static final String DIRECT_MANIFEST_PREFIX = "release-meta-";
     private static final String[] DIRECT_PACKAGE_IDS = {
         UpdateManifestLogic.ID_ORONIX,
@@ -91,20 +89,6 @@ public final class UpdateHubStore {
         NOT_MODIFIED,
         NOT_PUBLISHED_404,
         FAILED
-    }
-
-    public static final class ManifestFetchResult {
-        public final ManifestFetchStatus status;
-        public final UpdateManifestLogic.UpdateManifest manifest;
-        public final String error;
-
-        public ManifestFetchResult(ManifestFetchStatus status,
-                                   UpdateManifestLogic.UpdateManifest manifest,
-                                   String error) {
-            this.status = status != null ? status : ManifestFetchStatus.FAILED;
-            this.manifest = manifest;
-            this.error = error != null ? error : "";
-        }
     }
 
     public static final class PackageFetchResult {
@@ -183,7 +167,6 @@ public final class UpdateHubStore {
     public static final class HubSnapshot {
         public final List<ComponentHubLogic.ComponentStatus> components;
         public final ComponentHubLogic.HubSummary summary;
-        public final UpdateManifestLogic.UpdateManifest manifest;
         public final long lastCheckMs;
         public final int nixInstanceCount;
         public final List<String> outdatedBaseInstanceIds;
@@ -195,7 +178,6 @@ public final class UpdateHubStore {
 
         public HubSnapshot(List<ComponentHubLogic.ComponentStatus> components,
                            ComponentHubLogic.HubSummary summary,
-                           UpdateManifestLogic.UpdateManifest manifest,
                            long lastCheckMs,
                            int nixInstanceCount,
                            List<String> outdatedBaseInstanceIds,
@@ -214,7 +196,6 @@ public final class UpdateHubStore {
             this.summary = summary != null
                 ? summary
                 : ComponentHubLogic.summarize(this.components, "");
-            this.manifest = manifest;
             this.lastCheckMs = Math.max(0L, lastCheckMs);
             this.nixInstanceCount = Math.max(0, nixInstanceCount);
             this.outdatedBaseInstanceIds = outdatedBaseInstanceIds != null
@@ -314,30 +295,6 @@ public final class UpdateHubStore {
     }
 
     /* ======================== MANIFEST STORAGE & FETCH ======================== */
-
-    private static File manifestFile(Context app) {
-        return new File(app.getFilesDir(), MANIFEST_FILE);
-    }
-
-    private static File etagFile(Context app) {
-        return new File(app.getFilesDir(), ETAG_FILE);
-    }
-
-    /** Reads and validates the cached {@code <filesDir>/updates-v1.json} manifest via {@code O_NOFOLLOW}, or {@code null} if absent/invalid. */
-    public static UpdateManifestLogic.UpdateManifest readCachedManifest(Context ctx) {
-        if (ctx == null) return null;
-        File f = manifestFile(ctx.getApplicationContext());
-        String raw;
-        synchronized (MANIFEST_LOCK) {
-            raw = PosixFs.readPrivateTextNoFollow(f, UpdateManifestLogic.MAX_MANIFEST_BYTES);
-        }
-        if (raw == null) return null;
-        try {
-            return UpdateManifestLogic.parse(raw);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
 
     private interface ManifestParser<T> {
         T parse(String json);
@@ -477,29 +434,6 @@ public final class UpdateHubStore {
         }
     }
 
-    /**
-     * Fetches {@link UpdateManifestLogic#UPDATES_MANIFEST_URL} with proxy, GitHub mirror failover,
-     * PAT, conditional {@code If-None-Match} ETag, and strict size/schema validation.
-     * HTTP 404 is treated gracefully as {@link ManifestFetchStatus#NOT_PUBLISHED_404} without throwing.
-     */
-    public static ManifestFetchResult fetchManifestOnline(Context ctx, HttpClient.CancelToken cancel) {
-        if (ctx == null) {
-            return new ManifestFetchResult(ManifestFetchStatus.FAILED, null, "Context is null");
-        }
-        Context app = ctx.getApplicationContext();
-        UpdateManifestLogic.UpdateManifest cached = readCachedManifest(app);
-        FetchedManifestEntry<UpdateManifestLogic.UpdateManifest> res = fetchManifestEntryOnline(
-            app,
-            UpdateManifestLogic.UPDATES_MANIFEST_URL,
-            UpdateManifestLogic.MAX_MANIFEST_BYTES,
-            manifestFile(app),
-            etagFile(app),
-            cached,
-            "Failed to fetch updates manifest",
-            UpdateManifestLogic::parse,
-            cancel);
-        return new ManifestFetchResult(res.status, res.parsed, res.error);
-    }
 
     private static File directManifestFile(Context app, String id) {
         return new File(app.getFilesDir(), DIRECT_MANIFEST_PREFIX + id + ".json");
@@ -571,7 +505,7 @@ public final class UpdateHubStore {
      */
     public static HubSnapshot buildSnapshot(Context ctx) {
         if (ctx == null) {
-            return new HubSnapshot(Collections.emptyList(), null, null, 0L, 0,
+            return new HubSnapshot(Collections.emptyList(), null, 0L, 0,
                 Collections.emptyList(), false, null, null, Collections.emptyList());
         }
         final long mySeq = SNAPSHOT_SEQ.incrementAndGet();
@@ -580,21 +514,11 @@ public final class UpdateHubStore {
         boolean zh = I18n.isChinese();
         Map<String, String> skipped = PrefsStore.getSkippedUpdateVersions(app);
         String dismissedFp = PrefsStore.getDismissedHomeUpdateFingerprint(app);
-        UpdateManifestLogic.UpdateManifest manifest = readCachedManifest(app);
-        UpdateManifestLogic.PackageRelease directOronix = readCachedDirectPackage(app, UpdateManifestLogic.ID_ORONIX);
-        UpdateManifestLogic.PackageRelease directKb = readCachedDirectPackage(app, UpdateManifestLogic.ID_KEYBRIDGE);
-        UpdateManifestLogic.PackageRelease directUsb = readCachedDirectPackage(app, UpdateManifestLogic.ID_USBBRIDGE);
-        UpdateManifestLogic.PackageRelease directApi = readCachedDirectPackage(app, UpdateManifestLogic.ID_API);
-        UpdateManifestLogic.PackageRelease effOronix = UpdateManifestLogic.selectPreferredPackageRelease(
-            directOronix, manifest != null ? manifest.packageRelease(UpdateManifestLogic.ID_ORONIX) : null);
-        UpdateManifestLogic.PackageRelease effKb = UpdateManifestLogic.selectPreferredPackageRelease(
-            directKb, manifest != null ? manifest.packageRelease(UpdateManifestLogic.ID_KEYBRIDGE) : null);
-        UpdateManifestLogic.PackageRelease effUsb = UpdateManifestLogic.selectPreferredPackageRelease(
-            directUsb, manifest != null ? manifest.packageRelease(UpdateManifestLogic.ID_USBBRIDGE) : null);
-        UpdateManifestLogic.PackageRelease effApi = UpdateManifestLogic.selectPreferredPackageRelease(
-            directApi, manifest != null ? manifest.packageRelease(UpdateManifestLogic.ID_API) : null);
-        boolean manifestPublished = manifest != null
-            || directOronix != null || directKb != null || directUsb != null || directApi != null;
+        UpdateManifestLogic.PackageRelease effOronix = readCachedDirectPackage(app, UpdateManifestLogic.ID_ORONIX);
+        UpdateManifestLogic.PackageRelease effKb = readCachedDirectPackage(app, UpdateManifestLogic.ID_KEYBRIDGE);
+        UpdateManifestLogic.PackageRelease effUsb = readCachedDirectPackage(app, UpdateManifestLogic.ID_USBBRIDGE);
+        UpdateManifestLogic.PackageRelease effApi = readCachedDirectPackage(app, UpdateManifestLogic.ID_API);
+        boolean manifestPublished = effOronix != null || effKb != null || effUsb != null || effApi != null;
         long lastCheckMs = PrefsStore.getLastUpdateCheckMs(app);
 
         /* 1. Oronix Host App */
@@ -864,7 +788,7 @@ public final class UpdateHubStore {
         ComponentHubLogic.HubSummary summary = ComponentHubLogic.summarize(components, dismissedFp);
 
         HubSnapshot snap = new HubSnapshot(
-            components, summary, manifest, lastCheckMs, nixInstances.size(),
+            components, summary, lastCheckMs, nixInstances.size(),
             outdatedBaseIds, manifestPublished, gpuPlanV2, gpuSummary, baseEntries);
         /* Prevent an older concurrent buildSnapshot() from clobbering a newer cached snapshot. */
         while (true) {
@@ -954,54 +878,16 @@ public final class UpdateHubStore {
                 } catch (Throwable ignored) {}
 
                 /* Tier 2 update metadata refreshes (zero binary downloads). */
-                boolean needLegacyManifest = false;
-                try {
-                    PackageFetchResult selfRes = fetchDirectPackageOnline(app, UpdateManifestLogic.ID_ORONIX, null);
-                    if (selfRes.status == ManifestFetchStatus.NOT_PUBLISHED_404
-                            || selfRes.status == ManifestFetchStatus.FAILED) {
-                        needLegacyManifest = true;
-                    }
-                } catch (Throwable ignored) {
-                    needLegacyManifest = true;
-                }
+                fetchDirectPackageOnline(app, UpdateManifestLogic.ID_ORONIX, null);
                 PackageManager pm = app.getPackageManager();
                 if (CompanionPackageVerifier.getPackageInfoCompat(pm, UpdateManifestLogic.KEYBRIDGE_PACKAGE, 0) != null) {
-                    try {
-                        PackageFetchResult kbRes = fetchDirectPackageOnline(app, UpdateManifestLogic.ID_KEYBRIDGE, null);
-                        if (kbRes.status == ManifestFetchStatus.NOT_PUBLISHED_404
-                                || kbRes.status == ManifestFetchStatus.FAILED) {
-                            needLegacyManifest = true;
-                        }
-                    } catch (Throwable ignored) {
-                        needLegacyManifest = true;
-                    }
+                    fetchDirectPackageOnline(app, UpdateManifestLogic.ID_KEYBRIDGE, null);
                 }
                 if (CompanionPackageVerifier.getPackageInfoCompat(pm, UpdateManifestLogic.USBBRIDGE_PACKAGE, 0) != null) {
-                    try {
-                        PackageFetchResult usbRes = fetchDirectPackageOnline(app, UpdateManifestLogic.ID_USBBRIDGE, null);
-                        if (usbRes.status == ManifestFetchStatus.NOT_PUBLISHED_404
-                                || usbRes.status == ManifestFetchStatus.FAILED) {
-                            needLegacyManifest = true;
-                        }
-                    } catch (Throwable ignored) {
-                        needLegacyManifest = true;
-                    }
+                    fetchDirectPackageOnline(app, UpdateManifestLogic.ID_USBBRIDGE, null);
                 }
                 if (CompanionPackageVerifier.getPackageInfoCompat(pm, UpdateManifestLogic.API_PACKAGE, 0) != null) {
-                    try {
-                        PackageFetchResult apiRes = fetchDirectPackageOnline(app, UpdateManifestLogic.ID_API, null);
-                        if (apiRes.status == ManifestFetchStatus.NOT_PUBLISHED_404
-                                || apiRes.status == ManifestFetchStatus.FAILED) {
-                            needLegacyManifest = true;
-                        }
-                    } catch (Throwable ignored) {
-                        needLegacyManifest = true;
-                    }
-                }
-                if (needLegacyManifest) {
-                    try {
-                        fetchManifestOnline(app, null);
-                    } catch (Throwable ignored) {}
+                    fetchDirectPackageOnline(app, UpdateManifestLogic.ID_API, null);
                 }
 
                 PrefsStore.setLastUpdateCheckMs(app, System.currentTimeMillis());
@@ -1050,63 +936,35 @@ public final class UpdateHubStore {
             }
         }
 
-        /* 1. Per-component single-hop release-meta + legacy updates-v1.json fallback. */
+        /* 1. Per-component single-hop release-meta. */
         if (!cancelled) {
             if (isCancelled(cancel)) {
                 cancelled = true;
             } else {
                 notifyStage(onStage, STAGE_MANIFEST);
-            Map<String, PackageFetchResult> directResults = new LinkedHashMap<>();
-            boolean allDirectSucceeded = true;
-            for (String id : DIRECT_PACKAGE_IDS) {
-                if (isCancelled(cancel)) {
-                    cancelled = true;
-                    break;
-                }
-                PackageFetchResult pr = fetchDirectPackageOnline(app, id, cancel);
-                if (isCancelled(cancel)) {
-                    cancelled = true;
-                    break;
-                }
-                directResults.put(id, pr);
-                if (pr.status == ManifestFetchStatus.UPDATED) {
-                    anyUpdated = true;
-                } else if (pr.status != ManifestFetchStatus.NOT_MODIFIED) {
-                    allDirectSucceeded = false;
-                }
-            }
-
-            ManifestFetchResult mr = null;
-            if (!cancelled) {
-                if (isCancelled(cancel)) {
-                    cancelled = true;
-                } else {
-                    mr = fetchManifestOnline(app, cancel);
+                Map<String, PackageFetchResult> directResults = new LinkedHashMap<>();
+                for (String id : DIRECT_PACKAGE_IDS) {
                     if (isCancelled(cancel)) {
                         cancelled = true;
-                    } else if (mr.status == ManifestFetchStatus.UPDATED) {
-                        anyUpdated = true;
+                        break;
                     }
+                    PackageFetchResult pr = fetchDirectPackageOnline(app, id, cancel);
+                    if (isCancelled(cancel)) {
+                        cancelled = true;
+                        break;
+                    }
+                    directResults.put(id, pr);
+                    if (pr.status == ManifestFetchStatus.UPDATED) anyUpdated = true;
                 }
-            }
-
-            if (!cancelled) {
-                for (String id : DIRECT_PACKAGE_IDS) {
-                    PackageFetchResult pr = directResults.get(id);
-                    if (pr != null && pr.status == ManifestFetchStatus.FAILED) {
+                if (!cancelled) {
+                    for (Map.Entry<String, PackageFetchResult> e : directResults.entrySet()) {
+                        PackageFetchResult pr = e.getValue();
+                        if (pr.status != ManifestFetchStatus.FAILED) continue;
                         String msg = !pr.error.isEmpty() ? pr.error : "release-meta fetch failed";
-                        errors.put(STAGE_MANIFEST + ":" + id, msg);
-                        failureSummaries.add(id + " release-meta: " + msg);
+                        errors.put(STAGE_MANIFEST + ":" + e.getKey(), msg);
+                        failureSummaries.add(e.getKey() + " release-meta: " + msg);
                     }
                 }
-                if (mr != null && mr.status == ManifestFetchStatus.FAILED) {
-                    if (!allDirectSucceeded) {
-                        String msg = !mr.error.isEmpty() ? mr.error : "manifest fetch failed";
-                        errors.put(STAGE_MANIFEST, msg);
-                        failureSummaries.add("updates-v1.json: " + msg);
-                    }
-                }
-            }
             }
         }
 

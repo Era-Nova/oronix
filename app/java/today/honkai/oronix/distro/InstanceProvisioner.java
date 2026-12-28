@@ -516,6 +516,8 @@ public final class InstanceProvisioner {
             new File(app.getFilesDir(), "presets-index.etag").delete();
             new File(app.getFilesDir(), "store-featured.json").delete();
             new File(app.getFilesDir(), "store-featured.etag").delete();
+            new File(app.getFilesDir(), "updates-v1.json").delete();
+            new File(app.getFilesDir(), "updates-v1.etag").delete();
             List<NixStoreLogic.SourceSpec> custom = StorePrefs.getCustomSources(app);
             for (String sid : new String[] {"oronix-packages", "qrzbing-nur-packages"}) {
                 boolean kept = false;

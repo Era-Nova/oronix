@@ -98,63 +98,34 @@ The non-exported `GpuProbeService` runs read-only System Vulkan queries and firs
 Oronix consolidates package sources (`SourcesActivity`), primary mirrors & extra binary caches (`MirrorsActivity`), unified Host+Guest GPU driver management (`TurnipActivity` + `GpuCatalogLogic.planOneTapGpu` + `GuestGpuStore`), and extension/core component updates (`ComponentsActivity` + `UpdateHubStore`) under a strict **3-tier update policy** (`ComponentHubLogic`):
 
 - **Tier 1 (`SILENT_DATA`)**: Signed `Era-Nova/oronix-mirrors` `catalog/v1/index.json` + `.sig` (with bundled `app/assets/mirrors/mirrors-seed.json` offline seed) and ECDSA P-256 (`k1`/`k2`) signed `Era-Nova/oronix-gpu` `catalog/v2/index.json` + `.sig` (sharing `EcdsaP256Logic` canonical DER verification and `catalogSeq` anti-rollback, with `app/assets/gpu/rules-seed.json`) refresh silently via conditional HTTP `ETag` during throttled background checks (12h cooldown, Wi-Fi/unmetered by default, zero UI nags).
-- **Tier 2 (`NOTIFY_BINARY`)**: Host app (`oronix`), same-signature companion APKs (`keybridge`, `usbbridge`, `api`, reading decentralized single-hop `release-meta/release-manifest.json` with graceful `updates-v1.json` fallback), Host/Guest GPU drivers (`gpu_driver`), and Nix `managed_base` (instance base GC roots compared with the latest packages channel root) check metadata passively without ever auto-downloading binaries. Weak, dismissible update notices appear **only** for already-installed, unskipped components.
+- **Tier 2 (`NOTIFY_BINARY`)**: Host app (`oronix`), same-signature companion APKs (`keybridge`, `usbbridge`, `api`, reading each repository's single-hop `release-meta/release-manifest.json`), Host/Guest GPU drivers (`gpu_driver`), and Nix `managed_base` (instance base GC roots compared with the latest packages channel root) check metadata passively without ever auto-downloading binaries. Weak, dismissible update notices appear **only** for already-installed, unskipped components.
 - **Tier 3 (`MANUAL_STORE`)**: Nix Package Store updates remain strictly user-initiated.
 - **Verified in-app APK installation (`CompanionApkInstaller` + `CompanionPackageVerifier`)**: Companion and self-update installs validate URLs against `https://github.com/Era-Nova/` / `https://raw.githubusercontent.com/Era-Nova/` (with legacy `qrzbing/` compatibility during migration), enforce HTTPS-only non-loopback redirect hops, stream-verify constant-time SHA-256 into an `O_NOFOLLOW` `0700` staging file (64 MiB cap), pre-verify `packageName`, monotonic `versionCode`, and sole-signer SHA-256 certificate equality against the running Oronix APK via `getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)`, and commit through Android `PackageInstaller.Session` with explicit-package mutable `PendingIntent` and `RECEIVER_NOT_EXPORTED` on API 33+.
 
-#### Companion Update Manifest Contract (`Era-Nova/oronix-packages` `catalog/updates-v1.json`)
+#### Companion Update Manifest Contract (`release-meta/release-manifest.json`)
 
-Oronix fetches `https://raw.githubusercontent.com/Era-Nova/oronix-packages/master/catalog/updates-v1.json` (tolerating HTTP 404 gracefully until first published). Copy-ready `schemaVersion: 1` template:
+Each APK repository (`Era-Nova/oronix`, `oronix-keyboard`, `oronix-usbbridge`, `oronix-api`) publishes `https://raw.githubusercontent.com/Era-Nova/<repo>/release-meta/release-manifest.json`; HTTP 404 means nothing is published yet. `id` and `packageName` must match the component. Copy-ready `schemaVersion: 1` template:
 
 ```json
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T00:00:00Z",
-  "base": {
-    "rev": "0123456789abcdef0123456789abcdef01234567",
-    "date": "2026-12-26",
-    "summary": {
-      "en": "Updated managed Desktop & CLI base profiles and glibc runtime defaults",
-      "zh-CN": "更新托管 Desktop / CLI 基础底座与 glibc 运行时默认配置"
-    }
-  },
-  "packages": {
-    "oronix": {
-      "packageName": "today.honkai.oronix",
-      "versionCode": 27,
-      "versionName": "0.5.10",
-      "sha256": "<64-char-lowercase-hex-sha256>",
-      "sizeBytes": 1439671,
-      "apkUrl": "https://github.com/Era-Nova/oronix/releases/download/v0.5.10/oronix-v0.5.10.apk",
-      "releaseUrl": "https://github.com/Era-Nova/oronix/releases/tag/v0.5.10",
-      "date": "2026-12-26",
-      "summary": {
-        "en": "Era-Nova migration & standalone KeyBridge support",
-        "zh-CN": "支持 Era-Nova 组织迁移与独立 KeyBridge 仓库"
-      }
-    },
-    "keybridge": {
-      "packageName": "today.honkai.oronix.keybridge",
-      "versionCode": 27,
-      "versionName": "1.0.0",
-      "sha256": "<64-char-lowercase-hex-sha256>",
-      "sizeBytes": 41757,
-      "apkUrl": "https://github.com/Era-Nova/oronix-keyboard/releases/download/v1.0.0/oronix-keybridge-v1.0.0.apk",
-      "releaseUrl": "https://github.com/Era-Nova/oronix-keyboard/releases/tag/v1.0.0",
-      "minHostVersionCode": 27,
-      "protocolVersion": 1,
-      "date": "2026-12-26",
-      "summary": {
-        "en": "Zero-permission accessibility shortcut companion",
-        "zh-CN": "零权限无障碍快捷键伴生插件"
-      }
-    }
-  }
+  "id": "usbbridge",
+  "packageName": "today.honkai.oronix.usbbridge",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "sha256": "<64 hex>",
+  "sizeBytes": 45846,
+  "apkUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/download/v1.0.0/oronix-usbbridge-v1.0.0.apk",
+  "releaseUrl": "https://github.com/Era-Nova/oronix-usbbridge/releases/tag/v1.0.0",
+  "minHostVersionCode": 28,
+  "protocolVersion": 1,
+  "date": "2026-12-26",
+  "summary": { "en": "Oronix UsbBridge v1.0.0", "zh-CN": "Oronix UsbBridge v1.0.0" }
 }
 ```
 
 > [!IMPORTANT]
-> **Post-Cachix atomic CI publishing invariant**: CI in `Era-Nova/oronix-packages` must build and push all `bases.{desktop,cli}` outputs to Cachix/Attic **before** updating `base.rev` in `catalog/updates-v1.json` (and publish release APKs before bumping `packages.*` entries), ensuring mobile clients running `--max-jobs 0` never observe an uncached `base.rev` or broken `apkUrl`.
+> **Publishing order**: upload the release APK before updating `release-manifest.json`, so clients never see a broken `apkUrl`.
 
 ### Lightweight i18n Pipeline
 
