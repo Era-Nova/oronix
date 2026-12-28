@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * ViewHolder-backed {@link BaseAdapter} for {@link StoreActivity}'s Browse (full TSV search,

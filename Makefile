@@ -486,23 +486,28 @@ endif
 	@ls -lh build/jni/arm64-v8a/*.so
 
 apk: android-bins
-	@rm -rf build/pkg/lib build/classes build/classes-core build/dex build/gen build/i18n-assets build/res.zip build/base.apk build/aligned.apk build/aapt-rules.pro build/mapping.txt
+	@rm -rf build/pkg/lib build/classes build/classes-core build/classes-widget build/dex build/gen build/i18n-assets build/res.zip build/base.apk build/aligned.apk build/aapt-rules.pro build/mapping.txt
 	@mkdir -p build/classes build/dex build/gen build/i18n-assets build/pkg/lib/arm64-v8a
 	"$(JAVA_HOME)/bin/java" tools/I18nCompiler.java app/i18n build/gen build/i18n-assets
 	cp build/jni/arm64-v8a/*.so build/pkg/lib/arm64-v8a/
 	"$(BUILD_TOOLS)/aapt2" compile --dir app/res -o build/res.zip
 	"$(BUILD_TOOLS)/aapt2" link -o build/base.apk -I "$(ANDROID_JAR)" \
 		--manifest app/AndroidManifest.xml -A app/assets -A build/i18n-assets --java build/gen --proguard build/aapt-rules.pro build/res.zip
-	@# core/ compiles alone with I18n and S, so it cannot reference any other Oronix package.
+	@# Each layer compiles against the layers below it only, so a reference upwards does not compile:
+	@# core/ (with I18n and S), then widget/ (with R), then everything else.
 	PATH="$(JAVA_HOME)/bin:$$PATH" javac --release 11 -Xlint:deprecation \
 		-classpath "$(ANDROID_JAR)" -d build/classes-core \
 		$$(find app/java/today/honkai/oronix/core -name '*.java' | sort) \
 		app/java/today/honkai/oronix/I18n.java build/gen/today/honkai/oronix/S.java
 	PATH="$(JAVA_HOME)/bin:$$PATH" javac --release 11 -Xlint:deprecation \
-		-classpath "$(ANDROID_JAR):build/classes-core" -d build/classes \
+		-classpath "$(ANDROID_JAR):build/classes-core" -d build/classes-widget \
+		$$(find app/java/today/honkai/oronix/widget -name '*.java' | sort) build/gen/today/honkai/oronix/R.java
+	PATH="$(JAVA_HOME)/bin:$$PATH" javac --release 11 -Xlint:deprecation \
+		-classpath "$(ANDROID_JAR):build/classes-core:build/classes-widget" -d build/classes \
 		$$(find app/java -name '*.java' -not -path 'app/java/today/honkai/oronix/core/*' \
-			-not -path app/java/today/honkai/oronix/I18n.java | sort) build/gen/today/honkai/oronix/R.java
-	cp -R build/classes-core/. build/classes/
+			-not -path 'app/java/today/honkai/oronix/widget/*' \
+			-not -path app/java/today/honkai/oronix/I18n.java | sort)
+	cp -R build/classes-core/. build/classes-widget/. build/classes/
 	@rm -f build/classes/today/honkai/oronix/S.class
 ifeq ($(USE_R8),1)
 	"$(if $(JAVA_HOME),$(JAVA_HOME)/bin/java,java)" -Xmx2G -cp "$(D8_JAR)" com.android.tools.r8.R8 \

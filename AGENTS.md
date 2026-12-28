@@ -27,7 +27,7 @@ For a local edit, read the 1–2 affected maps below. **For lifecycle, state own
 | `.agents/maps/portal-x11-clipboard.md` | `portal/`, `x11/`, `api/` | D-Bus portal (`OpenURI`/`FileChooser`/Notifications), `Oronix API` bridge, Documents/Clip, X11 |
 | `.agents/maps/nix-distro-store-templates.md` | `distro/`, `store/`, `template/` | Instances, managed bases, shared `/nix`, Flake prefetch, Store, presets, backup |
 | `.agents/maps/service-terminal-reliability.md` | `core/`, `platform/`, `LinuxService` | Session lifecycle, `TermServer`/terminals, WakeLock, OEM/phantom reliability, doctor |
-| `.agents/maps/ui-settings-i18n.md` | `ui/`, `app/i18n/` | `UiKit`/`FormBuilder`, Global & Instance Settings, `SettingsSearchLogic`, i18n |
+| `.agents/maps/ui-settings-i18n.md` | `ui/`, `widget/`, `app/i18n/` | `UiKit`/`FormBuilder`, Global & Instance Settings, `SettingsSearchLogic`, i18n |
 | `.agents/maps/updates-security-release.md` | `.github/`, Manifest, ProGuard | 3-tier updates, verified installer, RC/formal releases, CHANGELOG, companion repos |
 | `.agents/maps/build-testing-ci.md` | `Makefile`, `tools/`, `app/test/` | No-Gradle build, R8/DEX checks, host C/Java/Janux tests, CI matrix, asset sync |
 
@@ -55,7 +55,7 @@ Before coding on any **Known Debt**, cross-domain lifecycle, or repeat bug, chec
 
 ## 3. True Hard Invariants (Non-Negotiable)
 
-`make apk` compiles `core/` alone with only `I18n` and `S`, so a `core/` reference to any other Oronix package fails to compile. The 6 static checks in `tools/check-arch.sh` run in `make test-java` (including JDK-free ARM64 CI):
+`make apk` compiles in layers, each against the ones below only: `core/` with `I18n` and `S`, then `widget/` with `R`, then the rest. A reference upwards fails to compile. The 6 static checks in `tools/check-arch.sh` run in `make test-java` (including JDK-free ARM64 CI):
 
 | Check | Requirement |
 | :--- | :--- |

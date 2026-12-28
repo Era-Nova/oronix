@@ -29,6 +29,7 @@ import today.honkai.oronix.input.KeyBridgeHost;
 import today.honkai.oronix.input.KeyBridgeLogic;
 import today.honkai.oronix.input.KeybindingLogic;
 import today.honkai.oronix.input.WaylandKeyboardController;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Modal key-chord recorder dialog built on {@link UiKit.StyledDialog}.

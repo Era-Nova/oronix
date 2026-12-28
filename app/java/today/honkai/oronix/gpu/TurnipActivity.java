@@ -55,11 +55,11 @@ import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.UpdateHubStore;
 import today.honkai.oronix.ui.AsyncActionRunner;
-import today.honkai.oronix.ui.FormBuilder;
+import today.honkai.oronix.widget.FormBuilder;
 import today.honkai.oronix.ui.OronixActivity;
-import today.honkai.oronix.ui.SelectionDialog;
+import today.honkai.oronix.widget.SelectionDialog;
 import today.honkai.oronix.ui.SettingsSectionActivity;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Unified GPU Drivers page backed by signed Catalog v2 ({@code Era-Nova/oronix-gpu}) and

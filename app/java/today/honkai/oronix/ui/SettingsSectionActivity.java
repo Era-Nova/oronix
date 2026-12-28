@@ -28,6 +28,8 @@ import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.input.InputPrefs;
 import today.honkai.oronix.input.KeybindingLogic;
 import today.honkai.oronix.usb.UsbBridgeClient;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Thin router Activity for secondary settings screens.

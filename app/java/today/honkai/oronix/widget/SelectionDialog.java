@@ -1,4 +1,4 @@
-package today.honkai.oronix.ui;
+package today.honkai.oronix.widget;
 
 import android.app.Activity;
 import android.content.res.ColorStateList;
@@ -46,7 +46,7 @@ public final class SelectionDialog {
             this.enabled = enabled;
         }
 
-        static Option of(String key, String title) {
+        public static Option of(String key, String title) {
             return new Option(key, title, null, null, 0, 0, 0, true);
         }
 
@@ -69,7 +69,7 @@ public final class SelectionDialog {
         return new Builder(act, p, title);
     }
 
-    static UiKit.StyledDialog showSingleChoice(Activity act, UiKit.Palette p, String title, String subtitle,
+    public static UiKit.StyledDialog showSingleChoice(Activity act, UiKit.Palette p, String title, String subtitle,
                                                List<Option> options, String selectedKey, Consumer<Option> onSelect) {
         return builder(act, p, title)
             .subtitle(subtitle)
@@ -79,7 +79,7 @@ public final class SelectionDialog {
             .show();
     }
 
-    static UiKit.StyledDialog showSingleChoice(Activity act, UiKit.Palette p, String title,
+    public static UiKit.StyledDialog showSingleChoice(Activity act, UiKit.Palette p, String title,
                                                String[] labels, int selectedIdx, IntConsumer onSelect) {
         Builder b = builder(act, p, title).selectedIndex(selectedIdx).onSelectIndex(onSelect);
         if (labels != null) {
@@ -90,7 +90,7 @@ public final class SelectionDialog {
         return b.show();
     }
 
-    static UiKit.StyledDialog showTriState(Activity act, UiKit.Palette p, String title, String subtitle,
+    public static UiKit.StyledDialog showTriState(Activity act, UiKit.Palette p, String title, String subtitle,
                                            Boolean current, boolean inherited, Consumer<Boolean> onSelect) {
         List<Option> opts = Arrays.asList(
             Option.of("inherit", inherited ? I18n.t(S.inst_tri_follow_on) : I18n.t(S.inst_tri_follow_off)),
@@ -191,13 +191,13 @@ public final class SelectionDialog {
             return this;
         }
         public Builder selectedKey(String key) { this.selectedKey = key; return this; }
-        Builder selectedIndex(int idx) { this.selectedIndex = idx; return this; }
+        public Builder selectedIndex(int idx) { this.selectedIndex = idx; return this; }
         public Builder onSelect(Consumer<Option> cb) { this.onSelect = cb; return this; }
         public Builder onSelectIndex(IntConsumer cb) { this.onSelectIndex = cb; return this; }
         Builder cancelLabel(String label) { this.cancelLabel = label; this.showCancel = true; return this; }
         Builder hideCancel() { this.showCancel = false; return this; }
 
-        Builder secondaryAction(String label, Runnable onClick) {
+        public Builder secondaryAction(String label, Runnable onClick) {
             this.secondaryLabel = label;
             this.secondaryDanger = false;
             this.onSecondary = onClick;

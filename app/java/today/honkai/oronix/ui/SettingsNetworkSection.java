@@ -17,6 +17,8 @@ import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.distro.InstanceProvisioner;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Network & environment override settings sections: HTTP Proxy & GitHub Mirror,

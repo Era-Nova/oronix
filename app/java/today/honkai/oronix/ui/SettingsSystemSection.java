@@ -39,6 +39,8 @@ import today.honkai.oronix.platform.PlatformPrefs;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.store.NixGcHelper;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * System & runtime settings sections: Bind Mounts, Storage & Cache, Audio & Microphone,

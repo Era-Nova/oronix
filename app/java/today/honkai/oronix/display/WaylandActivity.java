@@ -48,7 +48,7 @@ import today.honkai.oronix.input.InputPrefs;
 import today.honkai.oronix.input.WaylandImeController;
 import today.honkai.oronix.input.WaylandImeHost;
 import today.honkai.oronix.input.WaylandInputController;
-import today.honkai.oronix.platform.PrivacyController;
+import today.honkai.oronix.widget.SecureWindows;
 import today.honkai.oronix.x11.DndBridge;
 
 /**
@@ -187,7 +187,7 @@ public final class WaylandActivity extends Activity
         viewport.installWindowInsets(root);
 
         sv = new WaylandView(this);
-        sv.setSecure(PrivacyController.isScreenSecureEnabled());
+        sv.setSecure(SecureWindows.isEnabled());
         sv.setFocusable(true);
         sv.setFocusableInTouchMode(true);
         sv.requestFocus();

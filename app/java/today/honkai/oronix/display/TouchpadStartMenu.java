@@ -45,7 +45,7 @@ import today.honkai.oronix.input.InputPrefs;
 import today.honkai.oronix.input.KeybindingLogic;
 import today.honkai.oronix.input.WaylandKeyboardController;
 import today.honkai.oronix.platform.SessionManager;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Dark OLED Start-Menu style app launcher overlay mounted inside TouchpadControllerActivity.

@@ -55,8 +55,8 @@ import today.honkai.oronix.store.NixStoreLogic;
 import today.honkai.oronix.store.NixStoreRepo;
 import today.honkai.oronix.store.StorePrefs;
 import today.honkai.oronix.ui.AsyncActionRunner;
-import today.honkai.oronix.ui.SelectionDialog;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Android orchestration for portable JSON config bundle export, import (SAF file & HTTPS/GitHub URL),

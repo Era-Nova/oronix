@@ -23,6 +23,8 @@ import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.UpdateHubStore;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Controller for {@link SettingsSectionActivity#SECTION_API}:

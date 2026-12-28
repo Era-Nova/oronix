@@ -25,10 +25,10 @@ import today.honkai.oronix.S;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.SystemSettingsIntents;
 import today.honkai.oronix.distro.InstanceStore;
-import today.honkai.oronix.ui.FormBuilder;
+import today.honkai.oronix.widget.FormBuilder;
 import today.honkai.oronix.ui.LogActivity;
 import today.honkai.oronix.ui.SettingsSectionActivity;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * UI components for rc=137 SIGKILL diagnosis, battery whitelist guidance,

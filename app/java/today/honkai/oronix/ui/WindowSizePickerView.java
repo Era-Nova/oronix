@@ -18,6 +18,8 @@ import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 import today.honkai.oronix.display.ViewportLayoutLogic;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Shared reusable window-size preset + custom W×H picker widget designed to unify

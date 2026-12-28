@@ -18,7 +18,7 @@ import today.honkai.oronix.platform.ReliabilityLogic;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.platform.SessionManager;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Shared UI flows for shared /nix/store garbage collection, empty-store cache wiping,

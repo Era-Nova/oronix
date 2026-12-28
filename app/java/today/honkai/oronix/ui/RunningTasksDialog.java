@@ -51,6 +51,7 @@ import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.TerminalActivity;
 import today.honkai.oronix.platform.TerminalSessionManager;
 import today.honkai.oronix.platform.WakeLockController;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Live-updating dialog listing running Wayland/X11 windows, built-in terminals, and windowless

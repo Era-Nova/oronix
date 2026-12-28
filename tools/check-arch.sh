@@ -8,7 +8,7 @@ set -euo pipefail
 #   4. Zero AndroidX & zero legacy AlertDialog/Spinner widgets
 #   5. Manifest & Accessibility hygiene (main APK zero BIND_ACCESSIBILITY_SERVICE / AccessibilityService)
 #   6. Agent docs (AGENTS.md / CLAUDE.md / .agents/maps/*.md budgets, prose wall, liveness & ownership)
-# The core/ layering is enforced by the compiler: `make apk` compiles core/ alone.
+# Layering is enforced by the compiler: `make apk` compiles core/, then widget/, then the rest.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"

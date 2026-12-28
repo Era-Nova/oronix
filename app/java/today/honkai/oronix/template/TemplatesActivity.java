@@ -31,10 +31,10 @@ import today.honkai.oronix.store.NixStoreRepo;
 import today.honkai.oronix.store.SourcesActivity;
 import today.honkai.oronix.ui.AsyncActionRunner;
 import today.honkai.oronix.ui.CreateInstanceActivity;
-import today.honkai.oronix.ui.FormBuilder;
+import today.honkai.oronix.widget.FormBuilder;
 import today.honkai.oronix.ui.OronixActivity;
-import today.honkai.oronix.ui.SelectionDialog;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Official & custom third-party Flake Presets catalog browser with strict official vs third-party

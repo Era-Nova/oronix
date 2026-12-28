@@ -27,6 +27,7 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.platform.PrivacyController;
+import today.honkai.oronix.widget.SecureWindows;
 
 /**
  * Secondary-display Presentation anchored to TouchpadControllerActivity (no overlay permission).
@@ -75,7 +76,7 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
 
         Window win = getWindow();
         if (win != null) {
-            PrivacyController.applyWindowSecureFlag(win, false);
+            SecureWindows.apply(win, false);
             win.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
             win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -91,7 +92,7 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
 
         /* Always-visible warm SurfaceView avoids surface teardown/recreation flicker across switches. */
         sv = new SurfaceView(ctx);
-        sv.setSecure(PrivacyController.isScreenSecureEnabled());
+        sv.setSecure(SecureWindows.isEnabled());
         sv.setZOrderOnTop(false);
         sv.setFocusable(false);
         sv.setClickable(false);
@@ -200,7 +201,7 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
         if (privacyLockOverlay != null) {
             privacyLockOverlay.setVisibility(locked ? View.VISIBLE : View.GONE);
         }
-        PrivacyController.applyWindowSecureFlag(getWindow(), false);
+        SecureWindows.apply(getWindow(), false);
     }
 
     @SuppressWarnings("deprecation")

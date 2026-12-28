@@ -35,7 +35,7 @@ import today.honkai.oronix.display.WaylandTaskController;
 import today.honkai.oronix.distro.AppCatalog;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * WebView terminal UI Activity for both shared per-instance terminals and dedicated CLI app

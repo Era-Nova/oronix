@@ -31,6 +31,9 @@ import today.honkai.oronix.input.KeyBridgeClient;
 import today.honkai.oronix.input.KeyBridgeLogic;
 import today.honkai.oronix.input.KeybindingLogic;
 import today.honkai.oronix.platform.UpdateHubStore;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Input-related settings sections: IME Mode, Back Button Mode, Input Controls, and Gamepad.

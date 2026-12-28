@@ -32,7 +32,7 @@ LinuxService (foregroundServiceType="specialUse|microphone")
                 └─ Guest Linux userspace: seed → core Nix env + shared /nix + per-instance glibc runtime
 ```
 
-`LinuxService` handles foreground service commands and runtime policy. Callers query the session, process and terminal managers in `platform/` directly. X11 uses the read-only `X11SessionAccess` interface installed at main-process startup, and `api/` receives per-endpoint host foreground/privacy checks through `ApiHostPolicy` (fail-closed when absent) with zero `platform/` imports. `make apk` compiles `core/` alone with `I18n` and `S`, so `core/` cannot reference any other Oronix package. `GuestCommandRunner` in `platform/` executes guest commands.
+`LinuxService` handles foreground service commands and runtime policy. Callers query the session, process and terminal managers in `platform/` directly. X11 uses the read-only `X11SessionAccess` interface installed at main-process startup, and `api/` receives per-endpoint host foreground/privacy checks through `ApiHostPolicy` (fail-closed when absent) with zero `platform/` imports. `make apk` compiles in layers, each against the ones below only: `core/` with `I18n` and `S`, then the `widget/` UI toolkit with `R`, then the rest, so an upward reference fails to compile. `GuestCommandRunner` in `platform/` executes guest commands.
 
 ---
 

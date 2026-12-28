@@ -28,7 +28,7 @@ import today.honkai.oronix.R;
 import today.honkai.oronix.S;
 import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.distro.AppCatalog;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * 4-orientation (bottom/top/left/right) frosted-glass floating dock capsule for

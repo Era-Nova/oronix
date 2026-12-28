@@ -52,6 +52,7 @@ import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.TerminalActivity;
 import today.honkai.oronix.platform.UpdateHubStore;
 import today.honkai.oronix.store.StoreActivity;
+import today.honkai.oronix.widget.UiKit;
 
 public final class InstanceDetailActivity extends OronixActivity {
     public static final String EXTRA_INSTANCE_ID = "instance_id";

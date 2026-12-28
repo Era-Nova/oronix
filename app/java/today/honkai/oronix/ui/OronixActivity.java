@@ -15,6 +15,8 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.platform.PrivacyController;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Shared base Activity for standard Oronix screens.

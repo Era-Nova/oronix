@@ -15,7 +15,7 @@ import java.util.Date;
 import java.util.Locale;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /** Shared package-private UI & formatting helpers for Store and Sources screens. */
 final class StoreUi {

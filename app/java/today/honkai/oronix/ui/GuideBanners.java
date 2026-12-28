@@ -30,6 +30,7 @@ import today.honkai.oronix.gpu.TurnipLogic;
 import today.honkai.oronix.gpu.TurnipRepo;
 import today.honkai.oronix.gpu.TurnipStore;
 import today.honkai.oronix.platform.UpdateHubStore;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Shared reusable guide and live status banner cards for All-Files Storage Permission,

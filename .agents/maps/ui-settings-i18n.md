@@ -1,4 +1,4 @@
-<!-- owns: app/java/today/honkai/oronix/ui/, app/i18n/ -->
+<!-- owns: app/java/today/honkai/oronix/ui/, app/java/today/honkai/oronix/widget/, app/i18n/ -->
 <!-- tests: make i18n && make test-java -->
 
 # UI, Settings Information Architecture & i18n
@@ -17,7 +17,7 @@
 
 ## Interaction and Android constraints
 
-- Keep `MainActivity` in the root package. Use platform `UiKit` and `FormBuilder`. No AndroidX, `AlertDialog` or `Spinner`. Compile with `--release 11 -Xlint:deprecation`.
+- Keep `MainActivity` in the root package. Build screens with the `widget/` toolkit (`UiKit`, `FormBuilder`, `SelectionDialog`, `SecureWindows`), which depends only on `core/`, `I18n`, `R` and `S` and compiles before the screens. No AndroidX, `AlertDialog` or `Spinner`. Compile with `--release 11 -Xlint:deprecation`.
 - More than five actions need a full `OronixActivity` with categorized instant-save cards and preserved scroll. Group 2–6 related rows, omit decorative leading icons and avoid duplicate actions. Keep subtitles absent or one line when a right-hand value explains the row. Put warnings and technical detail on the subpage.
 - Wrap chip rows with `UiKit.flowRow()` and `ChipLinearLayout`. Keep watermarks subtle (alpha 0.16). Route actionable GPU badges to the appropriate fix or management screen via pure policy.
 - At 840 dp switch to a left rail with centered content. Allow wide catalog and detail views. Register `OnBackInvokedCallback` only on Settings. Back clears search, returns Home and then yields to native predictive back.

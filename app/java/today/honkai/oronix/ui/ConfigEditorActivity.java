@@ -41,6 +41,7 @@ import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.distro.DistroPrefs;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.widget.UiKit;
 
 /** Direct text editor for an instance's config files (nix.local.conf, nix.conf, profile.sh, etc.). */
 public final class ConfigEditorActivity extends OronixActivity {

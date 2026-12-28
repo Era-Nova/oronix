@@ -22,7 +22,7 @@ import today.honkai.oronix.platform.GuestCommandRunner;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.ui.AsyncActionRunner;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Batch "Update All (N)" workflow for {@link StoreActivity}'s Installed tab:

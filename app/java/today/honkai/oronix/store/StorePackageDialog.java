@@ -25,7 +25,7 @@ import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.ui.AsyncActionRunner;
 import today.honkai.oronix.ui.SettingsSectionActivity;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Modal workflows extracted from {@link StoreActivity}:

@@ -25,6 +25,7 @@ import today.honkai.oronix.platform.DiagnosticsCollector;
 import today.honkai.oronix.platform.DiagnosticsLogic;
 import today.honkai.oronix.platform.PlatformPrefs;
 import today.honkai.oronix.platform.PrivacyController;
+import today.honkai.oronix.widget.UiKit;
 
 public final class LogActivity extends OronixActivity {
     public static final String EXTRA_INSTANCE_ID = "instance_id";

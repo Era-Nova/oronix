@@ -1,4 +1,4 @@
-package today.honkai.oronix.ui;
+package today.honkai.oronix.widget;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -48,7 +48,6 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.R;
 import today.honkai.oronix.S;
 import today.honkai.oronix.core.PrefsStore;
-import today.honkai.oronix.platform.PrivacyController;
 
 public final class UiKit {
     public static final class Palette {
@@ -559,7 +558,7 @@ public final class UiKit {
     }
 
     public static final class SettingsRowViews {
-        final LinearLayout row;
+        public final LinearLayout row;
         final LinearLayout texts;
         final TextView titleView;
         TextView subtitleView;
@@ -585,7 +584,7 @@ public final class UiKit {
             return this;
         }
 
-        SettingsRowViews setTitleSizeSp(float sp) {
+        public SettingsRowViews setTitleSizeSp(float sp) {
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
             return this;
         }
@@ -645,7 +644,7 @@ public final class UiKit {
         }
     }
 
-    static SettingsRowViews settingsRowViews(Context ctx, Palette p, String title, String subtitle,
+    public static SettingsRowViews settingsRowViews(Context ctx, Palette p, String title, String subtitle,
                                              View trailing, View.OnClickListener onClick) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -741,7 +740,7 @@ public final class UiKit {
         return card;
     }
 
-    static SettingsRowViews optionRowViews(Context ctx, Palette p, String title, String subtitle,
+    public static SettingsRowViews optionRowViews(Context ctx, Palette p, String title, String subtitle,
                                            boolean selected, View extraTrailing, Runnable onClick) {
         View trailing = null;
         if (selected && extraTrailing != null) {
@@ -774,7 +773,7 @@ public final class UiKit {
         return optionRowViews(ctx, p, title, subtitle, selected, null, onClick).row;
     }
 
-    static ImageView checkmark(Context ctx, Palette p) {
+    public static ImageView checkmark(Context ctx, Palette p) {
         ImageView chk = new ImageView(ctx);
         chk.setImageResource(R.drawable.ic_check);
         chk.setImageTintList(ColorStateList.valueOf(p.accent));
@@ -1270,7 +1269,7 @@ public final class UiKit {
             return getText().trim();
         }
 
-        void setText(String v) {
+        public void setText(String v) {
             edit.setText(v != null ? v : "");
         }
 
@@ -1292,7 +1291,7 @@ public final class UiKit {
             edit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         }
 
-        void onTextChanged(Consumer<String> listener) {
+        public void onTextChanged(Consumer<String> listener) {
             watchText(edit, listener);
         }
 
@@ -1372,10 +1371,10 @@ public final class UiKit {
     }
 
     public static final class SubPage {
-        final LinearLayout root;
+        public final LinearLayout root;
         final FrameLayout topBar;
         final ImageView backBtn;
-        final TextView collapsedTitle;
+        public final TextView collapsedTitle;
         public final LinearLayout rightActions;
         public final ScrollView scroll;
         final LinearLayout scrollCol;
@@ -1383,7 +1382,7 @@ public final class UiKit {
         final TextView bigSub;
         public final LinearLayout col;
         final LinearLayout bottomBarWrap;
-        final LinearLayout bottomBar;
+        public final LinearLayout bottomBar;
 
         private final Activity act;
         private final boolean allowWide;
@@ -1493,12 +1492,12 @@ public final class UiKit {
             bigTitle.setPadding(dp(act, 2), dp(act, 8), dp(act, 2), dp(act, has ? 2 : 12));
         }
 
-        void setBottomBarVisible(boolean visible) {
+        public void setBottomBarVisible(boolean visible) {
             bottomBarWrap.setVisibility(visible ? View.VISIBLE : View.GONE);
             applyCachedInsets();
         }
 
-        void refreshHorizontalPadding() {
+        public void refreshHorizontalPadding() {
             int swPx = act.getResources().getDisplayMetrics().widthPixels;
             int availPx = Math.max(0, swPx - insetLeft - insetRight);
             int maxPx = maxContentWidthPx(act, allowWide);
@@ -1529,7 +1528,7 @@ public final class UiKit {
         }
     }
 
-    static SubPage subPageScaffold(Activity act, Palette p, String title, String subtitle, boolean allowWide) {
+    public static SubPage subPageScaffold(Activity act, Palette p, String title, String subtitle, boolean allowWide) {
         return new SubPage(act, p, title, subtitle, allowWide);
     }
 
@@ -1602,7 +1601,7 @@ public final class UiKit {
             dialog.setContentView(card);
             Window w = dialog.getWindow();
             if (w != null) {
-                PrivacyController.applyWindowSecureFlag(w, false);
+                SecureWindows.apply(w, false);
                 w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 enableDialogImeResize(w);
                 int sw = act.getResources().getDisplayMetrics().widthPixels;
@@ -1699,7 +1698,7 @@ public final class UiKit {
         public void show() {
             Activity a = hostAct.get();
             if (a == null || a.isFinishing() || a.isDestroyed()) return;
-            PrivacyController.applyWindowSecureFlag(dialog.getWindow(), false);
+            SecureWindows.apply(dialog.getWindow(), false);
             try { dialog.show(); } catch (Throwable ignored) {}
         }
         public void dismiss() {

@@ -30,6 +30,8 @@ import today.honkai.oronix.store.NixStoreRepo;
 import today.honkai.oronix.store.SourcesActivity;
 import today.honkai.oronix.store.StorePrefs;
 import today.honkai.oronix.template.TemplateStore;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.UiKit;
 
 /** Dedicated page for catalog quick profiles, primary mirrors, extra binary caches, and HTTP headers. */
 public final class MirrorsActivity extends OronixActivity {

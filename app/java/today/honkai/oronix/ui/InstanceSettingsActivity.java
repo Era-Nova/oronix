@@ -51,6 +51,9 @@ import today.honkai.oronix.template.TemplateApplyHelper;
 import today.honkai.oronix.template.TemplateLogic;
 import today.honkai.oronix.template.TemplateStore;
 import today.honkai.oronix.template.TemplatesActivity;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Full-screen instance management and instant-save settings page consolidating

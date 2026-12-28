@@ -42,7 +42,7 @@ import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.ui.AsyncActionRunner;
 import today.honkai.oronix.ui.MirrorsActivity;
 import today.honkai.oronix.ui.OronixActivity;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /** Thin Nix GUI store: zero-wait curated catalog, direct-attr probe, TSV search, batch updates & whitelist. */
 public final class StoreActivity extends OronixActivity {

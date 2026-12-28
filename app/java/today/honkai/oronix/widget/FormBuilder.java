@@ -1,4 +1,4 @@
-package today.honkai.oronix.ui;
+package today.honkai.oronix.widget;
 
 import android.app.Activity;
 import android.content.Context;
@@ -100,12 +100,12 @@ public final class FormBuilder {
         return this;
     }
 
-    FormBuilder radioSection(String title, List<RadioOption> options, String selectedKey,
+    public FormBuilder radioSection(String title, List<RadioOption> options, String selectedKey,
                              Consumer<String> onSelect) {
         return section(title, card -> addRadioOptions(card, options, selectedKey, onSelect));
     }
 
-    FormBuilder radioCard(int topMarginDp, List<RadioOption> options, String selectedKey,
+    public FormBuilder radioCard(int topMarginDp, List<RadioOption> options, String selectedKey,
                           Consumer<String> onSelect) {
         return card(topMarginDp, card -> addRadioOptions(card, options, selectedKey, onSelect));
     }
@@ -121,13 +121,13 @@ public final class FormBuilder {
         }
     }
 
-    FormBuilder inlineCustomForm(Consumer<CustomFormSpec> configurer) {
+    public FormBuilder inlineCustomForm(Consumer<CustomFormSpec> configurer) {
         CustomFormSpec spec = new CustomFormSpec();
         if (configurer != null) configurer.accept(spec);
         return inlineCustomForm(spec);
     }
 
-    FormBuilder inlineCustomForm(CustomFormSpec spec) {
+    public FormBuilder inlineCustomForm(CustomFormSpec spec) {
         if (spec == null) return this;
         LinearLayout card = UiKit.surfaceCard(ctx, p);
         UiKit.InputField field = UiKit.inputField(
@@ -215,12 +215,12 @@ public final class FormBuilder {
         return this;
     }
 
-    FormBuilder addWrapView(View view, int topMarginDp) {
+    public FormBuilder addWrapView(View view, int topMarginDp) {
         if (view != null) container.addView(view, UiKit.lpWrap(ctx, 0, topMarginDp, 0, 0));
         return this;
     }
 
-    static final class RadioOption {
+    public static final class RadioOption {
         final String key;
         final String title;
         final String subtitle;
@@ -231,12 +231,12 @@ public final class FormBuilder {
             this.subtitle = subtitle;
         }
 
-        static RadioOption of(String key, String title, String subtitle) {
+        public static RadioOption of(String key, String title, String subtitle) {
             return new RadioOption(key, title, subtitle);
         }
     }
 
-    static final class CustomFormSpec {
+    public static final class CustomFormSpec {
         String label;
         String hint;
         String initialValue;
@@ -254,32 +254,32 @@ public final class FormBuilder {
         Runnable onSecondary;
         int topMarginDp = 10;
 
-        CustomFormSpec label(String v) { this.label = v; return this; }
-        CustomFormSpec hint(String v) { this.hint = v; return this; }
-        CustomFormSpec value(String v) { this.initialValue = v; return this; }
-        CustomFormSpec tip(String v) { this.tip = v; return this; }
-        CustomFormSpec inputType(int v) { this.inputType = v; return this; }
-        CustomFormSpec monospace() { this.monospace = true; return this; }
-        CustomFormSpec multiline(int minLines) { this.multiline = true; this.minLines = minLines; return this; }
-        CustomFormSpec topMargin(int dp) { this.topMarginDp = dp; return this; }
-        CustomFormSpec onDraftChanged(Consumer<String> cb) { this.onDraftChanged = cb; return this; }
-        CustomFormSpec liveValidator(Function<String, String> fn) { this.liveValidator = fn; return this; }
+        public CustomFormSpec label(String v) { this.label = v; return this; }
+        public CustomFormSpec hint(String v) { this.hint = v; return this; }
+        public CustomFormSpec value(String v) { this.initialValue = v; return this; }
+        public CustomFormSpec tip(String v) { this.tip = v; return this; }
+        public CustomFormSpec inputType(int v) { this.inputType = v; return this; }
+        public CustomFormSpec monospace() { this.monospace = true; return this; }
+        public CustomFormSpec multiline(int minLines) { this.multiline = true; this.minLines = minLines; return this; }
+        public CustomFormSpec topMargin(int dp) { this.topMarginDp = dp; return this; }
+        public CustomFormSpec onDraftChanged(Consumer<String> cb) { this.onDraftChanged = cb; return this; }
+        public CustomFormSpec liveValidator(Function<String, String> fn) { this.liveValidator = fn; return this; }
 
-        CustomFormSpec primary(String label, Function<String, String> onSubmit) {
+        public CustomFormSpec primary(String label, Function<String, String> onSubmit) {
             this.primaryLabel = label;
             this.primaryIconRes = 0;
             this.onSubmit = onSubmit;
             return this;
         }
 
-        CustomFormSpec primary(String label, int iconRes, Function<String, String> onSubmit) {
+        public CustomFormSpec primary(String label, int iconRes, Function<String, String> onSubmit) {
             this.primaryLabel = label;
             this.primaryIconRes = iconRes;
             this.onSubmit = onSubmit;
             return this;
         }
 
-        CustomFormSpec secondary(String label, Runnable onSecondary) {
+        public CustomFormSpec secondary(String label, Runnable onSecondary) {
             this.secondaryLabel = label;
             this.onSecondary = onSecondary;
             return this;
@@ -391,7 +391,7 @@ public final class FormBuilder {
             return segmented(title, null, labels, selectedIdx, onSelect);
         }
 
-        CardBuilder segmented(String title, String subtitle, String[] labels, int selectedIdx, IntConsumer onSelect) {
+        public CardBuilder segmented(String title, String subtitle, String[] labels, int selectedIdx, IntConsumer onSelect) {
             beforeRow();
             card.addView(UiKit.segmentedRow(ctx, p, title, labels, selectedIdx, onSelect));
             if (subtitle != null && !subtitle.isEmpty()) {
@@ -438,7 +438,7 @@ public final class FormBuilder {
             return lastRow;
         }
 
-        CardBuilder onLastLongClick(Runnable onLongClick) {
+        public CardBuilder onLastLongClick(Runnable onLongClick) {
             if (lastRow != null) lastRow.setOnLongClick(onLongClick);
             return this;
         }

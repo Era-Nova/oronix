@@ -21,6 +21,8 @@ import today.honkai.oronix.display.ViewportLayoutLogic;
 import today.honkai.oronix.input.GraphicsTabletLogic;
 import today.honkai.oronix.input.InputPrefs;
 import today.honkai.oronix.portal.PortalBridge;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Display-related settings sections: Status Bar, Display Cutout, External Display, and Performance HUD.

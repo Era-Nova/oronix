@@ -39,7 +39,7 @@ import today.honkai.oronix.platform.TerminalActivity;
 import today.honkai.oronix.ui.LogActivity;
 import today.honkai.oronix.ui.PrivacyLockActivity;
 import today.honkai.oronix.ui.SettingsSectionActivity;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Exported entry point for pinned desktop shortcuts and in-app launches.

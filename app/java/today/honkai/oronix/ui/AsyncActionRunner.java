@@ -18,6 +18,7 @@ import today.honkai.oronix.S;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.platform.ReliabilityUi;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Shared bounded background executor + lifecycle-safe {@link UiKit.ProgressDialog} runner

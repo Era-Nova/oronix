@@ -37,7 +37,7 @@ import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.store.NixStoreLogic;
 import today.honkai.oronix.store.NixStoreRepo;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Applies an official or third-party preset to a newly created or existing Nix instance:

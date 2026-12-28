@@ -22,6 +22,7 @@ import today.honkai.oronix.R;
 import today.honkai.oronix.S;
 import today.honkai.oronix.ShortcutLaunchActivity;
 import today.honkai.oronix.platform.PrivacyController;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Full-screen {@code FLAG_SECURE} Privacy Mode lock gate (and API 29 Keyguard credential bridge).

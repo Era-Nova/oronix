@@ -19,7 +19,7 @@ import today.honkai.oronix.display.ExternalDisplayController;
 import today.honkai.oronix.display.ExternalDisplayLogic;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.SharedNixStore;
-import today.honkai.oronix.ui.UiKit;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Thin coordinator for the per-instance {@code xdg-desktop-portal} bridge.

@@ -16,8 +16,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
-import android.view.Window;
-import android.view.WindowManager;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -29,6 +27,7 @@ import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.PrivacyModeLogic;
 import today.honkai.oronix.display.WaylandTaskController;
 import today.honkai.oronix.ui.PrivacyLockActivity;
+import today.honkai.oronix.widget.SecureWindows;
 
 /**
  * Process-wide Privacy Mode runtime controller (zero AndroidX).
@@ -79,7 +78,6 @@ public final class PrivacyController {
     private static volatile boolean appLockEnabled;
     private static volatile long relockTimeoutMs = PrivacyModeLogic.DEFAULT_RELOCK_TIMEOUT_MS;
     private static volatile boolean lockOnScreenOffEnabled = true;
-    private static volatile boolean screenSecureEnabled;
     private static volatile boolean hideNotificationsEnabled;
     private static volatile boolean protectExportsEnabled = true;
     private static volatile boolean lockedSnapshot;
@@ -204,7 +202,7 @@ public final class PrivacyController {
         appLockEnabled = PrefsStore.isPrivacyAppLockEnabled(app);
         relockTimeoutMs = PrefsStore.getPrivacyRelockTimeoutMs(app);
         lockOnScreenOffEnabled = PrefsStore.isPrivacyLockOnScreenOffEnabled(app);
-        screenSecureEnabled = PrefsStore.isPrivacyScreenSecureEnabled(app);
+        SecureWindows.setEnabled(PrefsStore.isPrivacyScreenSecureEnabled(app));
         hideNotificationsEnabled = PrefsStore.isPrivacyHideNotificationsEnabled(app);
         protectExportsEnabled = PrefsStore.isPrivacyProtectExportsEnabled(app);
     }
@@ -232,10 +230,6 @@ public final class PrivacyController {
 
     public static boolean isAppLockEnabled() {
         return appLockEnabled;
-    }
-
-    public static boolean isScreenSecureEnabled() {
-        return screenSecureEnabled;
     }
 
     public static boolean isHideNotificationDetailsEnabled() {
@@ -339,22 +333,9 @@ public final class PrivacyController {
 
     /* ======================== WINDOW FLAG_SECURE SYNC ======================== */
 
-    public static void applyWindowSecureFlag(Window window, boolean forceSecure) {
-        if (window == null) return;
-        try {
-            if (PrivacyModeLogic.shouldApplyScreenSecure(screenSecureEnabled, forceSecure)) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "applyWindowSecureFlag failed: " + t.getMessage());
-        }
-    }
-
     private static void applyWindowSecureFlag(Activity act) {
         if (act == null || act.isDestroyed()) return;
-        applyWindowSecureFlag(act.getWindow(), act instanceof PrivacyLockActivity);
+        SecureWindows.apply(act.getWindow(), act instanceof PrivacyLockActivity);
     }
 
     /** Immediately updates {@code FLAG_SECURE} across all live Activity windows without recreating them. */

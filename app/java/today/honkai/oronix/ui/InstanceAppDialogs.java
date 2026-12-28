@@ -24,6 +24,8 @@ import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.input.ImePolicyLogic;
 import today.honkai.oronix.input.InputPrefs;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /** Per-app override and custom-app dialogs plus shared selector/viewport UI helpers for InstanceDetailActivity. */
 final class InstanceAppDialogs {

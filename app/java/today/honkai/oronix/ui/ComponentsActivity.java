@@ -38,6 +38,9 @@ import today.honkai.oronix.gpu.TurnipActivity;
 import today.honkai.oronix.platform.CompanionApkInstaller;
 import today.honkai.oronix.platform.UpdateHubStore;
 import today.honkai.oronix.usb.UsbBridgeLogic;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Unified Extensions & Core Components Hub backed by {@link UpdateHubStore}.

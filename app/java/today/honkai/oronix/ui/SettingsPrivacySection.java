@@ -14,6 +14,9 @@ import today.honkai.oronix.core.SystemSettingsIntents;
 import today.honkai.oronix.display.ExternalDisplayController;
 import today.honkai.oronix.display.WaylandWindowRegistry;
 import today.honkai.oronix.platform.PrivacyController;
+import today.honkai.oronix.widget.FormBuilder;
+import today.honkai.oronix.widget.SelectionDialog;
+import today.honkai.oronix.widget.UiKit;
 
 /**
  * Controller for {@link SettingsSectionActivity#SECTION_PRIVACY}:

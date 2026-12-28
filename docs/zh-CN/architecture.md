@@ -32,7 +32,7 @@ LinuxService（foregroundServiceType="specialUse|microphone"）
                 └─ 客体 Linux 用户态：种子 → core Nix 环境 + 共享 /nix + 按实例 glibc 运行时
 ```
 
-`LinuxService` 处理前台服务命令和运行时策略。调用方直接向 `platform/` 中的会话、进程和终端管理器查询状态。X11 通过主进程启动时注册的只读接口 `X11SessionAccess` 查询会话，`api/` 则通过按端点注入的 `ApiHostPolicy`（缺省时 fail-closed）读取宿主前后台与隐私锁状态，保持零 `platform/` 依赖。`make apk` 先单独编译 `core/`（只带 `I18n` 和 `S`），所以 `core/` 引用其他 Oronix 包会直接编译失败。客体命令由 `platform/` 中的 `GuestCommandRunner` 执行。
+`LinuxService` 处理前台服务命令和运行时策略。调用方直接向 `platform/` 中的会话、进程和终端管理器查询状态。X11 通过主进程启动时注册的只读接口 `X11SessionAccess` 查询会话，`api/` 则通过按端点注入的 `ApiHostPolicy`（缺省时 fail-closed）读取宿主前后台与隐私锁状态，保持零 `platform/` 依赖。`make apk` 分层编译，每层只能看到下面的层：先 `core/`（带 `I18n` 和 `S`），再 `widget/` 界面工具（带 `R`），最后其余代码，所以向上引用会直接编译失败。客体命令由 `platform/` 中的 `GuestCommandRunner` 执行。
 
 ---
 
