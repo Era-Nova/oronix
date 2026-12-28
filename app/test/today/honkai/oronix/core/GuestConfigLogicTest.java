@@ -237,8 +237,8 @@ public final class GuestConfigLogicTest {
         check(hostErr != null && hostErr.hostField, "host error sets hostField=true");
         GuestConfigLogic.BindValidationError guestErr = GuestConfigLogic.validateBindPairDetailed("/a", "/");
         check(guestErr != null && !guestErr.hostField, "guest error sets hostField=false");
-        check(GuestConfigLogic.MAX_BINDS == 128 && GuestConfigLogic.RESERVED_SYSTEM_BINDS == 24
-            && GuestConfigLogic.MAX_USER_BINDS == 104, "bind limits 128/24/104");
+        check(GuestConfigLogic.MAX_BINDS == 128 && GuestConfigLogic.RESERVED_SYSTEM_BINDS == 23
+            && GuestConfigLogic.MAX_USER_BINDS == 105, "bind limits 128/23/105");
 
         List<String> sysBinds = Arrays.asList(
             "/data/nix:/nix",
@@ -288,7 +288,6 @@ public final class GuestConfigLogicTest {
         List<String> fullSysBinds = Arrays.asList(
             "/data/nix:/nix",
             "/data/files/shared_ssh:/root/.ssh",
-            "/data/files/gpu-guest:/run/oronix/gpu:ro",
             "/cache/rt:/run/user/0",
             "/cache/wl/wayland-0:/run/user/0/wayland-0",
             "/cache/wl/pulse-cookie:/run/user/0/pulse-cookie",
@@ -310,28 +309,28 @@ public final class GuestConfigLogicTest {
             "/vapi/ctl:/run/user/0/api.sock",
             "/nb/api-tools/1-2-t1:/run/oronix/api-tools:ro"
         );
-        check(fullSysBinds.size() == 23 && fullSysBinds.size() <= GuestConfigLogic.RESERVED_SYSTEM_BINDS,
-            "full system bind set (23 incl. :ro /run/oronix/gpu, vinput, vusb, usb-tools, vtty, usb-storage, vapi, api-tools, libvgbm.so & shared ~/.ssh) fits within RESERVED_SYSTEM_BINDS (24)");
+        check(fullSysBinds.size() == 22 && fullSysBinds.size() <= GuestConfigLogic.RESERVED_SYSTEM_BINDS,
+            "full system bind set (22 incl. vinput, vusb, usb-tools, vtty, usb-storage, vapi, api-tools, libvgbm.so & shared ~/.ssh) fits within RESERVED_SYSTEM_BINDS (23)");
 
         /* :ro system bind deduplicates user binds attempting to shadow the same guest path */
         String[] roMerged = GuestConfigLogic.mergeBinds(
             Arrays.asList(
-                "/data/files/gpu-guest:/run/oronix/gpu:ro",
+                "/nb/usb-tools/1-2:/run/oronix/usb-tools:ro",
                 "/nb/api-tools/1-2-t1:/run/oronix/api-tools:ro"),
             new String[]{
-                "/evil/gpu:/run/oronix/gpu",
-                "/evil/gpu2:/run/oronix/gpu/",
-                "/evil/gpu3:/run/oronix/gpu:rw",
+                "/evil/usb:/run/oronix/usb-tools",
+                "/evil/usb2:/run/oronix/usb-tools/",
+                "/evil/usb3:/run/oronix/usb-tools:rw",
                 "/evil/api:/run/oronix/api-tools",
                 "/evil/api2:/run/oronix/api-tools/",
                 "/evil/api3:/run/oronix/api-tools:rw",
                 "/storage/emulated/0:/mnt/sdcard"
             });
         check(roMerged.length == 3
-            && "/data/files/gpu-guest:/run/oronix/gpu:ro".equals(roMerged[0])
+            && "/nb/usb-tools/1-2:/run/oronix/usb-tools:ro".equals(roMerged[0])
             && "/nb/api-tools/1-2-t1:/run/oronix/api-tools:ro".equals(roMerged[1])
             && "/storage/emulated/0:/mnt/sdcard".equals(roMerged[2]),
-            ":ro system binds prevent user binds from shadowing /run/oronix/gpu and /run/oronix/api-tools");
+            ":ro system binds prevent user binds from shadowing /run/oronix/usb-tools and /run/oronix/api-tools");
 
         check("".equals(GuestConfigLogic.normalizeProxySpec("")) && "".equals(GuestConfigLogic.normalizeProxySpec("   ")), "empty proxy");
         check("127.0.0.1:7890".equals(GuestConfigLogic.normalizeProxySpec(" 127.0.0.1:7890 ")), "bare host:port proxy");
@@ -884,44 +883,6 @@ public final class GuestConfigLogicTest {
             check(tc[1].equals(got), "normalizeBundleGuestGpuMode(" + tc[0] + ") -> " + tc[1] + " (got " + got + ")");
         }
 
-        Object[][] legacyCases = {
-            { "default", "desktop", Boolean.TRUE, "default" },
-            { "mesa", "desktop", Boolean.TRUE, "mesa" },
-            { "pinned", "cli", Boolean.FALSE, "pinned" },
-            { "", "desktop", Boolean.TRUE, "pinned" },
-            { null, "cli", Boolean.TRUE, "pinned" },
-            { "unknown", "desktop", Boolean.TRUE, "pinned" },
-            { "", "desktop", Boolean.FALSE, "default" },
-            { null, "desktop", Boolean.FALSE, "default" },
-            { "", "cli", Boolean.FALSE, "mesa" },
-            { null, "cli", Boolean.FALSE, "mesa" }
-        };
-        for (Object[] tc : legacyCases) {
-            String got = GuestConfigLogic.resolveLegacyGuestGpuMode(
-                (String) tc[0], (String) tc[1], (Boolean) tc[2]);
-            check(tc[3].equals(got),
-                "resolveLegacyGuestGpuMode(" + tc[0] + ", " + tc[1] + ", " + tc[2] + ") -> " + tc[3] + " (got " + got + ")");
-        }
-
-        /* 13. Multi-hop /run/opengl-driver resolution through shared default-opengl-driver GC root */
-        final String glBuildEnv = "/nix/store/0123456789abcdef0123456789abcdef-oronix-opengl-driver-turnip-standard-v27.0.0";
-        final String glPkgIcd = "/nix/store/fedcba9876543210fedcba9876543210-turnip-oronix-standard-v27.0.0/share/vulkan/icd.d/freedreno_icd.aarch64.json";
-        java.util.function.Function<String, String> glLinks = vp -> {
-            if ("/run/opengl-driver".equals(vp)) return "/root/.local/state/oronix/opengl-driver";
-            if ("/root/.local/state/oronix/opengl-driver".equals(vp)) {
-                return "/nix/var/nix/gcroots/oronix/default-opengl-driver";
-            }
-            if ("/nix/var/nix/gcroots/oronix/default-opengl-driver".equals(vp)) return glBuildEnv;
-            if ((glBuildEnv + "/share/vulkan/icd.d/freedreno_icd.aarch64.json").equals(vp)) return glPkgIcd;
-            return null;
-        };
-        check((glBuildEnv + "/share/vulkan/icd.d").equals(
-                GuestConfigLogic.resolveVirtualPath("/run/opengl-driver/share/vulkan/icd.d", glLinks)),
-            "resolves /run/opengl-driver/share/vulkan/icd.d through shared default-opengl-driver GC root");
-        check(glPkgIcd.equals(
-                GuestConfigLogic.resolveVirtualPath("/run/opengl-driver/share/vulkan/icd.d/freedreno_icd.aarch64.json", glLinks)),
-            "resolves ICD JSON leaf through 4-hop default-opengl-driver + buildEnv symlink chain");
-
         /* 14. 6-arg buildGpuProfile with closed safe GPU quirk env allowlist & wl-dmabuf gating */
         check(GuestConfigLogic.isSafeGpuEnvKey("TU_DEBUG")
             && GuestConfigLogic.isSafeGpuEnvKey("PANVK_KBASE_DRI3")
@@ -955,7 +916,7 @@ public final class GuestConfigLogicTest {
         mixedQuirkEnv.put("TU_INJECT", "1;rm -rf /");
         mixedQuirkEnv.put("MESA_VK_BAD", "$(id)");
 
-        String packIcd = "/run/oronix/gpu/current/icd.json";
+        String packIcd = "/nix/store/0123456789abcdef0123456789abcdef-oronix-gpu-guest-turnip/share/vulkan/icd.d/freedreno_icd.aarch64.json";
         String gpPackQuirks = GuestConfigLogic.buildGpuProfile(packIcd, true, true, true, false, mixedQuirkEnv);
         int gateIdx = gpPackQuirks.indexOf("if [ -e /run/user/0/" + GuestConfigLogic.WL_DMABUF_MARKER + " ]; then\n");
         int elseIdx = gpPackQuirks.indexOf("else\n");

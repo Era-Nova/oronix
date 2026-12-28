@@ -71,7 +71,7 @@ public final class GuestConfigLogic {
     public static final String DEFAULT_USERNAME = "user";
 
     static final int MAX_BINDS = 128;
-    static final int RESERVED_SYSTEM_BINDS = 24;
+    static final int RESERVED_SYSTEM_BINDS = 23;
     public static final int MAX_USER_BINDS = MAX_BINDS - RESERVED_SYSTEM_BINDS;
 
     public static final String MANAGED_MENU_MARKER = "<!-- Managed by Oronix -->";
@@ -229,18 +229,6 @@ public final class GuestConfigLogic {
         return "";
     }
 
-    /**
-     * Migrates a legacy instance without an explicit {@code guestGpuMode}: preserves explicit mode if set,
-     * marks instances with an existing per-instance driver as {@code "pinned"}, and otherwise defaults by baseProfile.
-     */
-    public static String resolveLegacyGuestGpuMode(String explicitMode, String baseProfile,
-                                                   boolean hasPerInstanceDriver) {
-        String explicit = normalizeExplicitGuestGpuMode(explicitMode);
-        if (!explicit.isEmpty()) return explicit;
-        if (hasPerInstanceDriver) return GUEST_GPU_MODE_PINNED;
-        return normalizeGuestGpuMode("", baseProfile);
-    }
-
     /** Validates a POSIX environment variable name ({@code [A-Za-z_][A-Za-z0-9_]*}). */
     public static boolean isValidEnvKey(String key) {
         return key != null && !key.isEmpty() && key.length() <= 128 && ENV_KEY.matcher(key).matches();
@@ -374,7 +362,7 @@ public final class GuestConfigLogic {
         return GuestScriptAssets.load("tpl/oronix-hw-vk-check.sh");
     }
 
-    /** Closed safe GPU quirk environment variable key allowlist (mirrors {@code GpuCatalogLogic}). */
+    /** Closed safe GPU driver environment variable key allowlist. */
     public static boolean isSafeGpuEnvKey(String key) {
         if (key == null || !SAFE_GPU_ENV_KEY_RE.matcher(key).matches()) return false;
         if (SAFE_GPU_ENV_EXACT.contains(key)) return true;
@@ -384,12 +372,12 @@ public final class GuestConfigLogic {
         return false;
     }
 
-    /** Closed safe GPU quirk environment variable value validation (zero shell metacharacters). */
+    /** Closed safe GPU driver environment variable value validation (zero shell metacharacters). */
     public static boolean isSafeGpuEnvValue(String value) {
         return value != null && SAFE_GPU_ENV_VAL_RE.matcher(value).matches();
     }
 
-    /** Filters an environment map through the closed safe GPU quirk env-var allowlist. */
+    /** Filters an environment map through the closed safe GPU driver env-var allowlist. */
     public static Map<String, String> filterSafeGpuEnv(Map<String, String> raw) {
         if (raw == null || raw.isEmpty()) return Collections.emptyMap();
         Map<String, String> out = new LinkedHashMap<>();

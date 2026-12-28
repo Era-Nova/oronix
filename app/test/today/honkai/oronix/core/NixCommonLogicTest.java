@@ -78,9 +78,6 @@ public final class NixCommonLogicTest {
     }
 
     private static void testNixCommonLogic() throws Exception {
-        check("default-opengl-driver".equals(NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_NAME), "default opengl-driver gcroot name");
-        check("/nix/var/nix/gcroots/oronix/default-opengl-driver".equals(NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_PATH),
-            "default opengl-driver gcroot path");
 
         check(NixCommonLogic.isValidStorePath("/nix/store/vgmdc5mrvn9byp027m0pyj4rixgciw5r-source"), "valid store path");
         check(!NixCommonLogic.isValidStorePath(null), "null store path");

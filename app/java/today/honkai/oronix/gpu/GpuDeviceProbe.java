@@ -1,6 +1,5 @@
 package today.honkai.oronix.gpu;
 
-import android.content.Context;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -9,15 +8,12 @@ import android.opengl.EGLSurface;
 import android.opengl.GLES20;
 import android.os.Build;
 import java.io.File;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import today.honkai.oronix.PtyBridge;
-import today.honkai.oronix.distro.InstanceProvisioner;
 
-/** Android GPU/SoC/OneUI/kernel-node hardware probes shared by MainActivity, CreateInstanceActivity, and TurnipActivity. */
+/** Probes of the device's GPU renderer, SoC and kernel GPU nodes. */
 public final class GpuDeviceProbe {
     private static final String[] SOC_SYSPROP_FALLBACKS = {
         "ro.soc.model",
@@ -30,7 +26,6 @@ public final class GpuDeviceProbe {
     private static volatile String cachedGpuRenderer = "";
     private static volatile String cachedSocModel;
     private static volatile boolean ptyBridgeUnavailable;
-    private static volatile int oneUiCached = -1; /* -1 = unknown, 0 = false, 1 = true */
 
     private GpuDeviceProbe() {}
 
@@ -93,47 +88,6 @@ public final class GpuDeviceProbe {
         return resolved;
     }
 
-    public static String deviceManufacturer() {
-        return Build.MANUFACTURER != null ? Build.MANUFACTURER.trim() : "";
-    }
-
-    public static String deviceBrand() {
-        return Build.BRAND != null ? Build.BRAND.trim() : "";
-    }
-
-    /** Detects Samsung One UI via Build.VERSION.SEM_PLATFORM_INT with ro.build.version.oneui fallback. */
-    public static boolean isSamsungOneUi() {
-        int cached = oneUiCached;
-        if (cached >= 0) return cached == 1;
-        boolean detected = false;
-        try {
-            Field f = Build.VERSION.class.getField("SEM_PLATFORM_INT");
-            int val = f.getInt(null);
-            if (val > 0) detected = true;
-        } catch (Throwable ignored) {}
-        if (!detected) {
-            String propVal = readSystemPropertySafe("ro.build.version.oneui");
-            if (!propVal.isEmpty()) {
-                try {
-                    if (Integer.parseInt(propVal) > 0) detected = true;
-                } catch (NumberFormatException ignored) {}
-            }
-        }
-        if (!detected) {
-            try {
-                Class<?> sp = Class.forName("android.os.SystemProperties");
-                Method get = sp.getMethod("get", String.class, String.class);
-                Object res = get.invoke(null, "ro.build.version.oneui", "");
-                if (res instanceof String) {
-                    String s = ((String) res).trim();
-                    if (!s.isEmpty() && Integer.parseInt(s) > 0) detected = true;
-                }
-            } catch (Throwable ignored) {}
-        }
-        oneUiCached = detected ? 1 : 0;
-        return detected;
-    }
-
     /** Probes kernel GPU device nodes ({@code /dev/kgsl-3d0}, {@code /dev/mali0}) safely without crashing. */
     public static List<String> probeKernelDevices() {
         List<String> out = new ArrayList<>(2);
@@ -148,35 +102,14 @@ public final class GpuDeviceProbe {
         return out.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(out);
     }
 
-    /** Builds a {@link GpuCatalogLogic.DeviceProbeInput} snapshot for the current Android device. */
-    public static GpuCatalogLogic.DeviceProbeInput probeV2Input(String gpuRenderer) {
-        boolean isArm64 = "arm64-v8a".equals(InstanceProvisioner.deviceAbi());
-        return new GpuCatalogLogic.DeviceProbeInput(
-            isArm64,
-            gpuRenderer != null ? gpuRenderer : "",
-            deviceSocModel(),
-            deviceManufacturer(),
-            deviceBrand(),
-            isSamsungOneUi(),
-            probeKernelDevices());
+    /** The device's GPU as drivers match it, parsed from {@code renderer}. */
+    public static GpuCatalogLogic.GpuId gpuId(String renderer) {
+        return GpuCatalogLogic.GpuId.parse(renderer, Build.MANUFACTURER);
     }
 
-    /**
-     * Evaluates the current device against the verified cached Catalog v2 (falling back to the
-     * bundled offline {@code assets/gpu/rules-seed.json} when no verified online catalog is cached).
-     */
-    public static GpuCatalogLogic.DeviceMatchResult probeMatch(Context ctx, String gpuRenderer) {
-        GpuCatalogLogic.CatalogV2 catalog = ctx != null ? TurnipRepo.readCachedCatalogV2(ctx) : null;
-        return GpuCatalogLogic.matchDevice(catalog, probeV2Input(gpuRenderer));
-    }
-
-    /**
-     * Non-blocking UI-thread variant of {@link #probeMatch(Context, String)} using the in-memory
-     * verified catalog (or memoized bundled rules seed) without disk ECDSA verification.
-     */
-    public static GpuCatalogLogic.DeviceMatchResult probeMatchFast(Context ctx, String gpuRenderer) {
-        GpuCatalogLogic.CatalogV2 catalog = ctx != null ? TurnipRepo.peekCachedCatalogV2(ctx) : null;
-        return GpuCatalogLogic.matchDevice(catalog, probeV2Input(gpuRenderer));
+    /** {@link #gpuId} of the renderer probed so far ({@code ""} before the first probe). */
+    public static GpuCatalogLogic.GpuId cachedGpuId() {
+        return gpuId(cachedGpuRenderer);
     }
 
     public static String probeGpuRenderer() {

@@ -27,7 +27,6 @@ import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.core.TarGzExtractor;
 import today.honkai.oronix.core.VerifiedFetch;
-import today.honkai.oronix.gpu.TurnipLogic;
 import today.honkai.oronix.platform.DiagnosticsLogic;
 import today.honkai.oronix.platform.GuestCommandRunner;
 
@@ -46,11 +45,6 @@ public final class InstanceProvisioner {
     static final String NIX_LD_DIR = RUNTIME_STATE + "/share/nix-ld";
     static final String NIX_LD_LINK = "/run/current-system/sw/share/nix-ld";
     public static final String DEFAULT_VK_ICD_DIR = OPENGL_DRIVER_LINK + "/share/vulkan/icd.d";
-    public static final String DEFAULT_VK_ICD = DEFAULT_VK_ICD_DIR + "/freedreno_icd.aarch64.json";
-    public static final String DEFAULT_VK_ICD_MARKER = DEFAULT_VK_ICD_DIR + "/" + TurnipLogic.ORONIX_TURNIP_MARKER_NAME;
-    public static final String DEFAULT_VK_GPU_MARKER = DEFAULT_VK_ICD_DIR + "/" + TurnipLogic.ORONIX_GPU_MARKER_NAME;
-    public static final String FALLBACK_VK_ICD = "/opt/turnip/freedreno_icd.aarch64.json";
-    public static final String FALLBACK_PANVK_ICD = "/opt/panvk/panfrost_icd.aarch64.json";
     static final String EGL_MESA_VENDOR = OPENGL_DRIVER_LINK + "/share/glvnd/egl_vendor.d/50_mesa.json";
     static final String DRI_DRIVERS_DIR = OPENGL_DRIVER_LINK + "/lib/dri";
     static final String DEFAULT_FONTS_CONF = "/etc/fonts/oronix-fonts.conf";
@@ -503,13 +497,18 @@ public final class InstanceProvisioner {
         }
     }
 
-    /** Removes what the Alpine bootstrap and the flake-built base left behind. */
+    /** Removes what the Alpine bootstrap, the flake-built base and the ZIP GPU drivers left behind. */
     public static void purgeLegacyBootstrapAsync(Context ctx) {
         Context app = ctx.getApplicationContext();
         Thread t = new Thread(() -> {
             new File(SharedNixStore.sharedNixDir(app), "var/nix/gcroots/oronix/base-oronix-packages").delete();
             new File(SharedNixStore.sharedNixDir(app), "var/nix/gcroots/oronix/gpu-oronix-packages").delete();
             new File(app.getFilesDir(), "base-flake-rev.txt").delete();
+            PosixFs.deleteRecursive(new File(app.getFilesDir(), "turnip-host"));
+            PosixFs.deleteRecursive(new File(app.getFilesDir(), "gpu-guest"));
+            for (String name : new String[] {"gpu-catalog-v2.json", "gpu-catalog-v2.sig", "gpu-catalog-v2.etag"}) {
+                new File(app.getFilesDir(), name).delete();
+            }
             new File(app.getFilesDir(), "app-recipes.json").delete();
             new File(app.getFilesDir(), "app-recipes.etag").delete();
             new File(app.getFilesDir(), "presets-index.json").delete();

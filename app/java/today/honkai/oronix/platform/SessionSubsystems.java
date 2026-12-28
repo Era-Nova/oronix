@@ -32,7 +32,6 @@ import today.honkai.oronix.distro.GuestFsSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.SharedNixStore;
-import today.honkai.oronix.gpu.GuestGpuStore;
 import today.honkai.oronix.platform.SessionResourceStack.Resource;
 import today.honkai.oronix.portal.PortalBridge;
 import today.honkai.oronix.usb.UsbServer;
@@ -274,7 +273,6 @@ final class SessionSubsystems {
             List<String> sysBinds = new ArrayList<>();
             sysBinds.add(SharedNixStore.sharedNixBindSpec(ctx, root));
             sysBinds.add(InstanceProvisioner.sharedSshBindSpec(ctx, inst));
-            sysBinds.add(GuestGpuStore.guestGpuBindSpec(ctx, root));
             stack.collectBinds(sysBinds);
             binds = GuestConfigLogic.mergeBinds(sysBinds, userBinds);
             stack.pushCleanup(this::killRemainingProcesses);

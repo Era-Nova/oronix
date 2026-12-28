@@ -33,7 +33,6 @@
   "tapply.guard_note": "强制禁用本地编译 (--max-jobs 0)；单包失败不影响实例。",
   "tapply.in_shared_store": "已在共享存储",
   "tapply.in_shared_store_nodl": "已在共享存储（免下载）",
-  "tapply.install_failed": "安装失败",
   "tapply.install_later": "稍后",
   "tapply.installing_step": "安装 (%1$d/%2$d)：%3$s",
   "tapply.installing_step_line": "安装 (%1$d/%2$d) %3$s\n%4$s",

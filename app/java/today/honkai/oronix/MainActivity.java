@@ -48,7 +48,6 @@ import today.honkai.oronix.gpu.GpuCatalogLogic;
 import today.honkai.oronix.gpu.GpuDeviceProbe;
 import today.honkai.oronix.gpu.TurnipActivity;
 import today.honkai.oronix.gpu.TurnipLogic;
-import today.honkai.oronix.gpu.TurnipRepo;
 import today.honkai.oronix.gpu.TurnipStore;
 import today.honkai.oronix.input.InputPrefs;
 import today.honkai.oronix.platform.PlatformPrefs;
@@ -141,7 +140,7 @@ public final class MainActivity extends OronixActivity {
         }
     };
 
-    private GpuCatalogLogic.DeviceMatchResult deviceMatch;
+    private GpuCatalogLogic.GpuId gpuId;
     private boolean gpuProbeStarted;
     private boolean pendingStorageCheck;
     private boolean pendingBatteryCheck;
@@ -377,25 +376,20 @@ public final class MainActivity extends OronixActivity {
     }
 
     private void syncRecommendedTurnip(boolean allowAsyncProbe) {
-        if (!isArm64()) { deviceMatch = null; return; }
-        deviceMatch = GpuDeviceProbe.probeMatchFast(this, GpuDeviceProbe.cachedGpuRenderer());
+        if (!isArm64()) { gpuId = null; return; }
+        gpuId = GpuDeviceProbe.cachedGpuId();
         if (!allowAsyncProbe || gpuProbeStarted
-                || (GpuDeviceProbe.isGpuProbed() && TurnipRepo.isVerifiedCatalogMemoWarm())) {
+                || GpuDeviceProbe.isGpuProbed()) {
             return;
         }
         gpuProbeStarted = true;
         Context app = getApplicationContext();
         AsyncActionRunner.runAsync(this, () -> {
-            String gpu = GpuDeviceProbe.probeGpuRenderer();
-            return GpuDeviceProbe.probeMatch(app, gpu);
-        }, match -> {
+            return GpuDeviceProbe.gpuId(GpuDeviceProbe.probeGpuRenderer());
+        }, id -> {
             UpdateHubStore.refreshSnapshotAsync(app);
-            if (match != null && (deviceMatch == null
-                    || match.supported != deviceMatch.supported
-                    || !match.familyId.equals(deviceMatch.familyId)
-                    || !match.channelId.equals(deviceMatch.channelId)
-                    || !match.quirkIds.equals(deviceMatch.quirkIds))) {
-                deviceMatch = match;
+            if (id != null && (gpuId == null || !id.display().equals(gpuId.display()))) {
+                gpuId = id;
                 if (activeTab == 0) scheduleRenderCurrentTab();
             }
         }, null);
@@ -679,9 +673,9 @@ public final class MainActivity extends OronixActivity {
         bannerInner.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         TurnipLogic.GpuState globalGpu = TurnipStore.classifyGlobalGpu(this, instances);
-        String globalFam = TurnipStore.detectGlobalDriverFamily(this, instances);
+        String globalKind = TurnipStore.detectGlobalDriverKind(this);
         String gpuLabel = TurnipLogic.globalGpuBannerLabel(
-            globalGpu, WaylandServer.isGpuAvailable(), WaylandServer.gpuShortLabel(this), globalFam);
+            globalGpu, WaylandServer.isGpuAvailable(), WaylandServer.gpuShortLabel(this), globalKind);
         String chipText = "Janux · " + I18n.t(S.main_rootless) + " · " + gpuLabel;
         bannerInner.addView(UiKit.metaChip(this, p, chipText, R.drawable.ic_chip, true));
         int running = SessionManager.runningCount();
@@ -701,13 +695,12 @@ public final class MainActivity extends OronixActivity {
         GuideBanners.maybeAddUnsupportedAbiBanner(this, p, col);
         GuideBanners.maybeAddExternalDisplayBanner(this, p, col);
         maybeAddHomeUpdateBanner(col);
-        GuideBanners.maybeAddWsiMissingBanner(this, p, col, UpdateHubStore.getCachedSnapshot());
         Runnable rerenderPreservingScroll = () -> renderCurrentTab(true);
         ReliabilityUi.maybeAddIncidentCard(this, p, col, rerenderPreservingScroll);
         boolean hasStorageGuide = GuideBanners.maybeAddStorageGuide(
             this, p, col, null, this::openStoragePermissionSettings, rerenderPreservingScroll);
         boolean hasTurnipGuide = GuideBanners.maybeAddTurnipGuide(
-            this, p, col, deviceMatch, instances, rerenderPreservingScroll);
+            this, p, col, gpuId, instances, rerenderPreservingScroll);
         ReliabilityUi.maybeAddBatteryGuide(this, p, col, instances.size(), running,
             hasStorageGuide, hasTurnipGuide, this::openBatterySettings, rerenderPreservingScroll);
         if (instances.isEmpty()) {
@@ -854,9 +847,9 @@ public final class MainActivity extends OronixActivity {
 
         UiKit.FlowLayout chips = UiKit.flowRow(this, 6, 6);
         TurnipLogic.GpuState gpuState = TurnipStore.classifyInstanceGpu(this, inst);
-        String instFam = TurnipStore.detectInstanceDriverFamily(this, inst);
+        String instKind = TurnipStore.detectInstanceDriverKind(this, inst);
         chips.addView(UiKit.clickableGpuChip(
-            this, p, TurnipLogic.gpuBadgeLabel(gpuState, instFam), false,
+            this, p, TurnipLogic.gpuBadgeLabel(gpuState, instKind), false,
             TurnipLogic.isGpuStateActionNeeded(gpuState),
             gpuState == TurnipLogic.GpuState.HOST_FAILED,
             v -> openInstanceGpuDriver(inst, gpuState)));
@@ -1255,11 +1248,7 @@ public final class MainActivity extends OronixActivity {
         boolean gpuHasUpdate = gpuHubSt != null && gpuHubSt.actionableUpdate && !gpuHubSt.skipped;
 
         String gpuDriversSub = ComponentsActivity.gpuRowSummary(hubSnap);
-        boolean gpuMissingWsi = hubSnap != null && hubSnap.gpuSummary != null
-            && hubSnap.gpuSummary.missingWsiInstanceCount > 0;
-        String gpuDriversVal = gpuHasUpdate
-            ? I18n.t(S.main_set_gpu_update_badge)
-            : (gpuMissingWsi ? I18n.t(S.turnip_wsi_missing_pill) : null);
+        String gpuDriversVal = gpuHasUpdate ? I18n.t(S.main_set_gpu_update_badge) : null;
 
         String componentsSub;
         String componentsVal;

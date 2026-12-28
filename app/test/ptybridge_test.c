@@ -244,18 +244,18 @@ static void test_read_vk_icd(const char *tmp) {
     assert(pty_test_has_wl_dmabuf(binds_with_rt, 2) == 0);
     rmdir(dmabuf);
 
-    /* Managed ICD + regular wl-dmabuf -> exported (including alongside :ro /run/oronix/gpu bind) */
+    /* Managed ICD + regular wl-dmabuf -> exported (including alongside a :ro /run/oronix/api-tools bind) */
     write_file_bytes(dmabuf, "1\n", 2);
-    char *binds_with_ro_gpu[3] = {
-        "/data/user/0/today.honkai.oronix/files/gpu-guest:/run/oronix/gpu:ro",
+    char *binds_with_ro[3] = {
+        "/data/user/0/today.honkai.oronix/cache/api-tools:/run/oronix/api-tools:ro",
         "/tmp/other:/mnt/other",
         bind_str
     };
     assert(pty_test_has_wl_dmabuf(binds_with_rt, 2) == 1);
-    assert(pty_test_has_wl_dmabuf(binds_with_ro_gpu, 3) == 1);
+    assert(pty_test_has_wl_dmabuf(binds_with_ro, 3) == 1);
     pty_test_resolve_spawn_vk_icd(out, rootfs, binds_with_rt, 2);
     assert(strcmp(out, valid) == 0);
-    pty_test_resolve_spawn_vk_icd(out, rootfs, binds_with_ro_gpu, 3);
+    pty_test_resolve_spawn_vk_icd(out, rootfs, binds_with_ro, 3);
     assert(strcmp(out, valid) == 0);
     pty_test_resolve_spawn_vk_icd(out, rootfs, binds_no_rt, 1);
     assert(out[0] == '\0');
@@ -1222,7 +1222,7 @@ static void test_build_janux_argv(void) {
 
     /* Case E: :ro / :rw bind suffix handling under non-root --ro-root mode */
     char *opt_binds[] = {
-        "/data/gpu-guest:/run/oronix/gpu:ro",
+        "/data/api-tools:/run/oronix/api-tools:ro",
         "/data/custom:/work:ro",
         "/data/custom2:/work_slash/:ro",
         "/data/custom3:/opt/rw_dir:rw",
@@ -1237,12 +1237,12 @@ static void test_build_janux_argv(void) {
     assert(argv != NULL);
     /* Every -b spec is passed verbatim to janux */
     assert(argv_count_flag(argv, "-b") == n_opt);
-    assert(argv_count_pair(argv, "-b", "/data/gpu-guest:/run/oronix/gpu:ro") == 1);
+    assert(argv_count_pair(argv, "-b", "/data/api-tools:/run/oronix/api-tools:ro") == 1);
     assert(argv_count_pair(argv, "-b", "/data/custom:/work:ro") == 1);
     assert(argv_count_pair(argv, "-b", "/data/custom3:/opt/rw_dir:rw") == 1);
     /* :ro and invalid options MUST NEVER appear in -w (even for custom user paths like /work) */
-    assert(argv_count_pair(argv, "-w", "/run/oronix/gpu") == 0);
-    assert(argv_count_pair(argv, "-w", "/run/oronix/gpu:ro") == 0);
+    assert(argv_count_pair(argv, "-w", "/run/oronix/api-tools") == 0);
+    assert(argv_count_pair(argv, "-w", "/run/oronix/api-tools:ro") == 0);
     assert(argv_count_pair(argv, "-w", "/work") == 0);
     assert(argv_count_pair(argv, "-w", "/work:ro") == 0);
     assert(argv_count_pair(argv, "-w", "/work_slash") == 0);

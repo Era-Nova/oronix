@@ -26,11 +26,11 @@ public final class DiagnosticsLogicTest {
             boolean running, String gpuState, String guestTurnip,
             int appCount, long cachedSizeBytes, int bindCount,
             boolean sharedSsh, boolean customProxy, String mirrorMode,
-            String gpuVariantWarning, DiagnosticsLogic.RuntimeProbe runtimeProbe) {
+            DiagnosticsLogic.RuntimeProbe runtimeProbe) {
         return new DiagnosticsLogic.InstanceSummary(
             distroLabel, backend, fakeRoot, zinkEnabled, running, gpuState, guestTurnip,
             appCount, cachedSizeBytes, bindCount, sharedSsh, customProxy, mirrorMode,
-            gpuVariantWarning, runtimeProbe, "", "", false, null, null, "");
+            runtimeProbe, "", Collections.emptyList(), "");
     }
 
     private static void testTermWsOriginValidation() {
@@ -209,11 +209,11 @@ public final class DiagnosticsLogicTest {
             .computeHealthLevel("OK")
             .thermalStatus(ReliabilityLogic.THERMAL_NONE)
             .gpuRenderer("Adreno (TM) 830")
-            .recommendedTurnipVariant("A8xx")
+            .matchingGpuDrivers("turnip-a8xx")
             .globalGpuStateLabel("TURNIP_ZINK (Turnip + Zink)")
             .waylandGpuStatusDetail("Turnip dmabuf (UBWC, async sync_fd)")
             .hostTurnipVersion("v27.0.0-A8xx · 4.2 MB · SHA-256 1234abcd")
-            .hostTurnipBreakerError("")
+            .hostDriverLoadError("")
             .globalZinkEnabled(true)
             .customVkIcdSet(false)
             .compatGlycinDisabled(true)
@@ -251,7 +251,7 @@ public final class DiagnosticsLogicTest {
             .sharedNixSizeBytes(2L * 1024 * 1024 * 1024)
             .instances(Collections.singletonList(
                 instSummary("Nix", "janux", false, true, true,
-                    "TURNIP_ZINK", "v27.0.0 · A8xx", 12, 512L * 1024 * 1024, 2, false, true, "global", "", null)))
+                    "TURNIP_ZINK", "v27.0.0 · A8xx", 12, 512L * 1024 * 1024, 2, false, true, "global", null)))
             .eventLogs(Collections.singletonList("[17:59:00] [net] proxy http://alice:pass123@10.0.0.1:7890"))
             .appLogs(Collections.singletonList("[17:59:01] [app] loading /nix/store/abc-mesa/lib from /home/alice/work"))
             .nativeLogcat(Arrays.asList(
@@ -264,7 +264,7 @@ public final class DiagnosticsLogicTest {
         check(report.contains("Oronix Diagnostics Report (Redacted)"), "header present");
         check(report.contains("SM8750P") && report.contains("API 35") && report.contains("6.6.118-android15"), "device/kernel present");
         check(report.contains("TURNIP_ZINK") && report.contains("Turnip dmabuf (UBWC, async sync_fd)"), "GPU state present");
-        check(report.contains("Host Circuit Breaker: ok"), "breaker ok");
+        check(report.contains("Host Driver Load: ok"), "host driver load ok");
         check(report.contains("Chromium/Electron vGBM: disabled (experimental; host dma-heap import: no)\n"),
             "vGBM default disabled telemetry present");
         check(report.contains("Guest Present Sync: not needed\n"),
@@ -350,9 +350,9 @@ public final class DiagnosticsLogicTest {
             .generatedAtUtc("2026-12-24T12:00:00Z")
             .appVersion("0.5.4")
             .gpuRenderer("Immortalis-G925 MC12")
-            .recommendedTurnipVariant("panvk/PanVK-Universal")
+            .matchingGpuDrivers("panvk")
             .hostGpuMode("auto")
-            .hostSysVkBreakerError("vk_missing_drm_mod")
+            .sysVkLoadError("vk_missing_drm_mod")
             .systemVulkanProbe("dev=Immortalis-G925 api=1.3.296 drv=0x5200 dmabuf=1 drm_mod=1 ahb=1 sync_fd=1")
             .deviceNodeProbes(Arrays.asList(
                 "/dev/kgsl-3d0: missing (ENOENT)",
@@ -365,7 +365,8 @@ public final class DiagnosticsLogicTest {
         String gpuReport = DiagnosticsLogic.buildReport(gpuSnap);
         check(gpuReport.startsWith(DiagnosticsLogic.REPORT_HEADER_PREFIX), "report starts with CONTRACT_DIAG header");
         check(gpuReport.contains("Host GPU Mode: auto"), "hostGpuMode present");
-        check(gpuReport.contains("Host SysVk Circuit Breaker: TRIPPED (vk_missing_drm_mod)"), "sysvk breaker present");
+        check(gpuReport.contains("System Vulkan Load: not loaded (vk_missing_drm_mod)"), "System Vulkan load error present");
+        check(gpuReport.contains("GPU Renderer: Immortalis-G925 MC12 (matching drivers: panvk)\n"), "matching drivers present");
         check(gpuReport.contains("System Vulkan Probe: dev=Immortalis-G925 api=1.3.296"), "sysvk probe present");
         check(gpuReport.contains("GPU Device Nodes:") && gpuReport.contains("/dev/mali0: mode=0666 open(O_RDONLY)=ok"),
             "device nodes section present");
@@ -535,27 +536,17 @@ public final class DiagnosticsLogicTest {
         check(DiagnosticsLogic.extractBoundedTailLines("  \r\n\t ", 15, 240).isEmpty(), "blank tail -> empty");
         check(DiagnosticsLogic.extractBoundedTailLines("abc", 0, 240).isEmpty(), "zero maxLines -> empty");
 
-        /* GPU variant mismatch + isolated process exit tag rendering */
-        DiagnosticsLogic.Snapshot mismatchSnap = DiagnosticsLogic.Snapshot.builder()
+        /* Isolated process exit tag rendering */
+        DiagnosticsLogic.Snapshot exitSnap = DiagnosticsLogic.Snapshot.builder()
             .gpuRenderer("Adreno (TM) 720")
-            .recommendedTurnipVariant("turnip/710-720-Test")
-            .gpuVariantWarning("HOST_GUEST_AND_RECOMMENDED_MISMATCH (host=710-720-Test, guest=Standard, rec=710-720-Test)")
             .recentAppExits(Arrays.asList(
                 new DiagnosticsLogic.ExitSummary("2026-12-24T23:59:15Z", 13, 0, "[ISOLATED NOT NEEDED]", "isolated"),
                 new DiagnosticsLogic.ExitSummary("2026-12-24T23:59:15Z", 10, 0, "iAwareF[SystemManagerSwipeUp]")))
-            .instances(Collections.singletonList(instSummary(
-                "Nix", "janux", false, true, true, "TURNIP_ZINK", "v27.0.0 · Standard",
-                4, -1L, 2, false, false, "global",
-                "HOST_GUEST_AND_RECOMMENDED_MISMATCH (host=710-720-Test, guest=Standard, rec=710-720-Test)", null)))
             .build();
-        String mismatchReport = DiagnosticsLogic.buildReport(mismatchSnap);
-        check(mismatchReport.contains("GPU Variant Warning: HOST_GUEST_AND_RECOMMENDED_MISMATCH (host=710-720-Test, guest=Standard, rec=710-720-Test)\n"),
-            "top-level GPU Variant Warning line rendered");
-        check(mismatchReport.contains(" · variantWarn=HOST_GUEST_AND_RECOMMENDED_MISMATCH (host=710-720-Test, guest=Standard, rec=710-720-Test) · apps=4"),
-            "per-instance variantWarn rendered");
-        check(mismatchReport.contains("[2026-12-24T23:59:15Z] [isolated] OTHER (reason=13, status=0): [ISOLATED NOT NEEDED]"),
+        String exitReport = DiagnosticsLogic.buildReport(exitSnap);
+        check(exitReport.contains("[2026-12-24T23:59:15Z] [isolated] OTHER (reason=13, status=0): [ISOLATED NOT NEEDED]"),
             "isolated exit tag rendered");
-        check(mismatchReport.contains("[2026-12-24T23:59:15Z] USER_REQUESTED (reason=10, status=0): iAwareF[SystemManagerSwipeUp]"),
+        check(exitReport.contains("[2026-12-24T23:59:15Z] USER_REQUESTED (reason=10, status=0): iAwareF[SystemManagerSwipeUp]"),
             "main process exit omits tag");
 
         /* Runtime ABI mismatch & core environment telemetry */
@@ -637,8 +628,7 @@ public final class DiagnosticsLogicTest {
             .runningInstanceCount(1)
             .instances(Collections.singletonList(instSummary(
                 "Nix", "janux", false, true, true, "TURNIP_ZINK", "v27.0.0 · Standard",
-                5, 1024L * 1024L, 2, false, false, "global", "",
-                new DiagnosticsLogic.RuntimeProbe(true, true, true, true, true, true, true, true))))
+                5, 1024L * 1024L, 2, false, false, "global", new DiagnosticsLogic.RuntimeProbe(true, true, true, true, true, true, true, true))))
             .build();
         String healthyReport = DiagnosticsLogic.buildReport(healthySnap);
         check(healthyReport.contains("Services: Wayland=running (socket ok) · PulseAudio=running"),
@@ -654,16 +644,13 @@ public final class DiagnosticsLogicTest {
             .instances(Arrays.asList(
                 instSummary(
                     "Nix", "janux", false, true, true, "TURNIP_ZINK", "v27.0.0 · Standard",
-                    5, -1L, 2, false, false, "global", "",
-                    new DiagnosticsLogic.RuntimeProbe(true, false, true, false, true, false, true, false)),
+                    5, -1L, 2, false, false, "global", new DiagnosticsLogic.RuntimeProbe(true, false, true, false, true, false, true, false)),
                 instSummary(
                     "Nix", "janux", true, false, true, "SW_SHM", "none",
-                    2, -1L, 1, false, false, "global", "",
-                    new DiagnosticsLogic.RuntimeProbe(true, true, true, false, true, true, true, false)),
+                    2, -1L, 1, false, false, "global", new DiagnosticsLogic.RuntimeProbe(true, true, true, false, true, true, true, false)),
                 instSummary(
                     "Nix", "janux", true, false, false, "SW_SHM", "none",
-                    0, -1L, 0, false, false, "global", "",
-                    new DiagnosticsLogic.RuntimeProbe(true, false, true, false, false, false, false, false))))
+                    0, -1L, 0, false, false, "global", new DiagnosticsLogic.RuntimeProbe(true, false, true, false, false, false, false, false))))
             .build();
         String brokenReport = DiagnosticsLogic.buildReport(brokenSnap);
         check(brokenReport.contains("Services: Wayland=running (SOCKET MISSING!) · PulseAudio=running"),
@@ -676,107 +663,40 @@ public final class DiagnosticsLogicTest {
             "stopped #3 omits rt probe field cleanly");
     }
 
-    private static void testGpuCatalogV2AndWsiSentinelDiagnostics() {
-        /* 1. Format helpers */
-        checkEq("verified (seq=42, generated=2026-12-26T05:00:00Z, source=Era-Nova/oronix-gpu)",
-            DiagnosticsLogic.formatCatalogV2Status(true, 42L, "2026-12-26T05:00:00Z"),
-            "verified Catalog v2 status format");
-        checkEq("seed-only fallback (no verified online catalog cached)",
-            DiagnosticsLogic.formatCatalogV2Status(false, 0L, ""),
-            "seed-only fallback format");
-        checkEq("family=turnip · channel=turnip/standard · ver=v27.0.0-r3 · minApi=30 · libhardware=yes · sha256=abcdef012345 · source=catalog",
-            DiagnosticsLogic.formatHostDriverV2Meta(
-                "turnip", "turnip/standard", "v27.0.0-r3", 30, true,
-                "ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "catalog"),
-            "Host v2 meta format truncates sha256 to 12 hex prefix");
-        checkEq("not installed",
-            DiagnosticsLogic.formatHostDriverV2Meta("", "", "", 0, false, "", ""),
-            "empty Host v2 meta -> not installed");
-        checkEq("current=panvk-kirin990-v1 · family=panvk · channel=panvk/kirin990 · ver=kirin-1 · sha256=112233445566 · installedPacks=3",
-            DiagnosticsLogic.formatGuestGpuStoreSummary(
-                "panvk-kirin990-v1", "panvk", "panvk/kirin990", "kirin-1",
-                "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff", 3),
-            "Guest GPU store summary with current pack");
-        checkEq("current=none · installedPacks=0",
-            DiagnosticsLogic.formatGuestGpuStoreSummary("", "", "", "", "", -2),
-            "empty Guest GPU store summary clamps negative count");
-        checkEq("n/a", DiagnosticsLogic.formatWsiSentinelStatus(false, Collections.singletonList("libwayland-client.so.0")),
-            "WSI check not applicable -> n/a");
-        checkEq("ready", DiagnosticsLogic.formatWsiSentinelStatus(true, Collections.emptyList()),
-            "WSI check ready");
-        checkEq("MISSING(libwayland-client.so.0,libxcb.so.1)",
-            DiagnosticsLogic.formatWsiSentinelStatus(true, Arrays.asList("libwayland-client.so.0", "libxcb.so.1")),
-            "WSI check missing list");
+    private static void testGpuDriverDiagnostics() {
+        checkEq("kind=turnip \u00b7 driver=turnip-a7xx \u00b7 ver=26.1.0 \u00b7 out=/nix/store/abc-oronix-gpu-host-turnip-a7xx-26.1.0",
+            DiagnosticsLogic.formatGpuDriver("turnip", "turnip-a7xx", "26.1.0",
+                "/nix/store/abc-oronix-gpu-host-turnip-a7xx-26.1.0"),
+            "catalog driver format");
+        checkEq("kind=panvk \u00b7 driver=local \u00b7 out=/nix/store/abc-oronix-gpu-guest-local",
+            DiagnosticsLogic.formatGpuDriver("panvk", "", "", "/nix/store/abc-oronix-gpu-guest-local"),
+            "local import has no driver id or version");
+        checkEq("not installed", DiagnosticsLogic.formatGpuDriver("", "", "", ""), "no driver");
 
-        /* 2. Report rendering & Update Base hint detection */
-        DiagnosticsLogic.Snapshot snapWithMissingWsi = DiagnosticsLogic.Snapshot.builder()
-            .generatedAtUtc("2026-12-26T12:00:00Z")
-            .appVersion("0.6.0")
+        DiagnosticsLogic.Snapshot snap = DiagnosticsLogic.Snapshot.builder()
             .gpuRenderer("Mali-G76")
-            .recommendedTurnipVariant("panvk/kirin990 quirks=kirin990-kbase")
-            .gpuCatalogV2Status(DiagnosticsLogic.formatCatalogV2Status(true, 17L, "2026-12-26T11:00:00Z"))
-            .hostDriverV2Meta(DiagnosticsLogic.formatHostDriverV2Meta(
-                "panvk", "panvk/kirin990", "kirin-1", 28, false,
-                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "catalog"))
-            .guestGpuStoreStatus(DiagnosticsLogic.formatGuestGpuStoreSummary(
-                "panvk-kirin990-k1", "panvk", "panvk/kirin990", "kirin-1",
-                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 2))
-            .activeGpuQuirkEnvKeys(Arrays.asList("PANVK_KBASE_DRI3", "MESA_DEBUG"))
-            .instances(Arrays.asList(
-                new DiagnosticsLogic.InstanceSummary(
-                    "Nix", "janux", false, true, false, "HOST_ONLY", "PanVK-Kirin990 · kirin-1",
-                    5, -1L, 1, false, false, "global", "", null,
-                    "default", "panvk-kirin990-k1", true,
-                    Arrays.asList("libwayland-client.so.0", "libX11-xcb.so.1"),
-                    Collections.singletonList("PANVK_KBASE_DRI3"),
-                    "nixProfile=ok, zzNix=ok(0644), runtime=ok"),
-                new DiagnosticsLogic.InstanceSummary(
-                    "Nix", "janux", false, true, false, "TURNIP_ZINK", "PanVK-Kirin990 · kirin-1",
-                    3, -1L, 1, false, false, "global", "", null,
-                    "pinned", "panvk-kirin990-k1", true,
-                    Collections.emptyList(),
-                    Collections.singletonList("PANVK_KBASE_DRI3"),
-                    "nixProfile=missing, zzNix=unreadable(0000), runtime=ok")))
-            .build();
-
-        List<String> hints = DiagnosticsLogic.detectDiagnosticHints(snapWithMissingWsi);
-        checkEq(1, hints.size(), "one Update Base hint detected for missing WSI sentinel libs");
-        check(hints.get(0).contains("Update Base")
-            && hints.get(0).contains("libwayland-client.so.0")
-            && hints.get(0).contains("libX11-xcb.so.1")
-            && hints.get(0).contains("1 instance(s)"),
-            "Update Base hint lists missing libs and affected count: " + hints.get(0));
-
-        String report = DiagnosticsLogic.buildReport(snapWithMissingWsi);
-        check(report.contains("GPU Catalog v2: verified (seq=17, generated=2026-12-26T11:00:00Z, source=Era-Nova/oronix-gpu)\n"),
-            "report includes verified Catalog v2 line");
-        check(report.contains("Host Driver v2 Meta: family=panvk · channel=panvk/kirin990 · ver=kirin-1 · minApi=28 · libhardware=no · sha256=aaaaaaaaaaaa · source=catalog\n"),
-            "report includes Host v2 meta line");
-        check(report.contains("Guest GPU Store (/run/oronix/gpu): current=panvk-kirin990-k1 · family=panvk · channel=panvk/kirin990 · ver=kirin-1 · sha256=bbbbbbbbbbbb · installedPacks=2\n"),
-            "report includes Guest GPU store line");
-        check(report.contains("Active GPU Quirk Env Keys: PANVK_KBASE_DRI3, MESA_DEBUG\n"),
-            "report includes active safe quirk env keys");
-        check(report.contains("Diagnostic Hints:\n  - Option A WSI sentinel libs missing"),
-            "report includes Diagnostic Hints section in [Graphics & Turnip]");
-        check(report.contains("env=nixProfile=ok, zzNix=ok(0644), runtime=ok"),
-            "per-instance healthy guest env summary rendered");
-        check(report.contains("env=nixProfile=missing, zzNix=unreadable(0000), runtime=ok"),
-            "per-instance degraded guest env summary rendered");
-        check(report.contains("gpuMode=default · pack=panvk-kirin990-k1 · wsi=MISSING(libwayland-client.so.0,libX11-xcb.so.1) · quirkEnv=PANVK_KBASE_DRI3"),
-            "per-instance missing WSI + pack + quirkEnv rendered");
-        check(report.contains("gpuMode=pinned · pack=panvk-kirin990-k1 · wsi=ready · quirkEnv=PANVK_KBASE_DRI3"),
-            "per-instance ready WSI rendered");
-
-        /* Ready snapshot produces zero hints */
-        DiagnosticsLogic.Snapshot readySnap = DiagnosticsLogic.Snapshot.builder()
+            .matchingGpuDrivers("panvk")
+            .gpuCatalogStatus("4 drivers")
+            .hostDriver("kind=panvk \u00b7 driver=panvk \u00b7 ver=26.1.0 \u00b7 out=/nix/store/h")
+            .globalGuestDriver("kind=panvk \u00b7 driver=panvk \u00b7 ver=26.1.0 \u00b7 out=/nix/store/g")
+            .gpuDriverEnvKeys(Arrays.asList("PAN_MESA_DEBUG"))
+            .hostDriverLoadError("dlopen failed")
             .instances(Collections.singletonList(new DiagnosticsLogic.InstanceSummary(
-                "Nix", "janux", false, true, false, "TURNIP_ZINK", "Standard · v27",
-                2, -1L, 0, false, false, "global", "", null,
-                "default", "turnip-std-v27", true, Collections.emptyList(), Collections.emptyList(), "")))
+                "Nix", "janux", false, true, false, "TURNIP_ZINK", "panvk 26.1.0",
+                3, -1L, 1, false, false, "global", null,
+                "pinned", Collections.singletonList("PAN_MESA_DEBUG"),
+                "nixProfile=missing, zzNix=unreadable(0000), runtime=ok")))
             .build();
-        check(DiagnosticsLogic.detectDiagnosticHints(readySnap).isEmpty(), "ready WSI -> zero hints");
-        check(!DiagnosticsLogic.buildReport(readySnap).contains("Diagnostic Hints:"),
-            "no Diagnostic Hints section when all instances ready");
+        String report = DiagnosticsLogic.buildReport(snap);
+        check(report.contains("GPU Renderer: Mali-G76 (matching drivers: panvk)\n"), "renderer and matching drivers");
+        check(report.contains("GPU Catalog: 4 drivers\n"), "catalog line");
+        check(report.contains("Host Driver: kind=panvk \u00b7 driver=panvk \u00b7 ver=26.1.0 \u00b7 out=/nix/store/h\n"),
+            "host driver line");
+        check(report.contains("Global Guest Driver: kind=panvk"), "global guest driver line");
+        check(report.contains("GPU Driver Env Keys: PAN_MESA_DEBUG\n"), "driver env keys line");
+        check(report.contains("Host Driver Load: not loaded (dlopen failed)\n"), "host driver load error line");
+        check(report.contains("env=nixProfile=missing, zzNix=unreadable(0000), runtime=ok"), "guest env summary");
+        check(report.contains(" \u00b7 gpuMode=pinned \u00b7 gpuEnv=PAN_MESA_DEBUG \u00b7 apps=3"), "per-instance GPU mode and env");
     }
 
     private static void testAbnormalAppExitsSectionAndRedaction() {
@@ -875,7 +795,7 @@ public final class DiagnosticsLogicTest {
         testDiagUploadContract();
         testDedicatedTerminalsNativeRingAndTailExtraction();
         testRuntimeProbeDiagnostics();
-        testGpuCatalogV2AndWsiSentinelDiagnostics();
+        testGpuDriverDiagnostics();
         testAbnormalAppExitsSectionAndRedaction();
         System.out.println("DiagnosticsLogicTest: " + passed + " checks passed");
     }

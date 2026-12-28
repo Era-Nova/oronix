@@ -24,11 +24,9 @@ import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.gpu.GpuCatalogLogic;
 import today.honkai.oronix.gpu.GpuDeviceProbe;
-import today.honkai.oronix.gpu.GuestGpuStore;
+import today.honkai.oronix.gpu.GpuDriverStore;
 import today.honkai.oronix.gpu.TurnipLogic;
-import today.honkai.oronix.gpu.TurnipRepo;
 import today.honkai.oronix.gpu.TurnipStore;
-import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.template.BuiltinTemplates;
 import today.honkai.oronix.template.TemplateApplyHelper;
 import today.honkai.oronix.template.TemplateLogic;
@@ -90,7 +88,7 @@ public final class CreateInstanceActivity extends OronixActivity {
     private boolean baseAppliedFromTemplate;
     private String selectedTemplateId = TemplateLogic.BUILTIN_ID_MINIMAL;
     private List<TemplateLogic.TemplateSpec> templates = Collections.emptyList();
-    private GpuCatalogLogic.DeviceMatchResult deviceMatch;
+    private GpuCatalogLogic.GpuId gpuId;
     private boolean gpuProbeStarted;
     private boolean creating;
 
@@ -400,30 +398,25 @@ public final class CreateInstanceActivity extends OronixActivity {
     }
 
     private void syncRecommendedTurnip(boolean allowAsyncProbe) {
-        if (!isArm64()) { deviceMatch = null; return; }
-        deviceMatch = GpuDeviceProbe.probeMatchFast(this, GpuDeviceProbe.cachedGpuRenderer());
+        if (!isArm64()) { gpuId = null; return; }
+        gpuId = GpuDeviceProbe.cachedGpuId();
         TurnipLogic.HostGpuState hostState = TurnipStore.probeHostGpuState(this);
         boolean hostReady = hostState == TurnipLogic.HostGpuState.READY_IDLE
             || hostState == TurnipLogic.HostGpuState.ACTIVE_DMABUF;
-        boolean guestReady = GuestGpuStore.readCurrentPack(this) != null
+        boolean guestReady = GpuDriverStore.globalGuest(this) != null
             || !PrefsStore.getVkIcd(this).isEmpty();
         if (!allowAsyncProbe || gpuProbeStarted
-                || (GpuDeviceProbe.isGpuProbed() && TurnipRepo.isVerifiedCatalogMemoWarm())
+                || GpuDeviceProbe.isGpuProbed()
                 || (hostReady && guestReady)) {
             return;
         }
         gpuProbeStarted = true;
         Context app = getApplicationContext();
         AsyncActionRunner.runAsync(this, () -> {
-            String gpu = GpuDeviceProbe.probeGpuRenderer();
-            return GpuDeviceProbe.probeMatch(app, gpu);
-        }, match -> {
-            if (match != null && (deviceMatch == null
-                    || match.supported != deviceMatch.supported
-                    || !match.familyId.equals(deviceMatch.familyId)
-                    || !match.channelId.equals(deviceMatch.channelId)
-                    || !match.quirkIds.equals(deviceMatch.quirkIds))) {
-                deviceMatch = match;
+            return GpuDeviceProbe.gpuId(GpuDeviceProbe.probeGpuRenderer());
+        }, id -> {
+            if (id != null && (gpuId == null || !id.display().equals(gpuId.display()))) {
+                gpuId = id;
                 refreshTurnipGuide();
             }
         }, null);
@@ -431,23 +424,20 @@ public final class CreateInstanceActivity extends OronixActivity {
 
     private void refreshTurnipGuide() {
         turnipGuideHost.removeAllViews();
-        if (!isArm64() || deviceMatch == null || !deviceMatch.supported) {
-            return;
-        }
+        GpuCatalogLogic.GpuCatalog catalog = GpuDriverStore.catalog();
+        List<GpuCatalogLogic.Driver> matching = isArm64() && gpuId != null && catalog != null
+            ? catalog.matching(gpuId) : Collections.<GpuCatalogLogic.Driver>emptyList();
+        if (matching.isEmpty()) return;
         TurnipLogic.HostGpuState hostState = TurnipStore.probeHostGpuState(this);
         boolean hostReady = hostState == TurnipLogic.HostGpuState.READY_IDLE
             || hostState == TurnipLogic.HostGpuState.ACTIVE_DMABUF;
-        boolean guestReady = GuestGpuStore.readCurrentPack(this) != null
+        boolean guestReady = GpuDriverStore.globalGuest(this) != null
             || !PrefsStore.getVkIcd(this).isEmpty();
         if (hostReady && (guestReady || GuestConfigLogic.BASE_PROFILE_CLI.equals(baseProfile))) {
             return;
         }
-        GpuCatalogLogic.CatalogV2 cat = TurnipRepo.peekCachedCatalogV2(this);
-        String chLabel = GpuCatalogLogic.channelDisplayName(cat, deviceMatch.channelId);
-        List<String> notices = deviceMatch.notices(I18n.isChinese());
-        String firstNotice = !notices.isEmpty() ? notices.get(0) : "";
         turnipGuideHost.addView(
-            GuideBanners.turnipGuideCardV2(this, p, chLabel, firstNotice, hostReady, null),
+            GuideBanners.turnipGuideCard(this, p, matching.get(0).name, hostReady, null),
             UiKit.lpMatchWrap(this, 6, 0));
     }
 

@@ -15,12 +15,7 @@ import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.GuestPathResolver;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.display.ViewportLayoutLogic;
-import today.honkai.oronix.gpu.GpuCatalogLogic;
-import today.honkai.oronix.gpu.GpuDeviceProbe;
-import today.honkai.oronix.gpu.GuestGpuStore;
-import today.honkai.oronix.gpu.TurnipLogic;
-import today.honkai.oronix.gpu.TurnipRepo;
-import today.honkai.oronix.gpu.TurnipStore;
+import today.honkai.oronix.gpu.GpuDriverStore;
 import today.honkai.oronix.input.ImePolicyLogic;
 
 public final class Instance {
@@ -138,8 +133,7 @@ public final class Instance {
     public boolean usbBridgeEnabled = false;
     public boolean apiBridgeEnabled = false;
     public String baseProfile = GuestConfigLogic.BASE_PROFILE_DESKTOP;
-    public String guestGpuMode = ""; /* "" = legacy/unspecified; "default" | "pinned" | "mesa" */
-    public String guestGpuPackId = ""; /* pinned /run/oronix/gpu/packs/<id> (empty when unset/legacy) */
+    public String guestGpuMode = ""; /* "" = by base profile; "default" | "pinned" | "mesa" */
     public String extraEnv = "";
 
     public volatile long cachedSizeBytes = -1L;
@@ -183,98 +177,24 @@ public final class Instance {
         EffectiveVkIcd(String path, boolean custom, Map<String, String> guestEnv) {
             this.path = path != null ? path : "";
             this.custom = custom;
-            this.guestEnv = GpuCatalogLogic.filterSafeGpuEnv(guestEnv);
+            this.guestEnv = GuestConfigLogic.filterSafeGpuEnv(guestEnv);
         }
     }
 
+    /**
+     * The Vulkan ICD the instance loads: a custom ICD, else its guest driver by guest GPU mode, else lavapipe
+     * from the base's stock Mesa.
+     */
     EffectiveVkIcd resolveEffectiveVkIcd(Context ctx) {
         String custom = (vkIcd != null ? vkIcd : PrefsStore.getVkIcd(ctx)).trim();
-        if (!custom.isEmpty()) return new EffectiveVkIcd(custom, true, Collections.emptyMap());
+        if (!custom.isEmpty()) return new EffectiveVkIcd(custom, true);
         File rf = rootfsDir();
-        if (!rf.isDirectory()) return new EffectiveVkIcd("", false, Collections.emptyMap());
-        String mode = effectiveGuestGpuMode(ctx);
-        if (GuestConfigLogic.GUEST_GPU_MODE_MESA.equals(mode)) {
-            return resolveSoftwareFallbackVkIcd(ctx, rf);
-        }
-        if (GuestConfigLogic.GUEST_GPU_MODE_PINNED.equals(mode)) {
-            String pid = guestGpuPackId != null ? guestGpuPackId.trim() : "";
-            if (GpuCatalogLogic.isValidPackId(pid)) {
-                GuestGpuStore.InstalledPack pack = GuestGpuStore.readPack(ctx, pid);
-                if (pack != null) {
-                    if (GuestGpuStore.checkInstanceWsiLibs(ctx, this).ready) {
-                        return new EffectiveVkIcd(
-                            GpuCatalogLogic.guestPackIcdPath(pack.packId),
-                            false,
-                            resolvePackGuestEnv(ctx, pack));
-                    }
-                    /* WSI sentinel libs missing: do not activate broken /run/oronix/gpu ICD. */
-                    return resolveLegacyOrSoftwareVkIcd(ctx, rf);
-                }
-            }
-            return resolveLegacyOrSoftwareVkIcd(ctx, rf);
-        }
-        /* GUEST_GPU_MODE_DEFAULT */
-        GuestGpuStore.InstalledPack curPack = GuestGpuStore.readCurrentPack(ctx);
-        if (curPack != null) {
-            if (GuestGpuStore.checkInstanceWsiLibs(ctx, this).ready) {
-                return new EffectiveVkIcd(
-                    GpuCatalogLogic.GUEST_GPU_CURRENT_ICD,
-                    false,
-                    resolvePackGuestEnv(ctx, curPack));
-            }
-            /* WSI sentinel libs missing: fall back cleanly to legacy Nix ICD or Lavapipe. */
-            return resolveLegacyOrSoftwareVkIcd(ctx, rf);
-        }
-        return resolveLegacyOrSoftwareVkIcd(ctx, rf);
-    }
-
-    private static EffectiveVkIcd resolveLegacyOrSoftwareVkIcd(Context ctx, File rf) {
-        EffectiveVkIcd legacy = resolveLegacyManagedVkIcd(ctx, rf);
-        return !legacy.path.isEmpty() ? legacy : resolveSoftwareFallbackVkIcd(ctx, rf);
-    }
-
-    private static EffectiveVkIcd resolveSoftwareFallbackVkIcd(Context ctx, File rf) {
-        if (rf == null || !rf.isDirectory()) return new EffectiveVkIcd("", false, Collections.emptyMap());
-        if (ctx != null) SharedNixStore.sharedNixDir(ctx);
-        File lvp = GuestPathResolver.resolveGuestPath(rf, GuestConfigLogic.LVP_VK_ICD);
-        if (lvp != null && lvp.isFile()) {
-            return new EffectiveVkIcd(GuestConfigLogic.LVP_VK_ICD, false, Collections.emptyMap());
-        }
-        return new EffectiveVkIcd("", false, Collections.emptyMap());
-    }
-
-    private static EffectiveVkIcd resolveLegacyManagedVkIcd(Context ctx, File rf) {
-        TurnipLogic.ResolvedGuestIcd builtIn = TurnipStore.resolveBuiltInGuestIcd(ctx, rf);
-        if (builtIn != null && !builtIn.guestPath.isEmpty()) {
-            return new EffectiveVkIcd(builtIn.guestPath, false, Collections.emptyMap());
-        }
+        if (!rf.isDirectory()) return new EffectiveVkIcd("", false);
+        GpuDriverStore.Installed driver = GpuDriverStore.instanceGuest(ctx, this);
+        if (driver != null) return new EffectiveVkIcd(driver.guestPath(), false, GpuDriverStore.guestEnv(driver));
         SharedNixStore.sharedNixDir(ctx);
-        File fb = GuestPathResolver.resolveGuestPath(rf, InstanceProvisioner.FALLBACK_VK_ICD);
-        if (fb != null && fb.isFile()) return new EffectiveVkIcd(InstanceProvisioner.FALLBACK_VK_ICD, false, Collections.emptyMap());
-        File panFb = GuestPathResolver.resolveGuestPath(rf, InstanceProvisioner.FALLBACK_PANVK_ICD);
-        if (panFb != null && panFb.isFile()) return new EffectiveVkIcd(InstanceProvisioner.FALLBACK_PANVK_ICD, false, Collections.emptyMap());
-        return new EffectiveVkIcd("", false, Collections.emptyMap());
-    }
-
-    private static Map<String, String> resolvePackGuestEnv(Context ctx, GuestGpuStore.InstalledPack pack) {
-        Map<String, String> merged = new LinkedHashMap<>();
-        if (pack != null && pack.guestEnv != null) {
-            merged.putAll(pack.guestEnv);
-        }
-        GpuCatalogLogic.CatalogV2 cat = ctx != null ? TurnipRepo.readCachedCatalogV2(ctx) : null;
-        if (cat != null && pack != null) {
-            if (!pack.channel.isEmpty()) {
-                GpuCatalogLogic.DeviceMatchResult match =
-                    GpuDeviceProbe.probeMatch(ctx, GpuDeviceProbe.cachedGpuRenderer());
-                List<String> extraQuirks = (match != null && match.supported && pack.channel.equals(match.channelId))
-                    ? match.quirkIds : Collections.emptyList();
-                merged.putAll(GpuCatalogLogic.resolveEffectiveGuestEnv(cat, pack.channel, extraQuirks));
-            } else if (!pack.family.isEmpty()) {
-                GpuCatalogLogic.GpuFamily fam = cat.family(pack.family);
-                if (fam != null) merged.putAll(fam.defaultGuestEnv);
-            }
-        }
-        return GpuCatalogLogic.filterSafeGpuEnv(merged);
+        File lvp = GuestPathResolver.resolveGuestPath(rf, GuestConfigLogic.LVP_VK_ICD);
+        return new EffectiveVkIcd(lvp != null && lvp.isFile() ? GuestConfigLogic.LVP_VK_ICD : "", false);
     }
 
     String effectiveVkIcd(Context ctx) {
@@ -356,12 +276,8 @@ public final class Instance {
         return GuestConfigLogic.normalizeBaseProfile(baseProfile);
     }
 
-    public String effectiveGuestGpuMode(Context ctx) {
-        String explicit = GuestConfigLogic.normalizeExplicitGuestGpuMode(guestGpuMode);
-        if (!explicit.isEmpty()) return explicit;
-        boolean hasPinnedPack = guestGpuPackId != null && GpuCatalogLogic.isValidPackId(guestGpuPackId.trim());
-        return GuestConfigLogic.resolveLegacyGuestGpuMode(
-            guestGpuMode, effectiveBaseProfile(), hasPinnedPack || TurnipStore.hasPerInstanceGuestDriver(ctx, this));
+    public String effectiveGuestGpuMode() {
+        return GuestConfigLogic.normalizeGuestGpuMode(guestGpuMode, effectiveBaseProfile());
     }
 
     JSONObject toJson() throws JSONException {
@@ -389,10 +305,6 @@ public final class Instance {
         o.put("baseProfile", effectiveBaseProfile());
         String normGpuMode = GuestConfigLogic.normalizeExplicitGuestGpuMode(guestGpuMode);
         if (!normGpuMode.isEmpty()) o.put("guestGpuMode", normGpuMode);
-        if (guestGpuPackId != null) {
-            String pid = guestGpuPackId.trim();
-            if (GpuCatalogLogic.isValidPackId(pid)) o.put("guestGpuPackId", pid);
-        }
         if (extraEnv != null && !extraEnv.isEmpty()) o.put("extraEnv", extraEnv);
         if (cachedSizeBytes >= 0) o.put("cachedSizeBytes", cachedSizeBytes);
         if (cachedAppCount >= 0) o.put("cachedAppCount", cachedAppCount);
@@ -446,10 +358,6 @@ public final class Instance {
             o.optString("baseProfile", GuestConfigLogic.BASE_PROFILE_DESKTOP));
         if (o.has("guestGpuMode") && !o.isNull("guestGpuMode")) {
             inst.guestGpuMode = GuestConfigLogic.normalizeExplicitGuestGpuMode(o.optString("guestGpuMode", ""));
-        }
-        if (o.has("guestGpuPackId") && !o.isNull("guestGpuPackId")) {
-            String pid = o.optString("guestGpuPackId", "").trim();
-            if (GpuCatalogLogic.isValidPackId(pid)) inst.guestGpuPackId = pid;
         }
         if (o.has("extraEnv") && !o.isNull("extraEnv")) inst.extraEnv = o.optString("extraEnv", "");
         inst.cachedSizeBytes = o.optLong("cachedSizeBytes", -1L);

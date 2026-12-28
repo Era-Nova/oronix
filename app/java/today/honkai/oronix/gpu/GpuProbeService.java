@@ -7,7 +7,6 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Process;
-import java.io.File;
 import java.util.function.Supplier;
 import today.honkai.oronix.WaylandServer;
 
@@ -25,9 +24,8 @@ public final class GpuProbeService extends Service {
 
         @Override String preflight(int targetMode, String driverPath) {
             if (targetMode == GpuProbeLogic.CUSTOM_ICD) {
-                File driver = new File(driverPath);
-                if (!TurnipStore.hostTurnipDir(GpuProbeService.this).equals(driver.getParentFile())
-                        || !TurnipLogic.isSafeHostDriverFileName(driver.getName())) {
+                GpuDriverStore.Installed host = GpuDriverStore.host(GpuProbeService.this);
+                if (host == null || !host.file.getAbsolutePath().equals(driverPath)) {
                     throw new IllegalArgumentException("Unmanaged host GPU driver");
                 }
             }

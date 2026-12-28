@@ -117,7 +117,7 @@
   "wayland.pointer_released": "已释放指针，点击窗口重新锁定",
   "wayland.trackpad_off": "直接触控",
   "wayland.trackpad_on": "相对触控板",
-  "wl.gpu_idle_blocked": "空闲 (GPU 熔断：%s)",
+  "wl.gpu_idle_blocked": "空闲（GPU 驱动已停止加载：%s）",
   "wl.gpu_idle_installed": "空闲 (宿主驱动就绪)",
   "wl.gpu_idle_off": "空闲 (GPU 关闭，用 wl_shm)",
   "wl.gpu_idle_shm": "空闲 (无宿主驱动，用 wl_shm)",

@@ -38,7 +38,7 @@ final class GpuProbeLogic {
 
         boolean ok() { return status == Status.OK; }
 
-        boolean tripsBreaker() {
+        boolean blocksDriver() {
             return status == Status.DRIVER_FAILED || status == Status.DRIVER_CRASHED
                 || status == Status.DRIVER_TIMED_OUT;
         }
@@ -75,7 +75,7 @@ final class GpuProbeLogic {
     }
 
     static String formatDiagnosticSummary(boolean blocked, Supplier<Result> probe) {
-        if (blocked) return "skipped (sysvk breaker tripped)";
+        if (blocked) return "skipped (System Vulkan failed to load before)";
         return probe.get().summary;
     }
 

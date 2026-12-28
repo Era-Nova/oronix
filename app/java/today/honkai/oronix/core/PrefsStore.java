@@ -105,7 +105,6 @@ public final class PrefsStore {
     public static final String KEY_HOST_TURNIP_PENDING = "host_turnip_pending_sha";
     public static final String KEY_HOST_TURNIP_BLOCKED = "host_turnip_blocked_sha";
     public static final String KEY_HOST_TURNIP_ERR = "host_turnip_err";
-    public static final String KEY_TURNIP_META_PREFIX = "turnip_meta_";
     static final String KEY_HOST_GPU_MODE = "host_gpu_mode";
     public static final String KEY_HOST_SYSVK_PENDING = "host_sysvk_pending";
     public static final String KEY_HOST_SYSVK_BLOCKED_FP = "host_sysvk_blocked_fp";

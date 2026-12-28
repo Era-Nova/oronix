@@ -12,7 +12,7 @@
 - `InstanceProvisioner` links `outputs.json` `bases.<profile>.{runtime,config[,fonts-conf,opengl-driver]}` as the instance GC roots with `nix-store -r --max-jobs 0`; nothing is evaluated on the device. A base is outdated when its roots differ from the current channel or the cached pointer moved. Desktop supplies WSI in `/run/current-system/sw/share/nix-ld/lib`, CLI supplies unzip and both supply patchelf.
 - Before moving the roots, `GlibcLogic` finds the oldest glibc in each installed package's closure and keeps the base when one is older than `channel.json` `glibc`.
 - After installs, Store and templates warn about packages whose closure glibc is older than the instance's `opengl-driver`: their programs may lose GPU acceleration.
-- Install guest GPU packs without Nix at `/run/oronix/gpu:ro`. Without active hardware, use `lvp_icd.aarch64.json` to avoid DRM-only Mesa ICDs. Software ICDs cannot activate Zink, its preload shim, Electron ANGLE-Vulkan or vGBM.
+- Guest GPU drivers are store paths behind GC roots in shared `/nix`. Without active hardware, use `lvp_icd.aarch64.json` to avoid DRM-only Mesa ICDs. Software ICDs cannot activate Zink, its preload shim, Electron ANGLE-Vulkan or vGBM.
 
 ## Guest configuration
 
@@ -52,7 +52,7 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 - An installed `oronix-preset-*` bundle shows as a Store update that splits it into its template's packages in one profile generation (`ChannelLogic.bundledPresetTemplate`, `NixStoreRepo.replaceInstall`).
 - An install from `ChannelLogic.RETIRED_FLAKE_SOURCE_ID` shows as a Store update that moves it to the channel package with the same attribute.
 - Third-party presets never build locally and require review with custom apps, extra env and arguments unchecked. Defer app customization until the install succeeds to prevent broken launchers. Migrate `vkcube-wayland` to `vkcube --wsi wayland` only in existing instance data.
-- Schema v2 `instance` shares strip proxy, binds, Vulkan ICD and secrets. `backup` normalizes pinned GPU to default and retains Mesa. Exclude GitHub tokens, privacy settings, driver breakers, rootfs paths, Nix blobs and home files.
+- Schema v2 `instance` shares strip proxy, binds, Vulkan ICD and secrets. `backup` normalizes pinned GPU to default and retains Mesa. Exclude GitHub tokens, privacy settings, driver crash-on-load records, rootfs paths, Nix blobs and home files.
 - Allow SAF, HTTPS/GitHub Raw with mirror failover and SSRF checks, or one sync target. Preview sensitive fields expanded verbatim and unchecked, including apps, env, arguments, network/sources, host binds and ICD. Never overwrite a rootfs. Apply as unofficial.
 
 ## Known Debt (Do Not Imitate)

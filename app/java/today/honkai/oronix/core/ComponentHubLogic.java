@@ -34,7 +34,6 @@ public final class ComponentHubLogic {
         SIGNATURE_MISMATCH,
         DISABLED,
         INCOMPATIBLE_PROTOCOL,
-        BREAKER_TRIPPED,
         NEEDS_SETUP
     }
 
@@ -215,7 +214,6 @@ public final class ComponentHubLogic {
                                                        int installedCode,
                                                        String installedName,
                                                        int installedProtocolVersion,
-                                                       boolean breakerTripped,
                                                        int hostVersionCode,
                                                        int hostProtocolVersion,
                                                        UpdateManifestLogic.PackageRelease remote,
@@ -258,14 +256,6 @@ public final class ComponentHubLogic {
                 availVer, availCode, "", false, false,
                 relDate, relSummary, dlUrl, relUrl, dlSha, dlSize,
                 "disabled");
-        }
-        if (installed && breakerTripped) {
-            return new ComponentStatus(
-                cid, ComponentKind.COMPANION_APK, UpdateTier.NOTIFY_BINARY,
-                InstallState.BREAKER_TRIPPED, true, instVer, instCode,
-                availVer, availCode, "", false, false,
-                relDate, relSummary, dlUrl, relUrl, dlSha, dlSize,
-                "breaker_tripped");
         }
         if (localIncompatible) {
             return new ComponentStatus(

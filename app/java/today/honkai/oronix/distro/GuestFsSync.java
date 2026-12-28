@@ -35,7 +35,6 @@ import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.core.PrefsStore;
-import today.honkai.oronix.gpu.GuestGpuStore;
 
 /**
  * Stateless guest rootfs projection and {@code /etc} configuration synchronization.
@@ -90,17 +89,6 @@ public final class GuestFsSync {
         File shared = SharedNixStore.sharedNixDir(ctx);
         String safeId = SharedNixStore.safeNixId(inst.id);
         String instId = inst.id != null ? inst.id : "";
-        /* Resolve effective guest GPU mode and usable zero-Nix pack presence BEFORE acquiring NIX_LOCK.
-         * Keep legacy Nix fallback intact if the instance base is missing Option A WSI sentinel libs. */
-        String gpuMode = GuestConfigLogic.GUEST_GPU_MODE_DEFAULT;
-        boolean hasGuestGpuPack = false;
-        try {
-            gpuMode = inst.effectiveGuestGpuMode(ctx);
-            hasGuestGpuPack = GuestGpuStore.readCurrentPack(ctx) != null
-                && GuestGpuStore.checkInstanceWsiLibs(ctx, inst).ready;
-        } catch (Throwable t) {
-            logFsSyncWarn(instId, "Failed to resolve guest GPU state before Nix link sync", t);
-        }
         List<String> warnings = new ArrayList<>();
         synchronized (SharedNixStore.NIX_LOCK) {
             SharedNixStore.enterNixLock();
@@ -113,14 +101,6 @@ public final class GuestFsSync {
             if (!gcDirHost.isDirectory() && !gcDirHost.mkdirs() && !gcDirHost.isDirectory()) {
                 warnings.add("Failed to mkdir shared Nix gcroots dir");
             }
-
-            File globalDefaultGlLink = new File(shared,
-                "var/nix/gcroots/oronix/" + NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_NAME);
-            String globalDefaultTarget = PosixFs.readlinkOrNull(globalDefaultGlLink);
-            String globalSub = NixCommonLogic.isValidStorePath(globalDefaultTarget)
-                ? MirrorLogic.mapGuestNixSubpath(globalDefaultTarget) : null;
-            boolean hasGlobalDefault = globalSub != null && !globalSub.isEmpty()
-                && new File(shared, globalSub).exists();
 
             boolean prunedLegacyAuto = false;
             String profGuest = MirrorLogic.nixInstanceProfilePath(safeId);
@@ -164,42 +144,21 @@ public final class GuestFsSync {
                 String gcGuest = MirrorLogic.nixInstanceGcRootPath(safeId, pair[1]);
                 String cur = PosixFs.readlinkOrNull(stateLink);
                 boolean hasGc = PosixFs.existsLstat(gcLink);
-                if ("opengl-driver".equals(pair[0])
-                        && !hasGuestGpuPack
-                        && GuestConfigLogic.GUEST_GPU_MODE_DEFAULT.equals(gpuMode)
-                        && hasGlobalDefault) {
-                    /* Read-only legacy fallback when no /run/oronix/gpu pack is installed yet:
-                     * keep per-instance gcLink intact (pins stock Mesa); point state link at legacy global default. */
-                    if (cur != null && cur.startsWith("/nix/store/")) {
-                        if (!hasGc && repairManagedSymlink(gcLink, cur,
-                                "/nix/var/nix/gcroots/oronix/<id>/" + pair[1], warnings)) {
-                            hasGc = true;
-                        }
-                        prunedLegacyAuto = true;
+                if (cur != null && cur.startsWith("/nix/store/")) {
+                    if (!hasGc && repairManagedSymlink(gcLink, cur,
+                            "/nix/var/nix/gcroots/oronix/<id>/" + pair[1], warnings)) {
+                        hasGc = true;
                     }
-                    if (needsProfileLink(stateLink, cur, NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_PATH)) {
-                        repairManagedSymlink(stateLink, NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_PATH,
-                            "/root/.local/state/oronix/" + pair[0], warnings);
-                    }
-                } else {
-                    if (cur != null && cur.startsWith("/nix/store/")) {
-                        if (!hasGc && repairManagedSymlink(gcLink, cur,
-                                "/nix/var/nix/gcroots/oronix/<id>/" + pair[1], warnings)) {
-                            hasGc = true;
-                        }
-                        if (hasGc) {
-                            repairManagedSymlink(stateLink, gcGuest,
-                                "/root/.local/state/oronix/" + pair[0], warnings);
-                        }
-                        prunedLegacyAuto = true;
-                    } else if (hasGc && needsProfileLink(stateLink, cur, gcGuest)) {
+                    if (hasGc) {
                         repairManagedSymlink(stateLink, gcGuest,
                             "/root/.local/state/oronix/" + pair[0], warnings);
-                    } else if (!hasGc && (gcGuest.equals(cur)
-                            || ("opengl-driver".equals(pair[0])
-                                && NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_PATH.equals(cur)))) {
-                        PosixFs.removeIfFileOrSymlink(stateLink);
                     }
+                    prunedLegacyAuto = true;
+                } else if (hasGc && needsProfileLink(stateLink, cur, gcGuest)) {
+                    repairManagedSymlink(stateLink, gcGuest,
+                        "/root/.local/state/oronix/" + pair[0], warnings);
+                } else if (!hasGc && gcGuest.equals(cur)) {
+                    PosixFs.removeIfFileOrSymlink(stateLink);
                 }
                 if (userStateDir != null
                         && ("runtime".equals(pair[0]) || "config".equals(pair[0]) || "fonts.conf".equals(pair[0]))) {
@@ -1256,7 +1215,7 @@ public final class GuestFsSync {
          * and managed sshd/environment blocks are actively removed (eliminates Mate 30 wl-dmabuf leak). */
         String ungatedIcd = customIcd ? icd : "";
 
-        /* 1. Login profile (/etc/profile.d/oronix-gpu.sh) — only layer exporting LD_PRELOAD / Zink / quirk env. */
+        /* 1. Login profile (/etc/profile.d/oronix-gpu.sh) — only layer exporting LD_PRELOAD / Zink / GPU driver env. */
         try {
             File profDir = new File(rootfs, "etc/profile.d");
             profDir.mkdirs();

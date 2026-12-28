@@ -9,7 +9,6 @@ app/java/today/honkai/oronix/core/BridgeEndpointRegistry.java
 app/java/today/honkai/oronix/core/ChannelLogic.java
 app/java/today/honkai/oronix/core/CompanionToolsLogic.java
 app/java/today/honkai/oronix/core/ComponentHubLogic.java
-app/java/today/honkai/oronix/core/EcdsaP256Logic.java
 app/java/today/honkai/oronix/core/GithubMirrorPolicy.java
 app/java/today/honkai/oronix/core/GuestConfigLogic.java
 app/java/today/honkai/oronix/core/GuestScriptAssets.java

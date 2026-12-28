@@ -286,7 +286,7 @@ public final class SettingsSearchLogic {
         entries.add(new Entry(
             TARGET_GPU_DRIVERS, secComponents, I18n.t(S.main_set_gpu_drivers),
             "Turnip / PanVK / System Vulkan",
-            "gpu driver drivers turnip panvk mesa vulkan system vulkan dmabuf host guest adreno mali freedreno bionic flake 宿主驱动 客体驱动 宿主 客体 驱动 显卡 图形"));
+            "gpu driver drivers turnip panvk mesa vulkan system vulkan dmabuf host guest adreno mali freedreno bionic one-tap default retry load crashed 宿主驱动 客体驱动 宿主 客体 驱动 显卡 图形 默认 一键 重新尝试加载 加载时崩溃"));
         entries.add(new Entry(
             TARGET_COMPONENTS, secComponents, I18n.t(S.main_set_components),
             I18n.t(S.main_set_components_sub),
@@ -450,8 +450,8 @@ public final class SettingsSearchLogic {
             "host gpu driver android bionic dmabuf turnip panvk system vulkan 宿主驱动 宿主 驱动"));
         entries.add(new Entry(
             TARGET_GPU_DRIVERS, grpGpu, I18n.t(S.main_set_guest_turnip),
-            "Turnip / PanVK · Nix Flake",
-            "guest gpu driver linux glibc mesa turnip panvk flake 客体驱动 客体 驱动"));
+            "Turnip / PanVK · packages channel",
+            "guest gpu driver linux glibc mesa turnip panvk pinned 客体驱动 客体 驱动 固定"));
 
         String grpComp = I18n.t(S.main_set_components);
         entries.add(new Entry(

@@ -1,28 +1,29 @@
-<!-- owns: app/jni/gpu/, app/java/today/honkai/oronix/gpu/, app/assets/gpu/ -->
+<!-- owns: app/jni/gpu/, app/java/today/honkai/oronix/gpu/ -->
 <!-- tests: make test-jni && make test-java -->
 
 # GPU Drivers, Vulkan Host Presenter & Guest Shims
 
 ## Driver boundaries
 
-`app/java/today/honkai/oronix/gpu/` owns host selection, signed packs, guest storage and driver UI. Keep it independent of `store/`. `app/jni/gpu/wlgpu.h` is the native presenter boundary. Trace guest launch through Janux, dmabuf capability publication and `app/jni/gpu/` presentation to AHardwareBuffer and ASurfaceControl.
+`app/java/today/honkai/oronix/gpu/` owns the device GPU id, driver matching, GC-root installs and driver UI. Keep it independent of `store/`. `app/jni/gpu/wlgpu.h` is the native presenter boundary. Trace guest launch through Janux, dmabuf capability publication and `app/jni/gpu/` presentation to AHardwareBuffer and ASurfaceControl.
 
-- Native init attempts one target (`WLGPU_TARGET_CUSTOM_ICD` or `WLGPU_TARGET_SYSVK`). Java controls fallback and crash breakers for Turnip, PanVK, System Vulkan Mode 2A and external ICDs. In Auto on Mali try SysVk first and PanVK after failure or trip. On Adreno prefer custom Turnip.
-- Rank recommended channels first. Compare host and guest families and channels without flagging custom imports, stock Mesa, off/system modes or unsupported devices. Keep matching and cache reads off the UI thread and route status badges to actionable screens.
+- Native init attempts one target (`WLGPU_TARGET_CUSTOM_ICD` or `WLGPU_TARGET_SYSVK`). In Auto the installed host driver loads first, then System Vulkan. Each target keeps its own crash-on-load record; a driver that crashed on load stops loading until the user retries or reinstalls.
+- The app provides mechanism only. `GpuCatalogLogic.GpuId.parse` turns `GL_RENDERER` and `Build.MANUFACTURER` into `{gpu, model, vendor}`. A driver matches when every field of one of its `match` entries holds.
+- The default host driver is the first match with a host build whose entry lacks `defaultHost: false`, else System Vulkan. The default guest driver is the first match with a guest build. Guest env comes from the matched entry. The user may pick any listed driver. A GPU nothing matches gets no driver and the page shows its id.
 
 ## Probe isolation
 
 - `TurnipStore.probeSystemVulkanGuarded()` uses the non-exported `GpuProbeService` in `:gpu_probe`. Keep the read-only SysVk query off the UI thread, outside `g_lock` and independent of `g_vk`. `GpuProbeClient` serializes requests. The probe process exits after 1.5 seconds idle without bindings.
-- Run first-load preflight in `:gpu_probe`. Cache success by custom ICD SHA-256 or SysVk fingerprint. If required IPC is unavailable, skip that driver attempt without tripping its breaker or probing locally.
-- The main process persists `PENDING` only for the actual presenter load, including after a cached preflight. A matching leftover marker trips the crash breaker on the next load.
+- Run first-load preflight in `:gpu_probe`. Cache success by custom ICD SHA-256 or SysVk fingerprint. If required IPC is unavailable, skip that driver attempt without recording a crash or probing locally.
+- The main process persists `PENDING` only for the actual presenter load, including after a cached preflight. A matching leftover marker records a crash on load for the next start.
 
 ## Catalog and installation
 
-- Never bundle third-party GPU drivers. Verify `Era-Nova/oronix-gpu` catalog v2 and identity-encoded `.sig` against pinned ECDSA P-256 k1/k2, canonical Base64/ASN.1 DER and monotonic `catalogSeq`.
-- Restrict official packs to `https://github.com/Era-Nova/oronix-gpu/releases/download/`. Require streaming SHA-256, ≤128 MiB, ≤32 entries, ZIP containment and ELF64 ABI checks. Inspect local .so or ZIP ABI before redirecting to host or guest import. Normalize RUNPATH and 64 KB alignment via `patchelf --page-size 65536`.
-- Install immutable `<filesDir>/gpu-guest/packs/<packId>/` (0555/0444), atomically switch `current` and bind `/run/oronix/gpu:ro` with `DMNT_LOCK_RDONLY`. No Nix builds for guest drivers.
-- Preserve `guestGpuMode` values `default` (desktop default), `pinned` with `guestGpuPackId` and `mesa` (CLI default). Check `/run/current-system/sw/share/nix-ld/lib` for `libdrm.so.2`, `libwayland-client.so.0`, `libxcb-dri3.so.0`, `libX11-xcb.so.1` and `libxshmfence.so.1`. Missing WSI dependencies warrant Update Base and are the only legacy Nix opengl-driver fallback.
-- Restrict pack `guestEnv` to `TU_`, `FD_`, `IR3_`, `PAN_`, `PANVK_`, `PANFROST_`, `RADV_`, `MESA_VK_`, `MESA_SHADER_`, `ZINK_`, `DRI_` prefixes or `VK_LOADER_DEBUG`. Reject `LD_PRELOAD`, `PATH` and `ORONIX_*`. Only explicit user `customIcd` permits ungated Vulkan JSON, environment and sshd entries. Remove stale managed values.
+- Never bundle third-party GPU drivers. The packages channel root carries `gpu.json`: drivers in probe order with `id`, `kind` (`turnip` | `panvk`), `match` and versions whose host and guest builds are store paths named `oronix-gpu-<side>-<id>-<version>`.
+- `GpuDriverStore` installs by substituting the store path and pointing a GC root at it: `gcroots/oronix/gpu/host`, `gcroots/oronix/gpu/guest` and per-instance `gcroots/oronix/<id>/gpu-guest`. An installed driver is known by driver id and version parsed from its store name. When the channel moves, `SharedNixStore.refreshChannel` re-roots each driver to the path listed for the same id and version; a version the channel dropped stays until the user takes the newest.
+- Local imports check ELF64 ABI, normalize RUNPATH and 64 KB alignment via `patchelf --page-size 65536`, and join the same GC roots through `nix-store --add`.
+- Preserve `guestGpuMode` values `default` (desktop default), `pinned` and `mesa` (CLI default). The newer glibc of the base opengl-driver closure and the selected guest driver closure is the glibc every installed package must reach.
+- Restrict driver `env` to `TU_`, `FD_`, `IR3_`, `PAN_`, `PANVK_`, `PANFROST_`, `RADV_`, `MESA_VK_`, `MESA_SHADER_`, `ZINK_`, `DRI_` prefixes or `VK_LOADER_DEBUG`. Reject `LD_PRELOAD`, `PATH` and `ORONIX_*`. Only explicit user `customIcd` permits ungated Vulkan JSON, environment and sshd entries. Remove stale managed values.
 
 ## Guest fallback and shim ABI
 
@@ -61,4 +62,4 @@ make test-java
 make android-bins
 ```
 
-`make sync-assets` refreshes `app/assets/gpu/rules-seed.json` from `ORONIX_GPU_DIR` when available. See `docs/gpu-acceleration.md`.
+See `docs/gpu-acceleration.md`.

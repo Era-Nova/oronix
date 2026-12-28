@@ -23,9 +23,6 @@ public final class NixCommonLogic {
     private NixCommonLogic() {}
 
     public static final String NIXPKGS_GCROOT_PREFIX = "nixpkgs-";
-    public static final String DEFAULT_OPENGL_DRIVER_GCROOT_NAME = "default-opengl-driver";
-    public static final String DEFAULT_OPENGL_DRIVER_GCROOT_PATH =
-        MirrorLogic.NIX_GCROOTS_ROOT + "/" + DEFAULT_OPENGL_DRIVER_GCROOT_NAME;
     public static final long MAX_FLAKE_TARBALL_BYTES = 64L * 1024L * 1024L;
     public static final int FLAKE_FETCH_CONNECT_TIMEOUT_SEC = 15;
     public static final int FLAKE_FETCH_STALLED_TIMEOUT_SEC = 30;

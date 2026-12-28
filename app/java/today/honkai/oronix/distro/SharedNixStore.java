@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
@@ -20,6 +21,7 @@ import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.PosixFs;
+import today.honkai.oronix.gpu.GpuDriverStore;
 import today.honkai.oronix.platform.GuestCommandRunner;
 import today.honkai.oronix.platform.ReliabilityLogic;
 
@@ -282,7 +284,105 @@ public final class SharedNixStore {
         }
     }
 
-    /** Host directory of the seed while stage one runs; deleted once core is installed. */
+    /** The first instance on shared {@code /nix} that has Nix; the app runs its own Nix commands in it. */
+    public static Instance nixRunner(Context ctx) throws IOException {
+        for (Instance i : InstanceStore.list(ctx)) {
+            File rf = i.rootfsDir();
+            if (usesSharedNix(rf) && hasNix(ctx, rf)) return i;
+        }
+        throw new IOException(I18n.t(S.distro_err_no_nix_instance));
+    }
+
+    /** Moves the packages channel to its latest root and loads the root's files. */
+    public static void refreshPackages(Context ctx, HttpClient.CancelToken cancel) throws IOException {
+        refreshChannel(ctx, nixRunner(ctx), ChannelLogic.PACKAGES, cancel, null);
+    }
+
+    /** Substitutes the store paths of {@code links} (GC root guest path → store path) and points each root at its path. */
+    public static void linkGcRoots(Context ctx, Map<String, String> links, HttpClient.CancelToken cancel)
+            throws IOException {
+        Instance runner = nixRunner(ctx);
+        synchronized (NIX_LOCK) {
+            enterNixLock();
+            try {
+                GuestCommandRunner.runGuestCmdChecked(ctx, runner.rootfsDir(), runner.effectiveProxy(ctx),
+                    ChannelLogic.buildLinkCmd(links, null, NixCommonLogic.FLAKE_FETCH_CONNECT_TIMEOUT_SEC,
+                        NixCommonLogic.FLAKE_FETCH_STALLED_TIMEOUT_SEC),
+                    cancel, null);
+                clearCachedSharedNixSize();
+            } finally {
+                exitNixLock();
+            }
+        }
+    }
+
+    /**
+     * Adds the host directory {@code dir} to the store under its own name and points the GC root
+     * {@code rootGuestPath} at the result, which it returns.
+     */
+    public static String addToStore(Context ctx, File dir, String rootGuestPath, HttpClient.CancelToken cancel)
+            throws IOException {
+        Instance runner = nixRunner(ctx);
+        String mount = "/tmp/.oronix-add-" + Os.getpid() + "-" + PosixFs.TMP_SEQ.incrementAndGet();
+        File rootfs = runner.rootfsDir();
+        String rootPrefix = rootfs.getCanonicalPath() + File.separator;
+        File mountPoint = new File(rootfs, mount.substring(1));
+        if (!PosixFs.ensureSafeSubdir(new File(rootfs, "tmp"), rootPrefix, 01777)
+                || !PosixFs.ensureSafeSubdir(mountPoint, rootPrefix, 0700)) {
+            throw new IOException("Cannot prepare " + mount);
+        }
+        String guestDir = mount + "/" + dir.getName();
+        String[] binds = { dir.getParentFile().getAbsolutePath() + ":" + mount };
+        try {
+            synchronized (NIX_LOCK) {
+                enterNixLock();
+                try {
+                    String root = GuestConfigLogic.shQuote(rootGuestPath);
+                    GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdChecked(ctx, rootfs, "",
+                        "p=$(" + ChannelLogic.NIX_ENV + "nix-store --add " + GuestConfigLogic.shQuote(guestDir)
+                            + ") && mkdir -p \"$(dirname " + root + ")\" && ln -sfn \"$p\" " + root
+                            + " && echo \"$p\"",
+                        binds, cancel, null);
+                    String out = ChannelLogic.lastLine(r.output);
+                    if (!NixCommonLogic.isValidStorePath(out)) throw new IOException("nix-store --add printed " + out);
+                    clearCachedSharedNixSize();
+                    return out;
+                } finally {
+                    exitNixLock();
+                }
+            }
+        } finally {
+            mountPoint.delete();
+        }
+    }
+
+    /** The host file of a GC root given by its guest path under {@link MirrorLogic#NIX_GCROOTS_ROOT}. */
+    public static File gcRootFile(Context ctx, String rootGuestPath) {
+        if (!rootGuestPath.startsWith(MirrorLogic.NIX_GCROOTS_ROOT + "/")) {
+            throw new IllegalArgumentException("not an Oronix GC root: " + rootGuestPath);
+        }
+        return new File(sharedNixDir(ctx), MirrorLogic.mapGuestNixSubpath(rootGuestPath));
+    }
+
+    /** The store path a GC root points at, or {@code ""} when it is absent or its path left the store. */
+    public static String readGcRoot(Context ctx, String rootGuestPath) {
+        String target = PosixFs.readlinkOrNull(gcRootFile(ctx, rootGuestPath));
+        if (!NixCommonLogic.isValidStorePath(target)) return "";
+        return new File(sharedNixDir(ctx), MirrorLogic.mapGuestNixSubpath(target)).exists() ? target : "";
+    }
+
+    public static void removeGcRoot(Context ctx, String rootGuestPath) {
+        File f = gcRootFile(ctx, rootGuestPath);
+        synchronized (NIX_LOCK) {
+            enterNixLock();
+            try {
+                f.delete();
+            } finally {
+                exitNixLock();
+            }
+        }
+    }
+
     /** The host-side view of {@code spec} in shared {@code /nix}. */
     public static ChannelStore channel(Context ctx, ChannelLogic.Spec spec) {
         return new ChannelStore(ctx, spec, sharedNixDir(ctx), MirrorLogic.nixSystemForAbi(InstanceProvisioner.deviceAbi()));
@@ -290,11 +390,23 @@ public final class SharedNixStore {
 
     /**
      * Moves the channel profile to the root the pointer announces. The root must carry the channel
-     * signature, be input-addressed, and not be older than the current one.
+     * signature, be input-addressed, and not be older than the current one. For the packages channel, the
+     * installed GPU drivers then follow the root to the store paths it lists for their versions.
      */
     static ChannelStore.Channel refreshChannel(Context ctx, Instance inst, ChannelLogic.Spec spec,
                                                HttpClient.CancelToken cancel,
                                                InstanceProvisioner.InstallListener listener) throws IOException {
+        ChannelStore.Channel channel = moveChannel(ctx, inst, spec, cancel, listener);
+        if (spec == ChannelLogic.PACKAGES) {
+            PackagesRootStore.ensureLoaded(ctx);
+            GpuDriverStore.followChannel(ctx, cancel);
+        }
+        return channel;
+    }
+
+    private static ChannelStore.Channel moveChannel(Context ctx, Instance inst, ChannelLogic.Spec spec,
+                                                    HttpClient.CancelToken cancel,
+                                                    InstanceProvisioner.InstallListener listener) throws IOException {
         ChannelStore store = channel(ctx, spec);
         if (listener != null) listener.onStage(I18n.t(S.channel_stage_check, spec.name), 50);
         String root = store.refreshPointer(cancel);

@@ -788,9 +788,6 @@ public final class MirrorLogic {
         return NIX_GCROOTS_ROOT + "/" + safeId + "/" + name;
     }
 
-    public static final String EXTERNAL_TURNIP_GL_TOKEN = "-oronix-opengl-driver-turnip-";
-    public static final String EXTERNAL_PANVK_GL_TOKEN = "-oronix-opengl-driver-panvk-";
-
     /** Returns the user drop-in profile path ({@code <effectiveHome>/.config/oronix/profile.sh}). */
     public static String userProfilePath(String userHome) {
         return GuestConfigLogic.normalizeHomePath(userHome) + "/" + GuestConfigLogic.USER_PROFILE_REL_PATH;

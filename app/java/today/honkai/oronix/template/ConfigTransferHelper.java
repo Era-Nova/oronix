@@ -48,6 +48,7 @@ import today.honkai.oronix.distro.FlakeAssetSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.gpu.GpuDriverStore;
 import today.honkai.oronix.input.InputPrefs;
 import today.honkai.oronix.input.KeybindingLogic;
 import today.honkai.oronix.portal.PortalBridge;
@@ -155,7 +156,7 @@ public final class ConfigTransferHelper {
         b.exportedAtMs = System.currentTimeMillis();
         b.appVersion = resolveAppVersion(app);
 
-        /* 1. Global scalars (strictly excluding secrets and hardware circuit-breakers) */
+        /* 1. Global scalars (excluding secrets and per-device driver crash-on-load records) */
         exportGlobalScalars(app, b.globalSettings);
 
         /* 2. Structured network/source lists */
@@ -239,7 +240,7 @@ public final class ConfigTransferHelper {
         ib.shell = inst.shell != null ? inst.shell : "";
         ib.lang = inst.lang != null ? inst.lang : "";
         ib.zink = inst.zink;
-        ib.guestGpuMode = GuestConfigLogic.normalizeBundleGuestGpuMode(inst.effectiveGuestGpuMode(app));
+        ib.guestGpuMode = GuestConfigLogic.normalizeBundleGuestGpuMode(inst.effectiveGuestGpuMode());
         ib.compatGlycin = inst.compatGlycin;
         ib.compatSandbox = inst.compatSandbox;
         ib.scale120 = inst.scale120;
@@ -890,10 +891,9 @@ public final class ConfigTransferHelper {
         String bundleGpuMode = GuestConfigLogic.normalizeBundleGuestGpuMode(ib.guestGpuMode);
         if (!bundleGpuMode.isEmpty()) {
             String targetGpuMode = GuestConfigLogic.normalizeGuestGpuMode(bundleGpuMode, inst.effectiveBaseProfile());
-            boolean hasStalePackId = inst.guestGpuPackId != null && !inst.guestGpuPackId.isEmpty();
-            if (!targetGpuMode.equals(inst.guestGpuMode) || hasStalePackId) {
+            if (!targetGpuMode.equals(inst.guestGpuMode)) {
                 inst.guestGpuMode = targetGpuMode;
-                inst.guestGpuPackId = "";
+                GpuDriverStore.dropPinnedGuest(app, inst);
                 changed = true;
             }
         }

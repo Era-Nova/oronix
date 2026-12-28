@@ -15,9 +15,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - 采用「全局总闸 + 按实例独立开启」双层隔离（默认关闭、零线程与零伴侣唤醒），在 **设置 → Android API**、**实例设置** 与 **扩展与组件** 完整展示伴侣状态、5 大能力域策略（只读跳转伴侣管理）、按实例快捷开关与可选 24 个 `termux-*` 兼容命令开关
 - 原生支持 Linux 桌面通知桥接至 Android 通知栏
   - 按实例 D-Bus 统一承载 `org.freedesktop.Notifications`（1.2）与 `org.freedesktop.portal.Notification`（v1），支持通知替换、有界超时、操作按钮、洪泛限流、隐私模式脱敏与每会话 128 位 nonce 鉴权回调
-- 接入官方签名镜像与源目录（`Era-Nova/oronix-mirrors`）及一键快速预设
-  - 内置离线目录种子（`app/assets/mirrors/mirrors-seed.json`，同步支持 `make sync-assets`）并接入第一级静默 ETag 刷新，与 GPU 驱动目录复用统一的规范 ASN.1 DER / Base64 ECDSA P-256 验签与 `catalogSeq` 单调递增防回滚
-  - 动态驱动内置主镜像与备用回退链、健康 GitHub 加速节点池（全节点标记异常时自动回退全部官方节点交由冷却机制探测）、内置额外二进制缓存及内置 Flake 源，支持按语言环境的首次安装默认配置，并在 **镜像源** 新增顶部目录与一键预设卡片（支持在中文/英文界面下自由套用国内或直连预设）
+- Nix 镜像与 GitHub 加速节点改由 packages 频道的 `mirrors.json` 提供
+  - 取得频道前使用 APK 内置的同一份 `mirrors.json`（`make sync-assets` 从频道求值写入），之后随频道更新，按语言选择首次安装的默认镜像
   - 加固镜像 URL / SSRF 校验（拦截 CGNAT、基准测试/Fake-IP、NAT64/6to4/Teredo、非规范八进制与纯数字顶级域，镜像候选无代理时启用公网 DNS 校验）
 - 新增可选的 Oronix nixpkgs 索引，内置 nixpkgs 源搜索与安装无需在手机上求值
   - 索引由 Nix 签名的 `oronix-channel-nixpkgs-index` 频道发布并跟随 nixos-unstable，只收录 cache.nixos.org 已有成品的包；在 **软件源** 中开关，关闭后回到官方频道在本机求值
@@ -64,7 +63,13 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - 兼容读取旧版 `schemaVersion: 1` 便携配置备份时静默忽略已废弃的串流字段，并在后台自动清理历史残留的本地缓存目录
 - 移除「模板源」，第三方模板改由 flake 源的 `oronixTemplates` 输出提供
   - 便携配置备份不再包含自定义模板源
-  - 不再内置 `oronix-packages` 与 `qrzbing/nur-packages` 源（后者在 **软件源** 中作为可一键添加的建议保留），WPS 模板随之移除；已安装的软件保留在实例中
+  - 不再内置 `oronix-packages` 与 `qrzbing/nur-packages` 源（后者在 **软件源** 中作为可一键添加的建议保留），WPS 模板随之移除；已安装的软件保留在实例中，并在更新列表中显示「迁移」，改从 packages 频道安装同名软件包
+- GPU 驱动改由 packages 频道的 `gpu.json` 提供并按 GPU 匹配，不再使用 `Era-Nova/oronix-gpu` 签名目录与 ZIP 驱动包
+  - 应用把 GPU 读成 `{gpu, model, vendor}`，驱动的匹配项所有字段成立即匹配；默认宿主驱动是第一个带宿主构建且未声明 `defaultHost: false` 的匹配驱动，否则用系统 Vulkan，默认客体驱动是第一个带客体构建的匹配驱动，用户可安装任一驱动
+  - 驱动作为共享 `/nix` 中的 store 路径由 GC root 保持；按驱动 id 与版本识别，通道换到新 nixpkgs 后自动指向同一版本的新路径，版本被移除时提示安装最新版本；本地导入经 `nix-store --add` 加入同一组 GC root
+  - 移除机型不支持列表、规则正则、驱动家族、quirk 提示、宿主策略、实验/撤回标记与故障规则；没有匹配驱动的 GPU 在「GPU 驱动」页显示其 GPU 标识
+  - 驱动加载时崩溃后记录下来并停止加载，可在「GPU 驱动」页「重新尝试加载」；宿主自动模式先加载已安装的宿主驱动，再用系统 Vulkan
+  - 旧版驱动目录缓存、宿主驱动文件与 `/run/oronix/gpu` 客体驱动包在升级后删除，需重新一键配置
 - 应用与伴侣 APK 的更新信息只读取各仓库的 `release-meta/release-manifest.json`，不再读取冻结仓库中的 `updates-v1.json`
 
 ### English
@@ -75,9 +80,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - Enforces global + per-instance opt-in isolation (off by default with zero threads and zero companion wake) across **Settings → Android API**, **Instance Settings**, and **Components**, showing companion status, read-only 5-domain capability policy ceilings, per-instance quick toggles, and an optional 24-command `termux-*` compatibility switch
 - Add native Linux desktop notifications bridged to Android
   - Serves both `org.freedesktop.Notifications` (1.2) and `org.freedesktop.portal.Notification` (v1) over per-instance D-Bus with replacement, bounded expiry, action buttons, flood rate-limiting, Privacy Mode redaction, and 128-bit session-nonce verified callbacks
-- Integrate official signed `Era-Nova/oronix-mirrors` catalog and 1-tap Quick Profiles
-  - Bundles the offline seed (`app/assets/mirrors/mirrors-seed.json`, synced via `make sync-assets`) and hooks Tier-1 silent ETag refresh using the shared canonical ASN.1 DER / Base64 ECDSA P-256 verifier and monotonic `catalogSeq` anti-rollback
-  - Dynamically drives built-in mirrors and backup chains, healthy GitHub proxy pools (falling back to all official nodes if all are marked unhealthy), built-in extra caches, built-in Flake sources, locale-aware fresh-install defaults, and a compact top Catalog & Quick Profiles card in **Mirrors**
+- Nix mirrors and GitHub accelerators come from the packages channel's `mirrors.json`
+  - Until the channel is fetched, the copy bundled in the APK is used (`make sync-assets` evaluates it from the channel); after that it follows the channel, and the first-install default mirror is chosen by language
   - Hardens mirror/SSRF checks (blocking CGNAT, benchmarking/Fake-IP, NAT64/6to4/Teredo, malformed octal/numeric-TLD hosts, and enforcing public DNS on unproxied mirrored fetches)
 - Add an optional Oronix nixpkgs index so the built-in nixpkgs source searches and installs without evaluating on the device
   - The Nix-signed `oronix-channel-nixpkgs-index` channel publishes it, follows nixos-unstable and lists only packages already built on cache.nixos.org; toggle it under **Sources**, and turning it off evaluates the official channel on the device
@@ -124,7 +128,13 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - Silently ignores retired streaming keys when importing legacy `schemaVersion: 1` portable config backups and cleans up leftover legacy local cache directories in the background
 - Template sources are removed; third-party templates come from flake sources' `oronixTemplates` output
   - Portable configuration backups no longer carry custom template sources
-  - The built-in `oronix-packages` and `qrzbing/nur-packages` sources are gone (the latter stays as a one-tap suggestion under **Sources**), and so is the WPS template; installed software stays in the instance
+  - The built-in `oronix-packages` and `qrzbing/nur-packages` sources are gone (the latter stays as a one-tap suggestion under **Sources**), and so is the WPS template; installed software stays in the instance and shows **Move** in the update list to reinstall it from the packages channel
+- GPU drivers come from the packages channel's `gpu.json` and are matched to the GPU, replacing the signed `Era-Nova/oronix-gpu` catalog and ZIP driver packs
+  - The app reads the GPU as `{gpu, model, vendor}`; a driver matches when every field of one of its match entries holds. The default host driver is the first match with a host build whose entry lacks `defaultHost: false`, else System Vulkan; the default guest driver is the first match with a guest build; the user may install any driver
+  - Drivers are store paths in shared `/nix` kept by GC roots and known by driver id and version; when the channel moves to a newer nixpkgs they follow to the path listed for the same version, and a version the channel dropped is offered the newest; local imports join the same GC roots through `nix-store --add`
+  - Removes the unsupported-device list, rule regexes, driver families, quirk notices, host policy, experimental/yanked flags and fault rules; a GPU without a matching driver shows its GPU id on the GPU Drivers page
+  - A driver that crashed on load is recorded and stops loading until **Retry Loading** on the GPU Drivers page; host Auto mode loads the installed host driver first, then System Vulkan
+  - The old driver catalog cache, host driver files and `/run/oronix/gpu` guest packs are deleted on upgrade; run one-tap setup again
 - App and companion APK updates read only each repository's `release-meta/release-manifest.json`, no longer the frozen repository's `updates-v1.json`
 
 ## v0.5.11 (2026-12-27)

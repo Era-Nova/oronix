@@ -109,17 +109,17 @@ public final class ComponentHubLogicTest {
         /* 1. Not installed + compatible -> NOT_INSTALLED, zero nag, direct download preserved for 1-tap install */
         ComponentHubLogic.ComponentStatus kbNotInst = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.NOT_INSTALLED,
-            0, "", 0, true, 600, 1, kbCompatNew, empty, false);
+            0, "", 0, 600, 1, kbCompatNew, empty, false);
         check(kbNotInst.state == ComponentHubLogic.InstallState.NOT_INSTALLED && !kbNotInst.installed
             && !kbNotInst.actionableUpdate && kbNotInst.hasDirectDownload()
             && APK_KB.equals(kbNotInst.downloadUrl) && kbNotInst.availableCode == 12
             && kbNotInst.detailNote.isEmpty(),
-            "keybridge NOT_INSTALLED ignores stale breaker, zero nag, preserves 1-tap install metadata");
+            "keybridge NOT_INSTALLED: zero nag, preserves 1-tap install metadata");
 
         /* 2. Not installed + incompatible protocol -> NOT_INSTALLED, downloadUrl cleared, detailNote explains host update */
         ComponentHubLogic.ComponentStatus kbNotInstIncompat = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.NOT_INSTALLED,
-            0, "", 0, false, 600, 1, kbBadProto, empty, true);
+            0, "", 0, 600, 1, kbBadProto, empty, true);
         check(kbNotInstIncompat.state == ComponentHubLogic.InstallState.NOT_INSTALLED
             && !kbNotInstIncompat.actionableUpdate && kbNotInstIncompat.downloadUrl.isEmpty()
             && !kbNotInstIncompat.detailNote.isEmpty(),
@@ -128,7 +128,7 @@ public final class ComponentHubLogicTest {
         /* 3. Installed OK + compatible newer -> UPDATE_AVAILABLE, actionableUpdate=true */
         ComponentHubLogic.ComponentStatus kbUpd = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            10, "1.0.0", 1, false, 600, 1, kbCompatNew, empty, false);
+            10, "1.0.0", 1, 600, 1, kbCompatNew, empty, false);
         check(kbUpd.state == ComponentHubLogic.InstallState.UPDATE_AVAILABLE && kbUpd.actionableUpdate
             && !kbUpd.skipped && "12".equals(kbUpd.skipVersionKey) && kbUpd.hasDirectDownload(),
             "keybridge installed OK + newer compatible -> UPDATE_AVAILABLE");
@@ -137,21 +137,21 @@ public final class ComponentHubLogicTest {
         Map<String, String> skipKb12 = ComponentHubLogic.withSkipped(empty, UpdateManifestLogic.ID_KEYBRIDGE, "12");
         ComponentHubLogic.ComponentStatus kbSkip = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            10, "1.0.0", 1, false, 600, 1, kbCompatNew, skipKb12, false);
+            10, "1.0.0", 1, 600, 1, kbCompatNew, skipKb12, false);
         check(kbSkip.state == ComponentHubLogic.InstallState.UPDATE_AVAILABLE && kbSkip.skipped
             && !kbSkip.actionableUpdate, "keybridge skipped suppresses actionableUpdate");
 
         /* 5. Installed OK + incompatible newer (protocol mismatch OR minHostVersionCode) -> REQUIRES_HOST_UPDATE */
         ComponentHubLogic.ComponentStatus kbReqHostProto = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            10, "1.0.0", 1, false, 600, 1, kbBadProto, empty, false);
+            10, "1.0.0", 1, 600, 1, kbBadProto, empty, false);
         check(kbReqHostProto.state == ComponentHubLogic.InstallState.REQUIRES_HOST_UPDATE
             && !kbReqHostProto.actionableUpdate && kbReqHostProto.downloadUrl.isEmpty(),
             "keybridge remote protocol mismatch -> REQUIRES_HOST_UPDATE");
 
         ComponentHubLogic.ComponentStatus kbReqHostCode = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            10, "1.0.0", 1, false, 600, 1, kbNeedHost, empty, false);
+            10, "1.0.0", 1, 600, 1, kbNeedHost, empty, false);
         check(kbReqHostCode.state == ComponentHubLogic.InstallState.REQUIRES_HOST_UPDATE
             && !kbReqHostCode.actionableUpdate && kbReqHostCode.downloadUrl.isEmpty(),
             "keybridge remote minHostVersionCode > host -> REQUIRES_HOST_UPDATE");
@@ -159,25 +159,24 @@ public final class ComponentHubLogicTest {
         /* 6. Installed OK + same version -> INSTALLED_OK */
         ComponentHubLogic.ComponentStatus kbSame = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            12, "1.2.0", 1, false, 600, 1, kbCompatNew, empty, false);
+            12, "1.2.0", 1, 600, 1, kbCompatNew, empty, false);
         check(kbSame.state == ComponentHubLogic.InstallState.INSTALLED_OK && !kbSame.actionableUpdate,
             "keybridge same version -> INSTALLED_OK");
 
         /* 7. Local anomalies prioritized FIRST even when newer remote exists */
         Object[][] kbAnomalyCases = {
-            { ComponentHubLogic.LocalPackageStatus.SIGNATURE_MISMATCH, 1, false, ComponentHubLogic.InstallState.SIGNATURE_MISMATCH, "sig mismatch" },
-            { ComponentHubLogic.LocalPackageStatus.UID_INVALID, 1, false, ComponentHubLogic.InstallState.SIGNATURE_MISMATCH, "uid invalid -> sig mismatch" },
-            { ComponentHubLogic.LocalPackageStatus.DISABLED, 1, false, ComponentHubLogic.InstallState.DISABLED, "disabled" },
-            { ComponentHubLogic.LocalPackageStatus.OK, 1, true, ComponentHubLogic.InstallState.BREAKER_TRIPPED, "breaker tripped" },
-            { ComponentHubLogic.LocalPackageStatus.OK, 2, false, ComponentHubLogic.InstallState.INCOMPATIBLE_PROTOCOL, "local protocol mismatch" }
+            { ComponentHubLogic.LocalPackageStatus.SIGNATURE_MISMATCH, 1, ComponentHubLogic.InstallState.SIGNATURE_MISMATCH, "sig mismatch" },
+            { ComponentHubLogic.LocalPackageStatus.UID_INVALID, 1, ComponentHubLogic.InstallState.SIGNATURE_MISMATCH, "uid invalid -> sig mismatch" },
+            { ComponentHubLogic.LocalPackageStatus.DISABLED, 1, ComponentHubLogic.InstallState.DISABLED, "disabled" },
+            { ComponentHubLogic.LocalPackageStatus.OK, 2, ComponentHubLogic.InstallState.INCOMPATIBLE_PROTOCOL, "local protocol mismatch" }
         };
         for (Object[] tc : kbAnomalyCases) {
             ComponentHubLogic.ComponentStatus st = ComponentHubLogic.evaluateCompanionApk(
                 UpdateManifestLogic.ID_KEYBRIDGE, (ComponentHubLogic.LocalPackageStatus) tc[0],
-                10, "1.0.0", (Integer) tc[1], (Boolean) tc[2],
+                10, "1.0.0", (Integer) tc[1],
                 600, 1, kbCompatNew, empty, false);
-            check(st.state == tc[3] && !st.actionableUpdate && st.installed,
-                "keybridge local anomaly priority: " + tc[4]);
+            check(st.state == tc[2] && !st.actionableUpdate && st.installed,
+                "keybridge local anomaly priority: " + tc[3]);
         }
 
         /* ---------- USBBRIDGE ---------- */
@@ -188,7 +187,7 @@ public final class ComponentHubLogicTest {
             SHA_1, 320_000L, apkUsb, relUsb, 27, 1);
         ComponentHubLogic.ComponentStatus usbNotInst = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_USBBRIDGE, ComponentHubLogic.LocalPackageStatus.NOT_INSTALLED,
-            0, "", 0, false, 27, UpdateManifestLogic.HOST_USBBRIDGE_PROTOCOL_VERSION, usbNew, empty, false);
+            0, "", 0, 27, UpdateManifestLogic.HOST_USBBRIDGE_PROTOCOL_VERSION, usbNew, empty, false);
         check(usbNotInst.state == ComponentHubLogic.InstallState.NOT_INSTALLED
             && !usbNotInst.actionableUpdate && usbNotInst.hasDirectDownload()
             && apkUsb.equals(usbNotInst.downloadUrl),
@@ -196,14 +195,14 @@ public final class ComponentHubLogicTest {
 
         ComponentHubLogic.ComponentStatus usbUpd = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_USBBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            1, "0.1.0", 1, false, 27, UpdateManifestLogic.HOST_USBBRIDGE_PROTOCOL_VERSION, usbNew, empty, true);
+            1, "0.1.0", 1, 27, UpdateManifestLogic.HOST_USBBRIDGE_PROTOCOL_VERSION, usbNew, empty, true);
         check(usbUpd.state == ComponentHubLogic.InstallState.UPDATE_AVAILABLE
             && usbUpd.actionableUpdate && "2".equals(usbUpd.skipVersionKey),
             "usbbridge installed OK + newer compatible -> UPDATE_AVAILABLE");
 
         ComponentHubLogic.ComponentStatus usbProtoMismatch = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_USBBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            1, "0.1.0", 2, false, 27, UpdateManifestLogic.HOST_USBBRIDGE_PROTOCOL_VERSION, usbNew, empty, false);
+            1, "0.1.0", 2, 27, UpdateManifestLogic.HOST_USBBRIDGE_PROTOCOL_VERSION, usbNew, empty, false);
         check(usbProtoMismatch.state == ComponentHubLogic.InstallState.INCOMPATIBLE_PROTOCOL
             && !usbProtoMismatch.actionableUpdate,
             "usbbridge local protocol mismatch -> INCOMPATIBLE_PROTOCOL");
@@ -220,7 +219,7 @@ public final class ComponentHubLogicTest {
 
         ComponentHubLogic.ComponentStatus apiNotInst = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_API, ComponentHubLogic.LocalPackageStatus.NOT_INSTALLED,
-            0, "", 0, false, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, false);
+            0, "", 0, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, false);
         check(apiNotInst.state == ComponentHubLogic.InstallState.NOT_INSTALLED
             && !apiNotInst.installed && !apiNotInst.actionableUpdate && apiNotInst.hasDirectDownload()
             && apkApi.equals(apiNotInst.downloadUrl),
@@ -228,28 +227,28 @@ public final class ComponentHubLogicTest {
 
         ComponentHubLogic.ComponentStatus apiUpd = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_API, ComponentHubLogic.LocalPackageStatus.OK,
-            1, "1.0.0", 1, false, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, true);
+            1, "1.0.0", 1, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, true);
         check(apiUpd.state == ComponentHubLogic.InstallState.UPDATE_AVAILABLE
             && apiUpd.actionableUpdate && "2".equals(apiUpd.skipVersionKey) && apiUpd.hasDirectDownload(),
             "api installed OK + newer compatible -> UPDATE_AVAILABLE");
 
         ComponentHubLogic.ComponentStatus apiReqHost = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_API, ComponentHubLogic.LocalPackageStatus.OK,
-            1, "1.0.0", 1, false, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNeedHost, empty, false);
+            1, "1.0.0", 1, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNeedHost, empty, false);
         check(apiReqHost.state == ComponentHubLogic.InstallState.REQUIRES_HOST_UPDATE
             && !apiReqHost.actionableUpdate && apiReqHost.downloadUrl.isEmpty(),
             "api remote minHostVersionCode > host -> REQUIRES_HOST_UPDATE");
 
         ComponentHubLogic.ComponentStatus apiProtoMismatch = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_API, ComponentHubLogic.LocalPackageStatus.OK,
-            1, "1.0.0", 2, false, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, false);
+            1, "1.0.0", 2, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, false);
         check(apiProtoMismatch.state == ComponentHubLogic.InstallState.INCOMPATIBLE_PROTOCOL
             && !apiProtoMismatch.actionableUpdate,
             "api local protocol mismatch -> INCOMPATIBLE_PROTOCOL");
 
         ComponentHubLogic.ComponentStatus apiSigMismatch = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_API, ComponentHubLogic.LocalPackageStatus.SIGNATURE_MISMATCH,
-            1, "1.0.0", 1, false, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, false);
+            1, "1.0.0", 1, 30, UpdateManifestLogic.HOST_API_PROTOCOL_VERSION, apiNew, empty, false);
         check(apiSigMismatch.state == ComponentHubLogic.InstallState.SIGNATURE_MISMATCH
             && !apiSigMismatch.actionableUpdate && apiSigMismatch.installed,
             "api local signature mismatch -> SIGNATURE_MISMATCH");
@@ -370,10 +369,10 @@ public final class ComponentHubLogicTest {
         ComponentHubLogic.ComponentStatus hostUpd = ComponentHubLogic.evaluateSelfApp(550, "0.5.5", hostPkg, empty, false);
         ComponentHubLogic.ComponentStatus kbUpd = ComponentHubLogic.evaluateCompanionApk(
             UpdateManifestLogic.ID_KEYBRIDGE, ComponentHubLogic.LocalPackageStatus.OK,
-            10, "1.0.0", 1, false, 550, 1, kbPkg, empty, false);
+            10, "1.0.0", 1, 550, 1, kbPkg, empty, false);
         ComponentHubLogic.ComponentStatus compReqHost = ComponentHubLogic.evaluateCompanionApk(
             "helper", ComponentHubLogic.LocalPackageStatus.OK,
-            5, "0.5.0", 1, false, 550, 1, kbReqHostPkg, empty, false);
+            5, "0.5.0", 1, 550, 1, kbReqHostPkg, empty, false);
         ComponentHubLogic.ComponentStatus gpuGap = ComponentHubLogic.evaluateGpuDriverSummary(
             false, "", "v27.0", 0, "", true, empty);
         ComponentHubLogic.ComponentStatus baseSkipped = ComponentHubLogic.evaluateManagedBase(1, 1, "", BASE_ROOT,

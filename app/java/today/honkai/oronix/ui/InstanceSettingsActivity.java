@@ -10,7 +10,6 @@ import android.text.InputType;
 import android.widget.Toast;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
@@ -30,17 +29,13 @@ import today.honkai.oronix.display.ViewportLayoutLogic;
 import today.honkai.oronix.distro.AppCatalog;
 import today.honkai.oronix.distro.DistroPrefs;
 import today.honkai.oronix.distro.FlakeAssetSync;
-import today.honkai.oronix.distro.GuestFsSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.gpu.GpuCatalogLogic;
-import today.honkai.oronix.gpu.GuestGpuStore;
+import today.honkai.oronix.gpu.GpuDriverStore;
 import today.honkai.oronix.gpu.TurnipActivity;
-import today.honkai.oronix.gpu.TurnipLogic;
-import today.honkai.oronix.gpu.TurnipRepo;
-import today.honkai.oronix.gpu.TurnipStore;
 import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.SessionManager;
@@ -71,44 +66,23 @@ public final class InstanceSettingsActivity extends OronixActivity {
 
     private static final class GuestGpuState {
         static final GuestGpuState UNLOADED = new GuestGpuState(
-            false, "", GuestConfigLogic.GUEST_GPU_MODE_DEFAULT, null, null, "",
-            Collections.emptyList(), null, false, Collections.emptyList());
+            false, "", GuestConfigLogic.GUEST_GPU_MODE_DEFAULT, null, null, null);
 
         final boolean loaded;
         final String summaryText;
         final String effectiveMode;
-        final GuestGpuStore.InstalledPack currentGlobalPack;
-        final GuestGpuStore.InstalledPack pinnedPack;
-        final String legacyGuestLabel;
-        final List<GuestGpuStore.InstalledPack> installedPacks;
-        final GpuCatalogLogic.CatalogV2 catalogV2;
-        final boolean missingWsiLibs;
-        final List<String> missingWsiLibNames;
+        final GpuDriverStore.Installed globalGuest;
+        final GpuDriverStore.Installed pinnedGuest;
+        final GpuCatalogLogic.GpuCatalog catalog;
 
-        GuestGpuState(boolean loaded,
-                      String summaryText,
-                      String effectiveMode,
-                      GuestGpuStore.InstalledPack currentGlobalPack,
-                      GuestGpuStore.InstalledPack pinnedPack,
-                      String legacyGuestLabel,
-                      List<GuestGpuStore.InstalledPack> installedPacks,
-                      GpuCatalogLogic.CatalogV2 catalogV2,
-                      boolean missingWsiLibs,
-                      List<String> missingWsiLibNames) {
+        GuestGpuState(boolean loaded, String summaryText, String effectiveMode, GpuDriverStore.Installed globalGuest,
+                      GpuDriverStore.Installed pinnedGuest, GpuCatalogLogic.GpuCatalog catalog) {
             this.loaded = loaded;
-            this.summaryText = summaryText != null ? summaryText : "";
-            this.effectiveMode = effectiveMode != null ? effectiveMode : GuestConfigLogic.GUEST_GPU_MODE_DEFAULT;
-            this.currentGlobalPack = currentGlobalPack;
-            this.pinnedPack = pinnedPack;
-            this.legacyGuestLabel = legacyGuestLabel != null ? legacyGuestLabel : "";
-            this.installedPacks = installedPacks != null
-                ? Collections.unmodifiableList(new ArrayList<>(installedPacks))
-                : Collections.emptyList();
-            this.catalogV2 = catalogV2;
-            this.missingWsiLibs = missingWsiLibs;
-            this.missingWsiLibNames = missingWsiLibNames != null
-                ? Collections.unmodifiableList(new ArrayList<>(missingWsiLibNames))
-                : Collections.emptyList();
+            this.summaryText = summaryText;
+            this.effectiveMode = effectiveMode;
+            this.globalGuest = globalGuest;
+            this.pinnedGuest = pinnedGuest;
+            this.catalog = catalog;
         }
     }
 
@@ -181,10 +155,7 @@ public final class InstanceSettingsActivity extends OronixActivity {
             GuestGpuState resolved = next != null ? next : GuestGpuState.UNLOADED;
             boolean changed = !guestGpuState.loaded
                 || !resolved.summaryText.equals(guestGpuState.summaryText)
-                || !resolved.effectiveMode.equals(guestGpuState.effectiveMode)
-                || resolved.missingWsiLibs != guestGpuState.missingWsiLibs
-                || !resolved.missingWsiLibNames.equals(guestGpuState.missingWsiLibNames)
-                || resolved.installedPacks.size() != guestGpuState.installedPacks.size();
+                || !resolved.effectiveMode.equals(guestGpuState.effectiveMode);
             guestGpuState = resolved;
             if (changed) scheduleRenderPage();
         }, null);
@@ -193,62 +164,23 @@ public final class InstanceSettingsActivity extends OronixActivity {
     private static GuestGpuState loadGuestGpuState(Context app, String instId) {
         Instance inst = InstanceStore.find(app, instId);
         if (inst == null) return GuestGpuState.UNLOADED;
-        GpuCatalogLogic.CatalogV2 catalogV2 = TurnipRepo.readCachedCatalogV2(app);
-        GuestGpuStore.InstalledPack currentGlobalPack = GuestGpuStore.readCurrentPack(app);
-        List<GuestGpuStore.InstalledPack> installedPacks = GuestGpuStore.listInstalledPacks(app);
-        String pinnedId = inst.guestGpuPackId != null ? inst.guestGpuPackId.trim() : "";
-        GuestGpuStore.InstalledPack pinnedPack = GpuCatalogLogic.isValidPackId(pinnedId)
-            ? GuestGpuStore.readPack(app, pinnedId) : null;
-
+        GpuCatalogLogic.GpuCatalog cat = GpuDriverStore.catalog();
+        GpuDriverStore.Installed global = GpuDriverStore.globalGuest(app);
+        GpuDriverStore.Installed pinned = GpuDriverStore.pinnedGuest(app, inst);
         String customIcd = (inst.vkIcd != null ? inst.vkIcd : PrefsStore.getVkIcd(app)).trim();
-        String guestMode = inst.effectiveGuestGpuMode(app);
-
-        GuestGpuStore.InstalledPack configuredPack = GuestGpuStore.resolveInstancePack(app, inst);
-        boolean missingWsi = false;
-        List<String> missingLibs = Collections.emptyList();
-        if (configuredPack != null) {
-            GuestGpuStore.WsiLibCheckResult wsi = GuestGpuStore.checkInstanceWsiLibs(app, inst);
-            if (!wsi.ready) {
-                missingWsi = true;
-                missingLibs = wsi.missingLibs;
-            }
-        }
-
+        String guestMode = inst.effectiveGuestGpuMode();
         String summary;
-        String legacyGuestLabel = "";
         if (!customIcd.isEmpty()) {
             summary = I18n.t(S.inst_set_turnip_custom_icd, customIcd);
-        } else if (GuestConfigLogic.GUEST_GPU_MODE_MESA.equals(guestMode)) {
-            summary = I18n.t(S.inst_set_turnip_mode_mesa);
         } else if (GuestConfigLogic.GUEST_GPU_MODE_DEFAULT.equals(guestMode)) {
-            if (currentGlobalPack != null) {
-                summary = I18n.t(S.inst_set_turnip_mode_default, currentGlobalPack.displayName(catalogV2));
-            } else {
-                TurnipLogic.InstalledGuestInfo legacyGuest = TurnipStore.readInstalledGuestTurnip(app, inst);
-                String drv = legacyGuest != null
-                    ? legacyGuest.displayName(null)
-                    : I18n.t(S.inst_set_turnip_mode_mesa);
-                summary = I18n.t(S.inst_set_turnip_mode_default, drv);
-            }
-        } else if (pinnedPack != null) {
-            summary = I18n.t(S.inst_set_turnip_mode_pinned, pinnedPack.displayName(catalogV2));
+            summary = I18n.t(S.inst_set_turnip_mode_default,
+                global != null ? global.displayName(cat) : I18n.t(S.inst_set_turnip_mode_mesa));
+        } else if (GuestConfigLogic.GUEST_GPU_MODE_PINNED.equals(guestMode) && pinned != null) {
+            summary = I18n.t(S.inst_set_turnip_mode_pinned, pinned.displayName(cat));
         } else {
-            TurnipLogic.InstalledGuestInfo legacyGuest = TurnipStore.readInstalledGuestTurnip(app, inst);
-            if (legacyGuest != null) {
-                String drv = (legacyGuest.isFlakeTurnip || legacyGuest.isCustomLocal)
-                    ? legacyGuest.displayName(null)
-                    : I18n.t(S.turnip_guest_legacy_local);
-                legacyGuestLabel = drv;
-                summary = I18n.t(S.inst_set_turnip_mode_pinned, drv);
-            } else {
-                summary = I18n.t(S.inst_set_turnip_mode_mesa);
-            }
+            summary = I18n.t(S.inst_set_turnip_mode_mesa);
         }
-        if (missingWsi) {
-            summary = summary + " \u00b7 " + I18n.t(S.turnip_wsi_missing_short, missingLibs.size());
-        }
-        return new GuestGpuState(true, summary, guestMode, currentGlobalPack, pinnedPack, legacyGuestLabel,
-            installedPacks, catalogV2, missingWsi, missingLibs);
+        return new GuestGpuState(true, summary, guestMode, global, pinned, cat);
     }
 
     private String formatSubtitle(Instance inst) {
@@ -406,17 +338,6 @@ public final class InstanceSettingsActivity extends OronixActivity {
 
         form.section(I18n.t(S.inst_sec_display_gpu), card -> {
             card.nav(I18n.t(S.inst_set_turnip_btn), turnipSub, () -> showGuestGpuModeDialog(inst));
-            if (guestGpuState.missingWsiLibs) {
-                String missingNames = String.join(", ", guestGpuState.missingWsiLibNames);
-                card.nav(
-                    I18n.t(S.turnip_wsi_missing_title),
-                    I18n.t(S.turnip_wsi_missing_sub, missingNames),
-                    I18n.t(S.turnip_wsi_update_base_btn),
-                    () -> {
-                        if (hasNix) updateManagedBase(inst);
-                        else openInstanceTurnip(inst);
-                    }).lastRow().setTitleColor(p.danger);
-            }
             card.nav(I18n.t(S.main_set_vk_icd), vkSub, () -> showVkIcdDialog(inst));
             card.nav(I18n.t(S.inst_set_scale_title), scalePreview, scaleVal, () -> showScaleDialog(inst));
             addTriStateRow(card, S.inst_set_zink_label, S.main_set_zink_sub,
@@ -713,21 +634,13 @@ public final class InstanceSettingsActivity extends OronixActivity {
         String curMode = guestGpuState.loaded
             ? guestGpuState.effectiveMode
             : GuestConfigLogic.normalizeGuestGpuMode(inst.guestGpuMode, inst.effectiveBaseProfile());
-        String defSub = guestGpuState.currentGlobalPack != null
-            ? I18n.t(S.turnip_mode_default_opt_sub_set,
-                guestGpuState.currentGlobalPack.displayName(guestGpuState.catalogV2))
+        String defSub = guestGpuState.globalGuest != null
+            ? I18n.t(S.turnip_mode_default_opt_sub_set, guestGpuState.globalGuest.displayName(guestGpuState.catalog))
             : I18n.t(S.turnip_mode_default_opt_sub_unset);
-        String pinnedSub;
-        if (guestGpuState.pinnedPack != null) {
-            pinnedSub = I18n.t(S.turnip_inst_mode_picker_sub_pinned_pack,
-                guestGpuState.pinnedPack.displayName(guestGpuState.catalogV2));
-        } else if (GuestConfigLogic.GUEST_GPU_MODE_PINNED.equals(curMode)) {
-            String legacyLbl = !guestGpuState.legacyGuestLabel.isEmpty()
-                ? guestGpuState.legacyGuestLabel : I18n.t(S.turnip_guest_legacy_local);
-            pinnedSub = I18n.t(S.turnip_inst_mode_picker_sub_pinned_legacy, legacyLbl);
-        } else {
-            pinnedSub = I18n.t(S.turnip_inst_mode_picker_sub_pinned_pick);
-        }
+        String pinnedSub = guestGpuState.pinnedGuest != null
+            ? I18n.t(S.turnip_inst_mode_picker_sub_pinned_pack,
+                guestGpuState.pinnedGuest.displayName(guestGpuState.catalog))
+            : I18n.t(S.turnip_inst_mode_picker_sub_pinned_pick);
 
         SelectionDialog.builder(this, p, I18n.t(S.turnip_inst_mode_picker_title))
             .addOption(GuestConfigLogic.GUEST_GPU_MODE_DEFAULT,
@@ -740,77 +653,29 @@ public final class InstanceSettingsActivity extends OronixActivity {
             .secondaryAction(I18n.t(S.turnip_guest_pack_open_manager), () -> openInstanceTurnip(inst))
             .onSelect(opt -> {
                 if (GuestConfigLogic.GUEST_GPU_MODE_PINNED.equals(opt.key)) {
-                    showPinGuestPackPicker(inst);
+                    if (guestGpuState.pinnedGuest == null) {
+                        openInstanceTurnip(inst);
+                    } else {
+                        applyInstantGuestGpuMode(GuestConfigLogic.GUEST_GPU_MODE_PINNED,
+                            guestGpuState.pinnedGuest.displayName(guestGpuState.catalog));
+                    }
                 } else if (GuestConfigLogic.GUEST_GPU_MODE_MESA.equals(opt.key)) {
-                    applyInstantGuestGpuMode(GuestConfigLogic.GUEST_GPU_MODE_MESA, "",
-                        I18n.t(S.turnip_mode_mesa_short));
+                    applyInstantGuestGpuMode(GuestConfigLogic.GUEST_GPU_MODE_MESA, I18n.t(S.turnip_mode_mesa_short));
                 } else {
-                    applyInstantGuestGpuMode(GuestConfigLogic.GUEST_GPU_MODE_DEFAULT, "",
+                    applyInstantGuestGpuMode(GuestConfigLogic.GUEST_GPU_MODE_DEFAULT,
                         I18n.t(S.turnip_mode_default_short));
                 }
             })
             .show();
     }
 
-    private void showPinGuestPackPicker(Instance inst) {
-        Context app = getApplicationContext();
-        AsyncActionRunner.runAsync(this, () -> {
-            List<GuestGpuStore.InstalledPack> packs = GuestGpuStore.listInstalledPacks(app);
-            GuestGpuStore.InstalledPack curGlobal = GuestGpuStore.readCurrentPack(app);
-            GpuCatalogLogic.CatalogV2 cat = TurnipRepo.readCachedCatalogV2(app);
-            return new Object[]{ packs, curGlobal, cat };
-        }, pair -> {
-            if (!isAlive() || pair == null) return;
-            @SuppressWarnings("unchecked")
-            List<GuestGpuStore.InstalledPack> packs = (List<GuestGpuStore.InstalledPack>) pair[0];
-            GuestGpuStore.InstalledPack curGlobal = (GuestGpuStore.InstalledPack) pair[1];
-            GpuCatalogLogic.CatalogV2 cat = (GpuCatalogLogic.CatalogV2) pair[2];
-            if (packs == null || packs.isEmpty()) {
-                UiKit.styledConfirmDialog(this, p,
-                    I18n.t(S.turnip_guest_pack_pin_pick_title),
-                    I18n.t(S.turnip_guest_pack_pin_none_msg),
-                    I18n.t(S.turnip_guest_pack_open_manager), false,
-                    () -> openInstanceTurnip(inst));
-                return;
-            }
-            SelectionDialog.Builder sb = SelectionDialog.builder(this, p, I18n.t(S.turnip_guest_pack_pin_pick_title))
-                .secondaryAction(I18n.t(S.turnip_guest_pack_open_manager), () -> openInstanceTurnip(inst));
-            String selectedPackId = inst.guestGpuPackId != null ? inst.guestGpuPackId.trim() : "";
-            for (GuestGpuStore.InstalledPack pack : packs) {
-                String srcLbl = pack.isCustomLocal()
-                    ? I18n.t(S.turnip_guest_pack_source_local)
-                    : I18n.t(S.turnip_guest_pack_source_catalog);
-                String sub = srcLbl + " \u00b7 " + pack.packId;
-                if (curGlobal != null && pack.packId.equals(curGlobal.packId)) {
-                    sub = I18n.t(S.turnip_guest_pack_current_pill) + " \u00b7 " + sub;
-                }
-                sb.addOption(pack.packId, pack.displayName(cat), sub);
-            }
-            if (!selectedPackId.isEmpty()) sb.selectedKey(selectedPackId);
-            sb.onSelect(opt -> {
-                GuestGpuStore.InstalledPack chosen = null;
-                for (GuestGpuStore.InstalledPack pk : packs) {
-                    if (pk.packId.equals(opt.key)) { chosen = pk; break; }
-                }
-                if (chosen != null) {
-                    applyInstantGuestGpuMode(GuestConfigLogic.GUEST_GPU_MODE_PINNED,
-                        chosen.packId, chosen.displayName(cat));
-                }
-            }).show();
-        }, null);
-    }
-
-    private void applyInstantGuestGpuMode(String mode, String packId, String toastLabel) {
+    private void applyInstantGuestGpuMode(String mode, String toastLabel) {
         Instance cur = InstanceStore.find(this, instanceId);
         if (cur == null) return;
-        cur.guestGpuMode = mode;
-        cur.guestGpuPackId = (GuestConfigLogic.GUEST_GPU_MODE_PINNED.equals(mode) && packId != null)
-            ? packId.trim() : "";
-        InstanceStore.save(this, cur);
         int gen = gpuSummaryGen.incrementAndGet();
         Context app = getApplicationContext();
         AsyncActionRunner.runAsync(this, () -> {
-            GuestFsSync.syncRuntimeConfig(app, cur);
+            GpuDriverStore.setGuestMode(app, cur, mode);
             UpdateHubStore.refreshSnapshotAsync(app);
             return loadGuestGpuState(app, cur.id);
         }, next -> {

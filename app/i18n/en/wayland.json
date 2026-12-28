@@ -117,7 +117,7 @@
   "wayland.pointer_released": "Pointer released; tap to lock",
   "wayland.trackpad_off": "Direct touch",
   "wayland.trackpad_on": "Trackpad mode",
-  "wl.gpu_idle_blocked": "Idle (GPU tripped: %s)",
+  "wl.gpu_idle_blocked": "Idle (GPU driver stopped loading: %s)",
   "wl.gpu_idle_installed": "Idle (host driver ready)",
   "wl.gpu_idle_off": "Idle (GPU off; wl_shm)",
   "wl.gpu_idle_shm": "Idle (no host driver; wl_shm)",

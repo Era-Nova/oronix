@@ -81,36 +81,29 @@ public final class ComponentsActivity extends OronixActivity {
         if (GuestConfigLogic.HOST_GPU_MODE_OFF.equals(g.hostGpuMode)) {
             hostPart = I18n.t(S.main_set_gpu_host_off);
         } else if (GuestConfigLogic.HOST_GPU_MODE_SYSTEM.equals(g.hostGpuMode)) {
-            hostPart = I18n.t(g.sysVkTripped ? S.main_set_gpu_host_tripped : S.main_set_gpu_host_sysvk);
-        } else if (g.hostTripped) {
-            hostPart = I18n.t(S.main_set_gpu_host_tripped);
+            hostPart = I18n.t(g.sysVkLoadStopped ? S.main_set_gpu_host_load_stopped : S.main_set_gpu_host_sysvk);
+        } else if (g.hostLoadStopped) {
+            hostPart = I18n.t(S.main_set_gpu_host_load_stopped);
         } else if (g.hasHostFile) {
             hostPart = I18n.t(S.main_set_gpu_host_installed);
-        } else if (GuestConfigLogic.HOST_GPU_MODE_AUTO.equals(g.hostGpuMode) && g.sysVkEligible) {
-            hostPart = I18n.t(g.sysVkTripped ? S.main_set_gpu_host_tripped : S.main_set_gpu_host_sysvk);
+        } else if (GuestConfigLogic.HOST_GPU_MODE_AUTO.equals(g.hostGpuMode) && g.hasSystemVulkan) {
+            hostPart = I18n.t(g.sysVkLoadStopped ? S.main_set_gpu_host_load_stopped : S.main_set_gpu_host_sysvk);
         } else {
             hostPart = I18n.t(S.main_set_gpu_host_none);
         }
 
         String guestPart;
-        String defName = g.currentGuestPack != null
-            ? g.currentGuestPack.displayName(null)
-            : (g.globalDefaultGuest != null ? g.globalDefaultGuest.displayName(null) : null);
-        if (defName != null) {
+        if (!g.globalGuestName.isEmpty()) {
             guestPart = g.totalInstanceCount > 0
                 ? I18n.t(S.turnip_gpu_summary_guest_default_ratio,
-                    defName, g.guestTurnipCount, g.totalInstanceCount)
-                : I18n.t(S.turnip_gpu_summary_guest_default, defName);
-        } else if (g.guestTurnipCount > 0) {
-            guestPart = I18n.t(S.main_set_gpu_guest_ratio, g.guestTurnipCount, g.totalInstanceCount);
+                    g.globalGuestName, g.guestDriverCount, g.totalInstanceCount)
+                : I18n.t(S.turnip_gpu_summary_guest_default, g.globalGuestName);
+        } else if (g.guestDriverCount > 0) {
+            guestPart = I18n.t(S.main_set_gpu_guest_ratio, g.guestDriverCount, g.totalInstanceCount);
         } else {
             guestPart = I18n.t(S.main_set_gpu_guest_none);
         }
-        String base = I18n.t(S.main_set_gpu_drivers_sub, hostPart, guestPart);
-        if (g.missingWsiInstanceCount > 0) {
-            return base + " \u00b7 " + I18n.t(S.turnip_wsi_missing_title);
-        }
-        return base;
+        return I18n.t(S.main_set_gpu_drivers_sub, hostPart, guestPart);
     }
 
     /**
@@ -176,9 +169,6 @@ public final class ComponentsActivity extends OronixActivity {
                         break;
                     case UpdateHubStore.STAGE_CHANNEL:
                         progress.onStage(I18n.t(S.setsec_comp_check_stage_channel), 35);
-                        break;
-                    case UpdateHubStore.STAGE_GPU_CATALOG:
-                        progress.onStage(I18n.t(S.setsec_comp_check_stage_gpu), 65);
                         break;
                     default:
                         break;
@@ -343,7 +333,7 @@ public final class ComponentsActivity extends OronixActivity {
             /* 1. GPU Drivers */
             card.row(
                 I18n.t(S.main_set_gpu_drivers),
-                gpuComponentRowSubtitle(snap),
+                gpuRowSummary(snap),
                 gpuPillWithChevron(gpuSt, snap),
                 () -> startActivity(TurnipActivity.intent(this, false, null)));
 
@@ -544,25 +534,12 @@ public final class ComponentsActivity extends OronixActivity {
                 return UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_disabled), p.surfaceMuted, p.textSecondary);
             case INCOMPATIBLE_PROTOCOL:
                 return UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_incompat_proto), p.amberSoft, p.amberText);
-            case BREAKER_TRIPPED:
-                return UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_breaker), p.dangerSoft, p.danger);
             case NOT_INSTALLED:
             default:
                 return UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_not_installed), p.surfaceMuted, p.textSecondary);
         }
     }
 
-    private String gpuComponentRowSubtitle(UpdateHubStore.HubSnapshot snap) {
-        String summary = gpuRowSummary(snap);
-        if (snap == null || snap.gpuSummary == null) return summary;
-        UpdateHubStore.GpuSummaryInfo g = snap.gpuSummary;
-        String catStatus = g.catalogV2Verified
-            ? (g.catalogV2Seq > 0L
-                ? I18n.t(S.turnip_catalog_v2_verified_seq, g.catalogV2Seq, "Era-Nova/oronix-gpu")
-                : I18n.t(S.turnip_catalog_v2_verified, "Era-Nova/oronix-gpu"))
-            : I18n.t(S.turnip_catalog_v2_seed_only);
-        return summary + "\n" + catStatus;
-    }
 
     private View gpuPillWithChevron(ComponentHubLogic.ComponentStatus st, UpdateHubStore.HubSnapshot snap) {
         if (st == null) return UiKit.chevron(this, p);
@@ -570,9 +547,6 @@ public final class ComponentsActivity extends OronixActivity {
             return st.skipped
                 ? UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_skipped), p.surfaceMuted, p.textSecondary)
                 : UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_update), p.accentSoft, p.accentText);
-        }
-        if (snap != null && snap.gpuSummary != null && snap.gpuSummary.missingWsiInstanceCount > 0) {
-            return UiKit.pillChevron(this, p, I18n.t(S.turnip_wsi_missing_pill), p.amberSoft, p.amberText);
         }
         if (st.state == ComponentHubLogic.InstallState.NEEDS_SETUP) {
             return UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_gpu_setup_pill), p.amberSoft, p.amberText);
@@ -677,8 +651,6 @@ public final class ComponentsActivity extends OronixActivity {
                 sd.addBanner(I18n.t(S.setsec_comp_dlg_disabled, title), p.amberSoft, p.amberText);
             } else if (st.state == ComponentHubLogic.InstallState.INCOMPATIBLE_PROTOCOL) {
                 sd.addBanner(I18n.t(S.setsec_comp_dlg_incompat_proto, title), p.amberSoft, p.amberText);
-            } else if (st.state == ComponentHubLogic.InstallState.BREAKER_TRIPPED) {
-                sd.addBanner(I18n.t(S.setsec_comp_dlg_breaker, title), p.dangerSoft, p.danger);
             }
         }
 

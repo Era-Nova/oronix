@@ -33,7 +33,6 @@
   "tapply.guard_note": "No local builds (--max-jobs 0); single failures won't break the instance.",
   "tapply.in_shared_store": "In shared store",
   "tapply.in_shared_store_nodl": "In shared store (no download)",
-  "tapply.install_failed": "Install Failed",
   "tapply.install_later": "Later",
   "tapply.installing_step": "Installing (%1$d/%2$d): %3$s",
   "tapply.installing_step_line": "Installing (%1$d/%2$d) %3$s\n%4$s",

@@ -12,7 +12,6 @@ NDK_BIN ?= $(NDK_DIR)/toolchains/llvm/prebuilt/linux-x86_64/bin
 BUILD_TOOLS ?= $(shell ls -d $(ANDROID_SDK_ROOT)/build-tools/* 2>/dev/null | sort -V | tail -n 1)
 D8_JAR ?= $(if $(wildcard $(BUILD_TOOLS)/lib/d8.jar),$(BUILD_TOOLS)/lib/d8.jar,$(BUILD_TOOLS)/d8.jar)
 ANDROID_JAR ?= $(shell ls -d $(ANDROID_SDK_ROOT)/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n 1)
-ORONIX_GPU_DIR ?= ../oronix-gpu
 CHANNEL_PACKAGES_FLAKE ?= ../oronix-channel-packages
 KEYSTORE_PROPERTIES ?=
 KEYSTORE ?=
@@ -400,12 +399,6 @@ test:
 
 sync-assets:
 	@set -e; \
-	gpu_rules="$(ORONIX_GPU_DIR)/catalog/v2/rules-seed.json"; \
-	if [ -f "$$gpu_rules" ]; then \
-		mkdir -p app/assets/gpu; \
-		cp "$$gpu_rules" app/assets/gpu/rules-seed.json; \
-		echo "Synced $$gpu_rules -> app/assets/gpu/rules-seed.json"; \
-	fi; \
 	mkdir -p app/assets/mirrors; \
 	nix eval --raw "$(CHANNEL_PACKAGES_FLAKE)#packages.aarch64-linux.channel.mirrorsJson" \
 		> app/assets/mirrors/mirrors.json; \

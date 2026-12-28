@@ -35,8 +35,10 @@ import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.core.NixpkgsIndexLogic;
 import today.honkai.oronix.core.PosixFs;
+import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.core.VerifiedFetch;
+import today.honkai.oronix.gpu.GpuDriverStore;
 import today.honkai.oronix.platform.GuestCommandRunner;
 
 /** Android-side Nix store operations wired over SharedNixStore, GuestCommandRunner, GuestPathResolver, and NixStoreLogic. */
@@ -1486,19 +1488,40 @@ public final class NixStoreRepo {
             titles);
     }
 
-    /** The packages whose closure holds an older glibc than the instance's graphics driver needs, by display title. */
+    /**
+     * The packages whose closure holds an older glibc than the instance's graphics drivers need, by display title.
+     * The drivers are the base's opengl-driver and the guest Vulkan driver the instance loads; the newer glibc of
+     * the two closures is the one every package must reach.
+     */
     public static List<String> olderGlibcThanDriver(Context ctx, Instance inst, List<NixStoreLogic.InstalledPkg> pkgs,
                                                     HttpClient.CancelToken cancel) throws IOException {
         Map<String, String> titles = storePathTitles(pkgs);
-        String driver = PosixFs.readlinkOrNull(new File(SharedNixStore.sharedNixDir(ctx), MirrorLogic.mapGuestNixSubpath(
-            MirrorLogic.nixInstanceGcRootPath(SharedNixStore.safeNixId(inst.id), "opengl-driver"))));
-        if (titles.isEmpty() || driver == null) return Collections.emptyList();
+        List<String> drivers = driverStorePaths(ctx, inst);
+        if (titles.isEmpty() || drivers.isEmpty()) return Collections.emptyList();
         List<String> paths = new ArrayList<>(titles.keySet());
-        paths.add(driver);
+        paths.addAll(drivers);
         Map<String, GlibcLogic.Range> ranges = closureGlibc(ctx, inst, paths, cancel);
-        GlibcLogic.Range d = ranges.remove(driver);
-        if (d == null) return Collections.emptyList();
-        return titlesOf(GlibcLogic.olderThan(ranges, d.newest), titles);
+        String driverGlibc = "";
+        for (String d : drivers) {
+            GlibcLogic.Range r = ranges.remove(d);
+            if (r != null && (driverGlibc.isEmpty() || GlibcLogic.compare(r.newest, driverGlibc) > 0)) {
+                driverGlibc = r.newest;
+            }
+        }
+        if (driverGlibc.isEmpty()) return Collections.emptyList();
+        return titlesOf(GlibcLogic.olderThan(ranges, driverGlibc), titles);
+    }
+
+    /** Store paths of the base's opengl-driver and of the guest driver {@code inst} loads, when it has them. */
+    private static List<String> driverStorePaths(Context ctx, Instance inst) {
+        List<String> out = new ArrayList<>();
+        String base = PosixFs.readlinkOrNull(new File(SharedNixStore.sharedNixDir(ctx), MirrorLogic.mapGuestNixSubpath(
+            MirrorLogic.nixInstanceGcRootPath(SharedNixStore.safeNixId(inst.id), "opengl-driver"))));
+        if (base != null) out.add(base);
+        String customIcd = (inst.vkIcd != null ? inst.vkIcd : PrefsStore.getVkIcd(ctx)).trim();
+        GpuDriverStore.Installed guest = customIcd.isEmpty() ? GpuDriverStore.instanceGuest(ctx, inst) : null;
+        if (guest != null && !out.contains(guest.out)) out.add(guest.out);
+        return out;
     }
 
     private static Map<String, String> storePathTitles(List<NixStoreLogic.InstalledPkg> pkgs) {

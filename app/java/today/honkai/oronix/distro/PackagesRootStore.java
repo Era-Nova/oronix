@@ -6,19 +6,27 @@ import java.io.IOException;
 import java.io.InputStream;
 import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.MirrorsLogic;
+import today.honkai.oronix.gpu.GpuCatalogLogic;
 
 /**
- * Keeps the app on the compat rules and mirrors of the packages channel root currently set. Before the first
- * channel fetch, and for a root without {@code mirrors.json}, the mirrors come from the APK asset.
+ * Keeps the app on the compat rules, mirrors and GPU drivers of the packages channel root currently set. Before
+ * the first channel fetch, and for a root without {@code mirrors.json}, the mirrors come from the APK asset;
+ * without a channel there are no GPU drivers.
  */
 public final class PackagesRootStore {
     private static final String TAG = "OronixPackagesRoot";
 
     private static String loadedRoot;
+    private static volatile GpuCatalogLogic.GpuCatalog gpuCatalog;
 
     private PackagesRootStore() {}
 
-    /** Loads the root's {@code compat.json} and {@code mirrors.json} when the root changed since the last load. */
+    /** The current root's {@code gpu.json}, or {@code null} before the first channel fetch. */
+    public static GpuCatalogLogic.GpuCatalog gpuCatalog() {
+        return gpuCatalog;
+    }
+
+    /** Loads the root's {@code compat.json}, {@code mirrors.json} and {@code gpu.json} when the root changed. */
     public static synchronized void ensureLoaded(Context ctx) {
         ChannelStore.Channel channel;
         try {
@@ -39,8 +47,19 @@ public final class PackagesRootStore {
             }
         }
         DesktopEntryLogic.setActiveRules(rules);
+        gpuCatalog = loadGpuCatalog(channel);
         loadedRoot = root;
         AppCatalog.invalidateAll();
+    }
+
+    private static GpuCatalogLogic.GpuCatalog loadGpuCatalog(ChannelStore.Channel channel) {
+        if (channel == null) return null;
+        try (InputStream in = channel.open(GpuCatalogLogic.GPU_JSON)) {
+            return GpuCatalogLogic.parse(in);
+        } catch (IOException e) {
+            Log.w(TAG, "Cannot load gpu.json: " + e.getMessage());
+            return null;
+        }
     }
 
     private static MirrorsLogic.Mirrors loadMirrors(Context ctx, ChannelStore.Channel channel) {

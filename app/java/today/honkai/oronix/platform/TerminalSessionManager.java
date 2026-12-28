@@ -26,7 +26,6 @@ import today.honkai.oronix.distro.GuestFsSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.SharedNixStore;
-import today.honkai.oronix.gpu.GuestGpuStore;
 
 /**
  * Owns shared per-instance shell PTYs and dedicated CLI app PTY sessions ({@code Terminal=true})
@@ -530,13 +529,11 @@ public final class TerminalSessionManager {
                     GuestFsSync.syncGuestTimezone(appCtx, new File(inst.rootfsPath));
                     String[] binds = SessionManager.sessionBinds(inst.id);
                     if (binds == null) {
-                        List<String> sysBinds = new ArrayList<>(3);
+                        List<String> sysBinds = new ArrayList<>(2);
                         String nixBind = SharedNixStore.sharedNixBindSpec(appCtx, inst.rootfsDir());
                         if (nixBind != null) sysBinds.add(nixBind);
                         String sshBind = InstanceProvisioner.sharedSshBindSpec(appCtx, inst);
                         if (sshBind != null) sysBinds.add(sshBind);
-                        String gpuBind = GuestGpuStore.guestGpuBindSpec(appCtx, inst.rootfsDir());
-                        if (gpuBind != null) sysBinds.add(gpuBind);
                         binds = GuestConfigLogic.mergeBinds(sysBinds, inst.effectiveBinds(appCtx));
                     }
                     String janux = appCtx.getApplicationInfo().nativeLibraryDir + "/libjanux.so";

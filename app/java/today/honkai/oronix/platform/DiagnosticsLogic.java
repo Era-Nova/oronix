@@ -154,23 +154,17 @@ public final class DiagnosticsLogic {
         public final boolean sharedSsh;
         public final boolean customProxy;
         public final String mirrorMode;
-        public final String gpuVariantWarning;
         public final RuntimeProbe runtimeProbe;
         public final String guestGpuMode;
-        public final String guestGpuPackId;
-        public final boolean wsiCheckApplicable;
-        public final List<String> missingWsiLibs;
-        public final List<String> gpuQuirkEnvKeys;
+        public final List<String> gpuEnvKeys;
         public final String guestEnvHealth;
 
         public InstanceSummary(String distroLabel, String backend, boolean fakeRoot, boolean zinkEnabled,
                                boolean running, String gpuState, String guestTurnip,
                                int appCount, long cachedSizeBytes, int bindCount,
                                boolean sharedSsh, boolean customProxy, String mirrorMode,
-                               String gpuVariantWarning, RuntimeProbe runtimeProbe,
-                               String guestGpuMode, String guestGpuPackId,
-                               boolean wsiCheckApplicable, List<String> missingWsiLibs,
-                               List<String> gpuQuirkEnvKeys, String guestEnvHealth) {
+                               RuntimeProbe runtimeProbe,
+                               String guestGpuMode, List<String> gpuEnvKeys, String guestEnvHealth) {
             this.distroLabel = nn(distroLabel, "Nix");
             this.backend = nn(backend, "janux");
             this.fakeRoot = fakeRoot;
@@ -184,13 +178,9 @@ public final class DiagnosticsLogic {
             this.sharedSsh = sharedSsh;
             this.customProxy = customProxy;
             this.mirrorMode = nn(mirrorMode, "global");
-            this.gpuVariantWarning = nn(gpuVariantWarning, "");
             this.runtimeProbe = runtimeProbe;
             this.guestGpuMode = nn(guestGpuMode, "");
-            this.guestGpuPackId = nn(guestGpuPackId, "");
-            this.wsiCheckApplicable = wsiCheckApplicable;
-            this.missingWsiLibs = sanitizeTokenList(missingWsiLibs);
-            this.gpuQuirkEnvKeys = sanitizeTokenList(gpuQuirkEnvKeys);
+            this.gpuEnvKeys = sanitizeTokenList(gpuEnvKeys);
             this.guestEnvHealth = nn(guestEnvHealth, "");
         }
     }
@@ -240,18 +230,17 @@ public final class DiagnosticsLogic {
         public final int thermalStatus;
 
         public final String gpuRenderer;
-        public final String recommendedTurnipVariant;
-        public final String gpuCatalogV2Status;
-        public final String hostDriverV2Meta;
-        public final String guestGpuStoreStatus;
-        public final List<String> activeGpuQuirkEnvKeys;
+        public final String matchingGpuDrivers;
+        public final String gpuCatalogStatus;
+        public final String hostDriver;
+        public final String globalGuestDriver;
+        public final List<String> gpuDriverEnvKeys;
         public final String globalGpuStateLabel;
         public final String waylandGpuStatusDetail;
         public final String hostTurnipVersion;
-        public final String gpuVariantWarning;
-        public final String hostTurnipBreakerError;
+        public final String hostDriverLoadError;
         public final String hostGpuMode;
-        public final String hostSysVkBreakerError;
+        public final String sysVkLoadError;
         public final String systemVulkanProbe;
         public final List<String> deviceNodeProbes;
         public final boolean globalZinkEnabled;
@@ -333,18 +322,17 @@ public final class DiagnosticsLogic {
             this.computeHealthLevel = nn(b.computeHealthLevel, "unknown");
             this.thermalStatus = b.thermalStatus;
             this.gpuRenderer = nn(b.gpuRenderer, "");
-            this.recommendedTurnipVariant = nn(b.recommendedTurnipVariant, "");
-            this.gpuCatalogV2Status = nn(b.gpuCatalogV2Status, "");
-            this.hostDriverV2Meta = nn(b.hostDriverV2Meta, "");
-            this.guestGpuStoreStatus = nn(b.guestGpuStoreStatus, "");
-            this.activeGpuQuirkEnvKeys = sanitizeTokenList(b.activeGpuQuirkEnvKeys);
+            this.matchingGpuDrivers = nn(b.matchingGpuDrivers, "");
+            this.gpuCatalogStatus = nn(b.gpuCatalogStatus, "");
+            this.hostDriver = nn(b.hostDriver, "");
+            this.globalGuestDriver = nn(b.globalGuestDriver, "");
+            this.gpuDriverEnvKeys = sanitizeTokenList(b.gpuDriverEnvKeys);
             this.globalGpuStateLabel = nn(b.globalGpuStateLabel, "unknown");
             this.waylandGpuStatusDetail = nn(b.waylandGpuStatusDetail, "unknown");
             this.hostTurnipVersion = nn(b.hostTurnipVersion, "");
-            this.gpuVariantWarning = nn(b.gpuVariantWarning, "");
-            this.hostTurnipBreakerError = nn(b.hostTurnipBreakerError, "");
+            this.hostDriverLoadError = nn(b.hostDriverLoadError, "");
             this.hostGpuMode = nn(b.hostGpuMode, "");
-            this.hostSysVkBreakerError = nn(b.hostSysVkBreakerError, "");
+            this.sysVkLoadError = nn(b.sysVkLoadError, "");
             this.systemVulkanProbe = nn(b.systemVulkanProbe, "");
             this.deviceNodeProbes = immList(b.deviceNodeProbes);
             this.globalZinkEnabled = b.globalZinkEnabled;
@@ -426,18 +414,17 @@ public final class DiagnosticsLogic {
             private String computeHealthLevel = "";
             private int thermalStatus = ReliabilityLogic.THERMAL_UNKNOWN;
             private String gpuRenderer = "";
-            private String recommendedTurnipVariant = "";
-            private String gpuCatalogV2Status = "";
-            private String hostDriverV2Meta = "";
-            private String guestGpuStoreStatus = "";
-            private List<String> activeGpuQuirkEnvKeys;
+            private String matchingGpuDrivers = "";
+            private String gpuCatalogStatus = "";
+            private String hostDriver = "";
+            private String globalGuestDriver = "";
+            private List<String> gpuDriverEnvKeys;
             private String globalGpuStateLabel = "";
             private String waylandGpuStatusDetail = "";
             private String hostTurnipVersion = "";
-            private String gpuVariantWarning = "";
-            private String hostTurnipBreakerError = "";
+            private String hostDriverLoadError = "";
             private String hostGpuMode = "";
-            private String hostSysVkBreakerError = "";
+            private String sysVkLoadError = "";
             private String systemVulkanProbe = "";
             private List<String> deviceNodeProbes;
             private boolean globalZinkEnabled;
@@ -513,18 +500,17 @@ public final class DiagnosticsLogic {
             public Builder computeHealthLevel(String v) { this.computeHealthLevel = v; return this; }
             public Builder thermalStatus(int v) { this.thermalStatus = v; return this; }
             public Builder gpuRenderer(String v) { this.gpuRenderer = v; return this; }
-            public Builder recommendedTurnipVariant(String v) { this.recommendedTurnipVariant = v; return this; }
-            public Builder gpuCatalogV2Status(String v) { this.gpuCatalogV2Status = v; return this; }
-            public Builder hostDriverV2Meta(String v) { this.hostDriverV2Meta = v; return this; }
-            public Builder guestGpuStoreStatus(String v) { this.guestGpuStoreStatus = v; return this; }
-            public Builder activeGpuQuirkEnvKeys(List<String> v) { this.activeGpuQuirkEnvKeys = v; return this; }
+            public Builder matchingGpuDrivers(String v) { this.matchingGpuDrivers = v; return this; }
+            public Builder gpuCatalogStatus(String v) { this.gpuCatalogStatus = v; return this; }
+            public Builder hostDriver(String v) { this.hostDriver = v; return this; }
+            public Builder globalGuestDriver(String v) { this.globalGuestDriver = v; return this; }
+            public Builder gpuDriverEnvKeys(List<String> v) { this.gpuDriverEnvKeys = v; return this; }
             public Builder globalGpuStateLabel(String v) { this.globalGpuStateLabel = v; return this; }
             public Builder waylandGpuStatusDetail(String v) { this.waylandGpuStatusDetail = v; return this; }
             public Builder hostTurnipVersion(String v) { this.hostTurnipVersion = v; return this; }
-            public Builder gpuVariantWarning(String v) { this.gpuVariantWarning = v; return this; }
-            public Builder hostTurnipBreakerError(String v) { this.hostTurnipBreakerError = v; return this; }
+            public Builder hostDriverLoadError(String v) { this.hostDriverLoadError = v; return this; }
             public Builder hostGpuMode(String v) { this.hostGpuMode = v; return this; }
-            public Builder hostSysVkBreakerError(String v) { this.hostSysVkBreakerError = v; return this; }
+            public Builder sysVkLoadError(String v) { this.sysVkLoadError = v; return this; }
             public Builder systemVulkanProbe(String v) { this.systemVulkanProbe = v; return this; }
             public Builder deviceNodeProbes(List<String> v) { this.deviceNodeProbes = v; return this; }
             public Builder globalZinkEnabled(boolean v) { this.globalZinkEnabled = v; return this; }
@@ -776,100 +762,15 @@ public final class DiagnosticsLogic {
         return String.format(Locale.US, "%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0));
     }
 
-    /** Formats signed Catalog v2 verification &amp; cache status for diagnostics reports. */
-    public static String formatCatalogV2Status(boolean verified, long catalogSeq, String generatedAt) {
-        if (!verified) {
-            return "seed-only fallback (no verified online catalog cached)";
-        }
-        StringBuilder sb = new StringBuilder("verified (seq=").append(Math.max(0L, catalogSeq));
-        String gen = nn(generatedAt, "");
-        if (!gen.isEmpty()) {
-            sb.append(", generated=").append(gen);
-        }
-        sb.append(", source=Era-Nova/oronix-gpu)");
-        return sb.toString();
-    }
-
-    /** Formats safe redacted Host Vulkan driver v2 metadata (prefix-only SHA-256). */
-    public static String formatHostDriverV2Meta(String family,
-                                                String channel,
-                                                String version,
-                                                int minApi,
-                                                boolean needsLibHardware,
-                                                String sha256,
-                                                String source) {
-        String fam = nn(family, "");
-        String ch = nn(channel, "");
-        String ver = nn(version, "");
-        String sha = shortShaPrefix(sha256);
-        String src = nn(source, "");
-        if (fam.isEmpty() && ch.isEmpty() && ver.isEmpty() && sha.isEmpty()) {
-            return "not installed";
-        }
-        List<String> parts = new ArrayList<>(7);
-        if (!fam.isEmpty()) parts.add("family=" + fam);
-        parts.add("channel=" + (!ch.isEmpty() ? ch : "local"));
-        if (!ver.isEmpty()) parts.add("ver=" + ver);
-        if (minApi > 0) parts.add("minApi=" + minApi);
-        parts.add("libhardware=" + (needsLibHardware ? "yes" : "no"));
-        if (!sha.isEmpty()) parts.add("sha256=" + sha);
-        if (!src.isEmpty()) parts.add("source=" + src);
+    /** Formats an installed GPU driver: its kind, driver id and version (a local import has none) and store path. */
+    public static String formatGpuDriver(String kind, String driverId, String version, String out) {
+        if (nn(out, "").isEmpty()) return "not installed";
+        List<String> parts = new ArrayList<>(4);
+        if (!nn(kind, "").isEmpty()) parts.add("kind=" + kind);
+        parts.add("driver=" + (!nn(driverId, "").isEmpty() ? driverId : "local"));
+        if (!nn(version, "").isEmpty()) parts.add("ver=" + version);
+        parts.add("out=" + out);
         return String.join(" \u00b7 ", parts);
-    }
-
-    /** Formats safe redacted Guest {@code /run/oronix/gpu} pack store summary. */
-    public static String formatGuestGpuStoreSummary(String currentPackId,
-                                                    String family,
-                                                    String channel,
-                                                    String version,
-                                                    String sha256,
-                                                    int totalInstalledPacks) {
-        int count = Math.max(0, totalInstalledPacks);
-        String pid = nn(currentPackId, "");
-        if (pid.isEmpty()) {
-            return "current=none \u00b7 installedPacks=" + count;
-        }
-        List<String> parts = new ArrayList<>(6);
-        parts.add("current=" + pid);
-        String fam = nn(family, "");
-        if (!fam.isEmpty()) parts.add("family=" + fam);
-        String ch = nn(channel, "");
-        parts.add("channel=" + (!ch.isEmpty() ? ch : "local"));
-        String ver = nn(version, "");
-        if (!ver.isEmpty()) parts.add("ver=" + ver);
-        String sha = shortShaPrefix(sha256);
-        if (!sha.isEmpty()) parts.add("sha256=" + sha);
-        parts.add("installedPacks=" + count);
-        return String.join(" \u00b7 ", parts);
-    }
-
-    /** Formats Option A WSI runtime library sentinel check status for an instance. */
-    public static String formatWsiSentinelStatus(boolean applicable, List<String> missingLibs) {
-        if (!applicable) return "n/a";
-        List<String> clean = sanitizeTokenList(missingLibs);
-        if (clean.isEmpty()) return "ready";
-        return "MISSING(" + String.join(",", clean) + ")";
-    }
-
-    /** Detects actionable high-signal diagnostic hints from a snapshot (e.g. Option A missing WSI libs). */
-    public static List<String> detectDiagnosticHints(Snapshot snap) {
-        if (snap == null || snap.instances.isEmpty()) return Collections.emptyList();
-        Set<String> allMissingWsi = new LinkedHashSet<>();
-        int affectedInstances = 0;
-        for (InstanceSummary inst : snap.instances) {
-            if (inst != null && inst.wsiCheckApplicable && !inst.missingWsiLibs.isEmpty()) {
-                affectedInstances++;
-                allMissingWsi.addAll(inst.missingWsiLibs);
-            }
-        }
-        if (affectedInstances <= 0 || allMissingWsi.isEmpty()) {
-            return Collections.emptyList();
-        }
-        String hint = "Option A WSI sentinel libs missing (" + String.join(", ", allMissingWsi)
-            + ") in " + affectedInstances
-            + " instance(s): run \"Update Base\" (Instance Settings -> Update Base & Default Config) "
-            + "so zero-Nix /run/oronix/gpu Vulkan drivers can load.";
-        return Collections.singletonList(hint);
     }
 
     /* ======================== 4. REPORT BUILDER ======================== */
@@ -913,36 +814,33 @@ public final class DiagnosticsLogic {
 
         sb.append("\n[Graphics & Turnip]\n");
         sb.append("GPU Renderer: ").append(snap.gpuRenderer.isEmpty() ? "unknown" : snap.gpuRenderer);
-        if (!snap.recommendedTurnipVariant.isEmpty()) {
-            sb.append(" (recommended: ").append(snap.recommendedTurnipVariant).append(')');
+        if (!snap.matchingGpuDrivers.isEmpty()) {
+            sb.append(" (matching drivers: ").append(snap.matchingGpuDrivers).append(')');
         }
         sb.append('\n');
-        if (!snap.gpuCatalogV2Status.isEmpty()) {
-            sb.append("GPU Catalog v2: ").append(snap.gpuCatalogV2Status).append('\n');
+        if (!snap.gpuCatalogStatus.isEmpty()) {
+            sb.append("GPU Catalog: ").append(snap.gpuCatalogStatus).append('\n');
         }
         sb.append("Global GPU State: ").append(snap.globalGpuStateLabel).append('\n');
         sb.append("Wayland GPU Detail: ").append(snap.waylandGpuStatusDetail).append('\n');
         sb.append("Host Turnip: ").append(snap.hostTurnipVersion.isEmpty() ? "not installed" : snap.hostTurnipVersion).append('\n');
-        if (!snap.hostDriverV2Meta.isEmpty()) {
-            sb.append("Host Driver v2 Meta: ").append(snap.hostDriverV2Meta).append('\n');
+        if (!snap.hostDriver.isEmpty()) {
+            sb.append("Host Driver: ").append(snap.hostDriver).append('\n');
         }
-        if (!snap.guestGpuStoreStatus.isEmpty()) {
-            sb.append("Guest GPU Store (/run/oronix/gpu): ").append(snap.guestGpuStoreStatus).append('\n');
+        if (!snap.globalGuestDriver.isEmpty()) {
+            sb.append("Global Guest Driver: ").append(snap.globalGuestDriver).append('\n');
         }
-        if (!snap.activeGpuQuirkEnvKeys.isEmpty()) {
-            sb.append("Active GPU Quirk Env Keys: ").append(String.join(", ", snap.activeGpuQuirkEnvKeys)).append('\n');
+        if (!snap.gpuDriverEnvKeys.isEmpty()) {
+            sb.append("GPU Driver Env Keys: ").append(String.join(", ", snap.gpuDriverEnvKeys)).append('\n');
         }
-        sb.append("Host Circuit Breaker: ")
-            .append(snap.hostTurnipBreakerError.isEmpty() ? "ok" : ("TRIPPED (" + snap.hostTurnipBreakerError + ")"))
+        sb.append("Host Driver Load: ")
+            .append(snap.hostDriverLoadError.isEmpty() ? "ok" : ("not loaded (" + snap.hostDriverLoadError + ")"))
             .append('\n');
         if (!snap.hostGpuMode.isEmpty()) {
             sb.append("Host GPU Mode: ").append(snap.hostGpuMode).append('\n');
         }
-        if (!snap.gpuVariantWarning.isEmpty()) {
-            sb.append("GPU Variant Warning: ").append(snap.gpuVariantWarning).append('\n');
-        }
-        if (!snap.hostSysVkBreakerError.isEmpty()) {
-            sb.append("Host SysVk Circuit Breaker: TRIPPED (").append(snap.hostSysVkBreakerError).append(")\n");
+        if (!snap.sysVkLoadError.isEmpty()) {
+            sb.append("System Vulkan Load: not loaded (").append(snap.sysVkLoadError).append(")\n");
         }
         if (!snap.systemVulkanProbe.isEmpty()) {
             sb.append("System Vulkan Probe: ").append(snap.systemVulkanProbe).append('\n');
@@ -961,13 +859,6 @@ public final class DiagnosticsLogic {
             .append(" (experimental; host dma-heap import: ").append(snap.hostDmaheapImport ? "ok" : "no")
             .append(")\n");
         sb.append("Guest Present Sync: ").append(snap.hostNeedsGuestPresentSync ? "active" : "not needed").append('\n');
-        List<String> diagHints = detectDiagnosticHints(snap);
-        if (!diagHints.isEmpty()) {
-            sb.append("Diagnostic Hints:\n");
-            for (String hint : diagHints) {
-                sb.append("  - ").append(hint).append('\n');
-            }
-        }
 
         sb.append("\n[Security & Compatibility]\n");
         sb.append("Glycin Sandbox Disabled: ").append(snap.compatGlycinDisabled ? "yes" : "no").append('\n');
@@ -1076,17 +967,8 @@ public final class DiagnosticsLogic {
             if (!inst.guestGpuMode.isEmpty() && !inst.guestTurnip.contains("gpuMode=")) {
                 sb.append(" · gpuMode=").append(inst.guestGpuMode);
             }
-            if (!inst.guestGpuPackId.isEmpty()) {
-                sb.append(" · pack=").append(inst.guestGpuPackId);
-            }
-            if (inst.wsiCheckApplicable) {
-                sb.append(" · wsi=").append(formatWsiSentinelStatus(true, inst.missingWsiLibs));
-            }
-            if (!inst.gpuQuirkEnvKeys.isEmpty()) {
-                sb.append(" · quirkEnv=").append(String.join(",", inst.gpuQuirkEnvKeys));
-            }
-            if (!inst.gpuVariantWarning.isEmpty()) {
-                sb.append(" · variantWarn=").append(inst.gpuVariantWarning);
+            if (!inst.gpuEnvKeys.isEmpty()) {
+                sb.append(" · gpuEnv=").append(String.join(",", inst.gpuEnvKeys));
             }
             sb.append(" · apps=").append(inst.appCount >= 0 ? Integer.toString(inst.appCount) : "?")
                 .append(" · size=").append(formatBytes(inst.cachedSizeBytes))
@@ -1467,13 +1349,6 @@ public final class DiagnosticsLogic {
         if (s == null) return fallback;
         String t = s.trim();
         return t.isEmpty() ? fallback : t;
-    }
-
-    private static String shortShaPrefix(String raw) {
-        if (raw == null) return "";
-        String s = raw.trim().toLowerCase(Locale.ROOT);
-        if (s.isEmpty()) return "";
-        return s.length() > 12 ? s.substring(0, 12) : s;
     }
 
     private static List<String> sanitizeTokenList(List<String> in) {

@@ -25,11 +25,11 @@ public final class GpuProbeLogicTest {
         System.out.println("GpuProbeLogicTest: " + passed + " checks passed");
     }
 
-    private static void checkResult(Result result, Status expected, boolean trip, String error) {
+    private static void checkResult(Result result, Status expected, boolean blocks, String error) {
         check(result.status == expected, "expected " + expected + ", got " + result.status);
         check(result.ok() == (expected == Status.OK), expected + " success flag");
-        check(result.tripsBreaker() == trip, expected + " breaker policy");
-        check(result.error.equals(error), expected + " stored breaker error");
+        check(result.blocksDriver() == blocks, expected + " blocks the driver");
+        check(result.error.equals(error), expected + " stored load error");
     }
 
     private static String diagnostic(Result result) {
@@ -38,9 +38,9 @@ public final class GpuProbeLogicTest {
 
     private static void testProbeReplies() {
         String skipped = GpuProbeLogic.formatDiagnosticSummary(true, () -> {
-            throw new AssertionError("tripped SysVk breaker must prevent IPC");
+            throw new AssertionError("System Vulkan that failed to load before must prevent IPC");
         });
-        check(skipped.equals("skipped (sysvk breaker tripped)"), "stable breaker diagnostic");
+        check(skipped.equals("skipped (System Vulkan failed to load before)"), "stable skipped diagnostic");
         Result ok = GpuProbeLogic.probeReply("  dev=Mali G78\napi=1.3.1\tdrv=0xf1  ");
         checkResult(ok, Status.OK, false, "");
         check(diagnostic(ok).equals("dev=Mali G78 api=1.3.1 drv=0xf1"), "single-line summary preserves version");
@@ -150,11 +150,11 @@ public final class GpuProbeLogicTest {
         check(GpuProbeLogic.isPreflightCached(sha, sha), "verified custom SHA skips repeating IPC");
         check(!GpuProbeLogic.isPreflightCached("ab".repeat(31) + "ff", sha), "full SHA required");
         check(!GpuProbeLogic.isPreflightCached(sha, null), "removed custom verification");
-        check(!GpuProbeLogic.isPreflightCached(sha, ""), "reset breaker invalidates SHA");
+        check(!GpuProbeLogic.isPreflightCached(sha, ""), "retrying the load invalidates SHA");
         check(GpuProbeLogic.isPreflightCached("build1|0x1", "build1|0x1"), "same system driver");
         check(!GpuProbeLogic.isPreflightCached("build2|0x1", "build1|0x1"), "new OS build");
         check(!GpuProbeLogic.isPreflightCached("build1|0x2", "build1|0x1"), "new driver version");
-        check(!GpuProbeLogic.isPreflightCached("build1|0x1", ""), "reset breaker invalidates fingerprint");
+        check(!GpuProbeLogic.isPreflightCached("build1|0x1", ""), "retrying the load invalidates fingerprint");
         check(!GpuProbeLogic.isPreflightCached(null, null), "missing keys");
         check(!GpuProbeLogic.isPreflightCached("", ""), "empty keys");
         check(!GpuProbeLogic.isPreflightCached(" ", " "), "blank keys");

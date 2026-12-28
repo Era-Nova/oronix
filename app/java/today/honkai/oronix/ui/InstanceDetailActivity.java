@@ -20,9 +20,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,10 +42,9 @@ import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.gpu.GpuCatalogLogic;
 import today.honkai.oronix.gpu.GpuDeviceProbe;
-import today.honkai.oronix.gpu.GuestGpuStore;
+import today.honkai.oronix.gpu.GpuDriverStore;
 import today.honkai.oronix.gpu.TurnipActivity;
 import today.honkai.oronix.gpu.TurnipLogic;
-import today.honkai.oronix.gpu.TurnipRepo;
 import today.honkai.oronix.gpu.TurnipStore;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.TerminalActivity;
@@ -78,45 +75,9 @@ public final class InstanceDetailActivity extends OronixActivity {
     private LinearLayout appsContainer;
     private ImageView clearSearchBtn;
 
-    private static final class GpuDetailState {
-        static final GpuDetailState EMPTY = new GpuDetailState(
-            GpuCatalogLogic.ChannelMismatch.NONE, "", false, Collections.emptyList(), false);
-
-        final GpuCatalogLogic.ChannelMismatch mismatch;
-        final String mismatchSummary;
-        final boolean missingWsiLibs;
-        final List<String> missingWsiLibNames;
-        final boolean hasNix;
-
-        GpuDetailState(GpuCatalogLogic.ChannelMismatch mismatch,
-                       String mismatchSummary,
-                       boolean missingWsiLibs,
-                       List<String> missingWsiLibNames,
-                       boolean hasNix) {
-            this.mismatch = mismatch != null ? mismatch : GpuCatalogLogic.ChannelMismatch.NONE;
-            this.mismatchSummary = mismatchSummary != null ? mismatchSummary : "";
-            this.missingWsiLibs = missingWsiLibs;
-            this.missingWsiLibNames = missingWsiLibNames != null
-                ? Collections.unmodifiableList(new ArrayList<>(missingWsiLibNames))
-                : Collections.emptyList();
-            this.hasNix = hasNix;
-        }
-
-        boolean sameAs(GpuDetailState o) {
-            if (this == o) return true;
-            if (o == null) return false;
-            return mismatch.sameAs(o.mismatch)
-                && mismatchSummary.equals(o.mismatchSummary)
-                && missingWsiLibs == o.missingWsiLibs
-                && missingWsiLibNames.equals(o.missingWsiLibNames)
-                && hasNix == o.hasNix;
-        }
-    }
-
     private List<AppCatalog.LinuxApp> allApps = new ArrayList<>();
     private final Map<String, Bitmap> iconMap = new HashMap<>();
-    private GpuDetailState gpuDetailState = GpuDetailState.EMPTY;
-    private int gpuMismatchGen;
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean heroRefreshPending;
     private final Runnable pendingHeroRefresh = this::runPendingHeroRefresh;
@@ -266,7 +227,6 @@ public final class InstanceDetailActivity extends OronixActivity {
             }
         }
         refreshHero();
-        refreshGpuMismatchAsync();
         if (!AppCatalog.isCached(instanceId)) {
             iconMap.clear();
             scanApps(false);
@@ -340,9 +300,9 @@ public final class InstanceDetailActivity extends OronixActivity {
 
         UiKit.FlowLayout chips = UiKit.flowRow(this, 6, 6);
         TurnipLogic.GpuState gpuState = TurnipStore.classifyInstanceGpu(this, inst);
-        String instFam = TurnipStore.detectInstanceDriverFamily(this, inst);
+        String instKind = TurnipStore.detectInstanceDriverKind(this, inst);
         chips.addView(UiKit.clickableGpuChip(
-            this, p, TurnipLogic.gpuBadgeLabel(gpuState, instFam), running,
+            this, p, TurnipLogic.gpuBadgeLabel(gpuState, instKind), running,
             TurnipLogic.isGpuStateActionNeeded(gpuState),
             gpuState == TurnipLogic.GpuState.HOST_FAILED,
             v -> openInstanceGpuDriver(inst, gpuState)));
@@ -387,34 +347,8 @@ public final class InstanceDetailActivity extends OronixActivity {
         if (FlakeAssetSync.isRuntimeBaseMissing(this, inst)) {
             addDangerBanner(I18n.t(S.inst_runtime_missing_title), I18n.t(S.inst_runtime_missing_sub),
                 () -> installRuntimeBase(inst));
-            return;
         }
 
-        if (gpuDetailState.missingWsiLibs) {
-            String missingNames = String.join(", ", gpuDetailState.missingWsiLibNames);
-            LinearLayout wsiCard = UiKit.actionCard(this, p, p.amberStroke,
-                R.drawable.ic_shield, p.amberText,
-                I18n.t(S.turnip_wsi_missing_title),
-                I18n.t(S.turnip_wsi_missing_pill), p.amberSoft, p.amberText,
-                I18n.t(S.turnip_wsi_missing_banner_inst, missingNames),
-                I18n.t(S.turnip_wsi_update_base_btn), R.drawable.ic_refresh,
-                () -> {
-                    if (gpuDetailState.hasNix) updateManagedBase(inst);
-                    else openInstanceTurnip(inst);
-                },
-                I18n.t(S.main_set_gpu_drivers),
-                () -> openInstanceTurnip(inst));
-            heroHost.addView(wsiCard, UiKit.lpMatchWrap(this, 10, 0));
-        }
-
-        if (gpuDetailState.mismatch.hasMismatch()) {
-            boolean openHost = gpuDetailState.mismatch.kind == GpuCatalogLogic.ChannelMismatchKind.HOST_NOT_RECOMMENDED
-                || (gpuDetailState.mismatch.hostNotRecommended && !gpuDetailState.mismatch.guestNotRecommended);
-            addDangerBanner(I18n.t(S.turnip_channel_mismatch_title), gpuDetailState.mismatchSummary, () -> {
-                if (openHost) startActivity(TurnipActivity.intent(this, true, null));
-                else openInstanceTurnip(inst);
-            });
-        }
     }
 
     private void addDangerBanner(String title, String subtitle, Runnable onClick) {
@@ -430,58 +364,6 @@ public final class InstanceDetailActivity extends OronixActivity {
         banner.addView(sub);
         banner.setOnClickListener(v -> onClick.run());
         heroHost.addView(banner, UiKit.lpMatchWrap(this, 10, 0));
-    }
-
-    private void refreshGpuMismatchAsync() {
-        Instance inst = InstanceStore.find(this, instanceId);
-        if (inst == null || !"arm64-v8a".equals(InstanceProvisioner.deviceAbi())) {
-            if (!gpuDetailState.sameAs(GpuDetailState.EMPTY)) {
-                gpuDetailState = GpuDetailState.EMPTY;
-                refreshHero();
-            }
-            return;
-        }
-        final int gen = ++gpuMismatchGen;
-        final Context app = getApplicationContext();
-        AsyncActionRunner.runAsync(this, () -> {
-            String gpu = GpuDeviceProbe.probeGpuRenderer();
-            GpuCatalogLogic.CatalogV2 cat = TurnipRepo.readCachedCatalogV2(app);
-            GpuCatalogLogic.DeviceMatchResult match = GpuCatalogLogic.matchDevice(
-                cat, GpuDeviceProbe.probeV2Input(gpu));
-            String hostMode = PrefsStore.getHostGpuMode(app);
-            boolean preferSysVk = TurnipStore.shouldPreferSysVkBeforeCustomHost(app, hostMode);
-            TurnipStore.InstalledHostInfo host = preferSysVk ? null : TurnipStore.readActiveHostDriver(app);
-            String hostFam = (host != null && !host.isCustomLocal()) ? host.family : "";
-            String hostCh = (host != null && !host.isCustomLocal()) ? host.channel : "";
-
-            GuestGpuStore.InstalledPack guestPack = GuestGpuStore.resolveInstancePack(app, inst);
-            String guestFam = (guestPack != null && !guestPack.isCustomLocal()) ? guestPack.family : "";
-            String guestCh = (guestPack != null && !guestPack.isCustomLocal()) ? guestPack.channel : "";
-
-            GpuCatalogLogic.ChannelMismatch mismatch = GpuCatalogLogic.evaluateChannelMismatch(
-                cat, match, hostFam, hostCh, guestFam, guestCh);
-            String summary = mismatch.hasMismatch()
-                ? GpuCatalogLogic.formatChannelMismatchSummary(cat, mismatch) : "";
-
-            boolean hasNix = SharedNixStore.hasNix(app, inst.rootfsDir());
-            boolean missingWsi = false;
-            List<String> missingLibs = Collections.emptyList();
-            if (guestPack != null) {
-                GuestGpuStore.WsiLibCheckResult wsi = GuestGpuStore.checkInstanceWsiLibs(app, inst);
-                if (!wsi.ready) {
-                    missingWsi = true;
-                    missingLibs = wsi.missingLibs;
-                }
-            }
-            return new GpuDetailState(mismatch, summary, missingWsi, missingLibs, hasNix);
-        }, next -> {
-            if (gen != gpuMismatchGen || !isAlive()) return;
-            GpuDetailState resolved = next != null ? next : GpuDetailState.EMPTY;
-            if (!resolved.sameAs(gpuDetailState)) {
-                gpuDetailState = resolved;
-                refreshHero();
-            }
-        }, null);
     }
 
     private void scanApps(boolean force) {
@@ -720,25 +602,10 @@ public final class InstanceDetailActivity extends OronixActivity {
             }, () -> onBaseUpdated(inst, S.inst_runtime_updated));
     }
 
-    private void updateManagedBase(Instance inst) {
-        Context app = getApplicationContext();
-        AsyncActionRunner.runWithProgress(this, p, I18n.t(S.inst_base_updating), I18n.t(S.common_preparing), true,
-            I18n.t(S.inst_op_failed_short),
-            (cancel, l) -> {
-                try {
-                    InstanceProvisioner.updateManagedBase(app, inst, cancel, l);
-                } finally {
-                    UpdateHubStore.refreshSnapshotAsync(app);
-                }
-            }, () -> onBaseUpdated(inst, S.inst_base_updated), null, null);
-    }
-
     private void onBaseUpdated(Instance inst, int toastRes) {
         AppCatalog.invalidate(inst.id);
         iconMap.clear();
-        gpuDetailState = GpuDetailState.EMPTY;
         refreshHero();
-        refreshGpuMismatchAsync();
         scanApps(true);
         Toast.makeText(this, I18n.t(toastRes), Toast.LENGTH_SHORT).show();
     }
@@ -770,11 +637,7 @@ public final class InstanceDetailActivity extends OronixActivity {
             finish();
             return;
         }
-        if (req == REQ_IMPORT_TURNIP && res == RESULT_OK) {
-            gpuDetailState = GpuDetailState.EMPTY;
-            refreshHero();
-            refreshGpuMismatchAsync();
-        }
+        if (req == REQ_IMPORT_TURNIP && res == RESULT_OK) refreshHero();
     }
 
     private void openStoragePermissionSettings() {
