@@ -147,7 +147,7 @@ public final class TemplateLogicTest {
         TemplateLogic.TemplateSpec minEn = BuiltinTemplates.buildMinimal();
         check(BuiltinTemplates.ID_MINIMAL.equals(minEn.id)
             && "Oronix".equals(minEn.author)
-            && minEn.packages.isEmpty() && minEn.channelPackage.isEmpty()
+            && minEn.packages.isEmpty()
             && minEn.customApps.isEmpty() && minEn.appOverrides.isEmpty()
             && !minEn.hasAnythingToApply() && !minEn.hasPortableSettings()
             && !minEn.hasBaseInstanceSettings() && !minEn.hasAppCustomizations()
@@ -173,8 +173,9 @@ public final class TemplateLogicTest {
             check(expectedIds.get(i).equals(en.id) && en.id.equals(zh.id), "template order & id: " + expectedIds.get(i));
             check(en.official && "Oronix".equals(en.author)
                 && TemplateSourceLogic.OFFICIAL_SOURCE_ID.equals(en.sourceId)
-                && en.packages.isEmpty() && en.channelPackage.startsWith("preset-")
-                && en.channelPackage.equals(zh.channelPackage) && en.hasAnythingToApply(),
+                && en.packages.size() == 1 && en.packages.get(0).isChannel()
+                && en.packages.get(0).attr.startsWith("preset-")
+                && en.packages.get(0).attr.equals(zh.packages.get(0).attr) && en.hasAnythingToApply(),
                 "official template installs one packages-channel attribute: " + en.id);
             check(!en.name.isEmpty() && !zh.name.isEmpty() && !en.name.equals(zh.name),
                 "bilingual name resolved: " + en.id);

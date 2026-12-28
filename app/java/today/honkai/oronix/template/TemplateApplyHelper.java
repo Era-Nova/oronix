@@ -65,6 +65,8 @@ public final class TemplateApplyHelper {
         final NixStoreLogic.SourceSpec spec;
         final NixStoreLogic.SourceState src;
         final NixStoreLogic.DryRunPlan plan;
+        /** The packages-channel item a channel package installs by store path. */
+        final ChannelLogic.Package channel;
         final boolean requiresUnfreeConsent;
         final int status;
         final String note;
@@ -72,10 +74,17 @@ public final class TemplateApplyHelper {
         PreflightItem(TemplateLogic.TemplatePkg pkg, NixStoreLogic.SourceSpec spec,
                       NixStoreLogic.SourceState src, NixStoreLogic.DryRunPlan plan,
                       boolean requiresUnfreeConsent, int status, String note) {
+            this(pkg, spec, src, plan, null, requiresUnfreeConsent, status, note);
+        }
+
+        PreflightItem(TemplateLogic.TemplatePkg pkg, NixStoreLogic.SourceSpec spec,
+                      NixStoreLogic.SourceState src, NixStoreLogic.DryRunPlan plan, ChannelLogic.Package channel,
+                      boolean requiresUnfreeConsent, int status, String note) {
             this.pkg = pkg;
             this.spec = spec;
             this.src = src;
             this.plan = plan;
+            this.channel = channel;
             this.requiresUnfreeConsent = requiresUnfreeConsent;
             this.status = status;
             this.note = note != null ? note : "";
@@ -415,14 +424,6 @@ public final class TemplateApplyHelper {
                                             TemplateLogic.TemplateSpec template, boolean isNewInstance,
                                             Consumer<Boolean> done) {
         Context app = act.getApplicationContext();
-        if (!template.channelPackage.isEmpty()) {
-            if (isNewInstance) {
-                installChannelTemplate(act, p, inst, template, done);
-            } else {
-                confirmChannelTemplate(act, p, inst, template, done);
-            }
-            return;
-        }
         if (template.packages.isEmpty()) {
             if (isNewInstance) {
                 boolean applyBase = template.hasBaseInstanceSettings();
@@ -445,51 +446,23 @@ public final class TemplateApplyHelper {
         startPreflight(act, p, inst, template, isNewInstance, settingsApplied, done);
     }
 
-    private static void confirmChannelTemplate(Activity act, UiKit.Palette p, Instance inst,
-                                               TemplateLogic.TemplateSpec template, Consumer<Boolean> done) {
-        TextView tv = UiKit.text(act, I18n.t(S.tapply_channel_confirm_msg,
-            template.channelPackage, describePortableSettings(template)),
-            14f, p.textSecondary, UiKit.SANS);
-        tv.setLineSpacing(dp(act, 3), 1f);
-        UiKit.StyledDialog sd = UiKit.styledDialog(act, p, I18n.t(S.tapply_confirm_title), tv);
-        sd.dialog.setCancelable(false);
-        sd.addAction(I18n.t(S.common_cancel), p.surfaceMuted, p.textSecondary, p.surfacePressed, () -> {
-            sd.dismiss();
-            done.accept(false);
-        });
-        sd.addAction(I18n.t(S.tapply_start_install), p.accentSoft, p.accentText, p.accentPressed, () -> {
-            sd.dismiss();
-            installChannelTemplate(act, p, inst, template, done);
-        });
-        sd.show();
-    }
-
-    /** Applies the template's instance settings, installs its channel package, then its app settings. */
-    private static void installChannelTemplate(Activity act, UiKit.Palette p, Instance inst,
-                                               TemplateLogic.TemplateSpec template, Consumer<Boolean> done) {
-        Context app = act.getApplicationContext();
-        boolean baseApplied = template.hasBaseInstanceSettings() && applyBaseInstanceSettings(app, inst, template);
-        AsyncActionRunner.runWithProgress(act, p, I18n.t(S.tapply_applying_title), null, true,
-            I18n.t(S.tapply_install_failed),
-            (cancel, progress) -> NixStoreRepo.installStorePath(app, inst, ChannelLogic.PACKAGES.sourceId(),
-                channelPackage(app, template.channelPackage), null, cancel, line -> progress.onStage(line, 0)),
-            installed -> {
-                applyAppCustomizations(app, inst, template);
-                Toast.makeText(act, I18n.t(S.tapply_auto_done_toast, template.name), Toast.LENGTH_SHORT).show();
-                done.accept(true);
-            },
-            () -> done.accept(baseApplied),
-            err -> {
-                AsyncActionRunner.showError(act, p, I18n.t(S.tapply_install_failed), err);
-                done.accept(baseApplied);
-            });
-    }
-
-    private static ChannelLogic.Package channelPackage(Context app, String attr) throws IOException {
-        ChannelStore.Channel channel = SharedNixStore.channel(app, ChannelLogic.PACKAGES).current();
-        ChannelLogic.Package pkg = channel != null ? channel.pkg(attr) : null;
-        if (pkg == null) throw new IOException(I18n.t(S.tapply_channel_pkg_missing, attr));
-        return pkg;
+    /** A packages-channel item is ready to install by path; one with a {@code drv} builds locally as unfree. */
+    private static PreflightItem channelPreflight(Context app, TemplateLogic.TemplatePkg pkg) {
+        ChannelLogic.Package item;
+        try {
+            ChannelStore.Channel channel = SharedNixStore.channel(app, ChannelLogic.PACKAGES).current();
+            item = channel != null ? channel.pkg(pkg.attr) : null;
+        } catch (IOException e) {
+            return new PreflightItem(pkg, null, null, null, false, STATUS_ERROR, e.getMessage());
+        }
+        if (item == null) {
+            return new PreflightItem(pkg, null, null, null, false, STATUS_ERROR,
+                I18n.t(S.tapply_channel_pkg_missing, pkg.attr));
+        }
+        if (item.drv.isEmpty()) {
+            return new PreflightItem(pkg, null, null, null, item, false, STATUS_READY, item.version);
+        }
+        return new PreflightItem(pkg, null, null, null, item, true, STATUS_UNFREE, I18n.t(S.store_channel_unfree_note));
     }
 
     private static void confirmAndApplySettingsOnly(Activity act, UiKit.Palette p, Instance inst,
@@ -708,6 +681,10 @@ public final class TemplateApplyHelper {
                         }
                     });
 
+                    if (pkg.isChannel()) {
+                        items.add(channelPreflight(app, pkg));
+                        continue;
+                    }
                     NixStoreLogic.SourceSpec spec = sourceById.get(pkg.sourceId);
                     if (spec == null) {
                         items.add(new PreflightItem(pkg, null, null, null, false, STATUS_ERROR,
@@ -878,7 +855,8 @@ public final class TemplateApplyHelper {
             head.addView(UiKit.pill(act, pillLbl, pillBg, pillFg, 0, 20, 10.5f, 999f));
             row.addView(head);
 
-            String srcNote = NixStoreLogic.DEFAULT_SOURCE_ID.equals(it.pkg.sourceId) ? "" : ("[" + it.pkg.sourceId + "] ");
+            String srcNote = NixStoreLogic.DEFAULT_SOURCE_ID.equals(it.pkg.sourceId) ? ""
+                : "[" + (it.pkg.isChannel() ? I18n.t(S.store_channel_source) : it.pkg.sourceId) + "] ";
             TextView subTv = UiKit.text(act, srcNote + it.note, 12f,
                 (it.status == STATUS_ERROR || it.status == STATUS_NEEDS_BUILD) ? p.danger : p.textSecondary, UiKit.SANS);
             subTv.setPadding(0, dp(act, 3), 0, 0);
@@ -1066,6 +1044,12 @@ public final class TemplateApplyHelper {
                     }
                 });
                 try {
+                    if (it.channel != null) {
+                        NixStoreRepo.installStorePath(app, inst, ChannelLogic.PACKAGES.sourceId(), it.channel,
+                            null, cancel, onStepLine);
+                        succeeded.add(it.pkg.attr);
+                        continue;
+                    }
                     NixStoreLogic.SourceState effSrc = it.src;
                     NixStoreLogic.DryRunPlan effPlan = it.plan;
                     String flakeRef = NixStoreRepo.resolveFlakeRef(app, it.spec, effSrc);

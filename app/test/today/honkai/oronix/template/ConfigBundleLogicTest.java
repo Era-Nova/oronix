@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import today.honkai.oronix.I18n;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.input.KeybindingLogic;
@@ -64,15 +65,15 @@ public final class ConfigBundleLogicTest {
         testDangerousEnvHardBlocking();
         testSensitiveRiskReportAndTemplateSpecConversion();
         testSyncUrlNormalizationAndSsrfRejection();
-        testLegacyRawPresetCompatibility();
+        testFormatlessJsonRejected();
         testMalformedAndOversizedRejection();
         testFilenameAndLabelHelpers();
         testCrossStageIntegration();
-        testUpdatePrefsRoundTripAndLegacyCompat();
+        testUpdatePrefsRoundTrip();
         testGuestGpuModeBundlePortability();
         testGoldenFull57ScalarsByteExact();
         testGoldenScalarEdgeCasesNormalizationAndWarnings();
-        testLegacyAquicastBackupMigrationAndImportOptions();
+        testImportOptionsDefaults();
         testScalarTableInvariantsAndPrefsStoreCrossCheck();
 
         System.out.println("ConfigBundleLogicTest: ALL " + passed + " CHECKS PASSED");
@@ -128,7 +129,7 @@ public final class ConfigBundleLogicTest {
         b.instance = ib;
 
         String json = ConfigBundleLogic.serialize(b);
-        check(json.contains("\"schemaVersion\": 1"), "share JSON has schemaVersion 1");
+        check(json.contains("\"schemaVersion\": 2"), "share JSON has schemaVersion 2");
         check(json.contains("\"format\": \"oronix-config\""), "share JSON has format");
         check(json.contains("\"kind\": \"instance\""), "share JSON has kind instance");
         check(!json.contains("127.0.0.1:7890"), "share JSON strips proxy");
@@ -136,7 +137,7 @@ public final class ConfigBundleLogicTest {
         check(!json.contains("/opt/custom/icd.json"), "share JSON strips vkIcd");
 
         ConfigBundleLogic.ConfigBundle parsed = ConfigBundleLogic.parseJson(json, false);
-        check(parsed.isInstance() && !parsed.isBackup() && !parsed.legacyRawPreset, "parsed kind is instance");
+        check(parsed.isInstance() && !parsed.isBackup(), "parsed kind is instance");
         check(parsed.exportedAtMs == 1766654400000L && "0.5.6".equals(parsed.appVersion), "metadata preserved");
         ConfigBundleLogic.InstanceBundle pi = parsed.instance;
         check(pi != null, "parsed instance non-null");
@@ -168,7 +169,7 @@ public final class ConfigBundleLogicTest {
 
         /* Even if a hostile share JSON manually inserts proxy/binds/vkIcd, parseJson strips them in instance kind! */
         String hostileShare = "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"instance\",\n"
             + "  \"name\": \"Hostile\",\n"
@@ -335,7 +336,7 @@ public final class ConfigBundleLogicTest {
 
         /* Verify spoofed builtin cache URL/key is rejected and pinned back to official Honkai Cachix */
         String spoofJson = "{\n"
-            + "  \"schemaVersion\": 1, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
+            + "  \"schemaVersion\": 2, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
             + "    \"networkAndMirrors\": {\n"
             + "      \"extraCaches\": [{\n"
@@ -357,7 +358,7 @@ public final class ConfigBundleLogicTest {
 
     private static void testDangerousEnvHardBlocking() throws Exception {
         String malicious = "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"instance\",\n"
             + "  \"name\": \"Untrusted\",\n"
@@ -531,28 +532,11 @@ public final class ConfigBundleLogicTest {
         }
     }
 
-    private static void testLegacyRawPresetCompatibility() throws Exception {
-        String rawPreset = "{\n"
-            + "  \"id\": \"starter-desktop\",\n"
-            + "  \"name\": { \"en\": \"Starter Desktop\", \"zh-CN\": \"桌面入门套件\" },\n"
-            + "  \"description\": { \"en\": \"Starter desc\", \"zh-CN\": \"入门说明\" },\n"
-            + "  \"suggestedName\": \"Starter\",\n"
-            + "  \"packages\": [{ \"sourceId\": \"nixos-unstable\", \"attr\": \"foot\" }],\n"
-            + "  \"instance\": { \"zink\": true },\n"
-            + "  \"customApps\": [{ \"key\": \"builtin:vkcube\", \"name\": \"vkcube\", \"exec\": \"vkcube --wsi wayland\" }]\n"
-            + "}";
-        ConfigBundleLogic.ConfigBundle en = ConfigBundleLogic.parseJson(rawPreset, false);
-        ConfigBundleLogic.ConfigBundle zh = ConfigBundleLogic.parseJson(rawPreset, true);
-        check(en.isInstance() && en.legacyRawPreset && "Starter Desktop".equals(en.instance.name),
-            "raw preset parsed in English with legacyRawPreset=true");
-        check(zh.isInstance() && zh.legacyRawPreset && "桌面入门套件".equals(zh.instance.name)
-            && "入门说明".equals(zh.instance.description), "raw preset parsed in Chinese");
-        check(en.instance.packages.size() == 1 && en.instance.customApps.size() == 1
-            && Boolean.TRUE.equals(en.instance.zink), "raw preset fields preserved");
-
-        /* Multi-preset catalog must be rejected as a config bundle */
-        expectParseFail("{\"schemaVersion\": 1, \"flakeRepo\": \"github:qrzbing/oronix-packages\", \"presets\": [{}]}",
-            "catalog index rejected");
+    private static void testFormatlessJsonRejected() {
+        expectParseFail("{\"name\":\"Starter\",\"packages\":[{\"sourceId\":\"nixos-unstable\",\"attr\":\"foot\"}]}",
+            "standalone preset JSON without format rejected");
+        expectParseFail("{\"schemaVersion\":2,\"kind\":\"backup\",\"globalSettings\":{\"networkAndMirrors\":{\"mirror\":\"tuna\"}}}",
+            "backup without format rejected");
     }
 
     private static void testMalformedAndOversizedRejection() {
@@ -561,22 +545,22 @@ public final class ConfigBundleLogicTest {
         expectParseFail("   \n\t ", "blank JSON rejected");
         expectParseFail("[]", "array root rejected");
         expectParseFail("{ bad", "malformed JSON rejected");
-        expectParseFail("{\"schemaVersion\":1,\"format\":\"oronix-config\",\"kind\":\"instance\",\"packages\":[]} trailing",
+        expectParseFail("{\"schemaVersion\":2,\"format\":\"oronix-config\",\"kind\":\"instance\",\"packages\":[]} trailing",
             "trailing garbage rejected");
-        expectParseFail("{\"schemaVersion\":1,\"format\":\"other-app\",\"kind\":\"instance\",\"packages\":[]}",
+        expectParseFail("{\"schemaVersion\":2,\"format\":\"other-app\",\"kind\":\"instance\",\"packages\":[]}",
             "wrong format rejected");
-        expectParseFail("{\"schemaVersion\":2,\"format\":\"oronix-config\",\"kind\":\"instance\",\"packages\":[]}",
-            "unsupported schemaVersion 2 rejected");
-        expectParseFail("{\"schemaVersion\":1,\"format\":\"oronix-config\",\"kind\":\"unknown\",\"packages\":[]}",
+        expectParseFail("{\"schemaVersion\":1,\"format\":\"oronix-config\",\"kind\":\"instance\",\"packages\":[{\"attr\":\"foot\"}]}",
+            "schemaVersion 1 bundle rejected");
+        expectParseFail("{\"schemaVersion\":2,\"format\":\"oronix-config\",\"kind\":\"unknown\",\"packages\":[]}",
             "invalid kind rejected");
-        expectParseFail("{\"schemaVersion\":1,\"format\":\"oronix-config\",\"kind\":\"backup\",\"globalSettings\":{},\"instances\":[]}",
+        expectParseFail("{\"schemaVersion\":2,\"format\":\"oronix-config\",\"kind\":\"backup\",\"globalSettings\":{},\"instances\":[]}",
             "empty backup rejected");
-        expectParseFail("{\"schemaVersion\":1,\"format\":\"oronix-config\",\"kind\":\"instance\",\"packages\":[]}",
+        expectParseFail("{\"schemaVersion\":2,\"format\":\"oronix-config\",\"kind\":\"instance\",\"packages\":[]}",
             "empty instance rejected");
 
         /* > 2 MiB JSON rejected */
         StringBuilder huge = new StringBuilder(ConfigBundleLogic.MAX_BUNDLE_BYTES + 128);
-        huge.append("{\"schemaVersion\":1,\"format\":\"oronix-config\",\"kind\":\"instance\",\"name\":\"");
+        huge.append("{\"schemaVersion\":2,\"format\":\"oronix-config\",\"kind\":\"instance\",\"name\":\"");
         while (huge.length() <= ConfigBundleLogic.MAX_BUNDLE_BYTES + 32) huge.append('a');
         huge.append("\"}");
         expectParseFail(huge.toString(), "oversized (>2 MiB) JSON rejected");
@@ -607,6 +591,7 @@ public final class ConfigBundleLogicTest {
         ib.name = "CustomPkgBox";
         ib.packages.add(new TemplateLogic.TemplatePkg("nixos-unstable", "box64", false));
         ib.packages.add(new TemplateLogic.TemplatePkg("my-flake", "my-tool", false));
+        ib.packages.add(new TemplateLogic.TemplatePkg(ChannelLogic.PACKAGES.sourceId(), "preset-kde", false));
         b.instances.add(ib);
 
         String json = ConfigBundleLogic.serialize(b);
@@ -628,20 +613,19 @@ public final class ConfigBundleLogicTest {
         TemplateLogic.TemplateSpec specOff = ConfigBundleLogic.toTemplateSpec(
             parsed.instances.get(0), optsOff, Collections.singleton("my-flake"));
         check(!specOff.official, "config-import spec sets official=false");
-        check(specOff.packages.size() == 1 && "box64".equals(specOff.packages.get(0).attr),
-            "without allowNetworkAndSources, only builtin pkgs kept");
+        check(specOff.packages.size() == 2 && "box64".equals(specOff.packages.get(0).attr)
+            && specOff.packages.get(1).isChannel() && "preset-kde".equals(specOff.packages.get(1).attr),
+            "without allowNetworkAndSources, nixpkgs and packages-channel pkgs kept");
 
         ConfigBundleLogic.ImportOptions optsOn = new ConfigBundleLogic.ImportOptions();
         optsOn.allowNetworkAndSources = true;
         TemplateLogic.TemplateSpec specOn = ConfigBundleLogic.toTemplateSpec(
             parsed.instances.get(0), optsOn, Collections.singleton("my-flake"));
-        check(specOn.packages.size() == 2 && "my-flake".equals(specOn.packages.get(1).sourceId),
+        check(specOn.packages.size() == 3 && "my-flake".equals(specOn.packages.get(1).sourceId),
             "with allowNetworkAndSources, known custom Nix source package restored");
     }
 
-    private static void testUpdatePrefsRoundTripAndLegacyCompat() throws Exception {
-        check(ConfigBundleLogic.SCHEMA_VERSION == 1, "SCHEMA_VERSION remains 1");
-
+    private static void testUpdatePrefsRoundTrip() throws Exception {
         /* 1. All boolean combinations + partial presence round-trip cleanly as Safe fields */
         Boolean[][] pairs = {
             { Boolean.TRUE, Boolean.TRUE },
@@ -666,7 +650,7 @@ public final class ConfigBundleLogicTest {
                 "default ImportOptions applies safe networkAndMirrors while keeping sensitive opt-in false #" + i);
 
             String json = ConfigBundleLogic.serialize(b);
-            check(json.contains("\"schemaVersion\": 1"), "serialized schemaVersion == 1 #" + i);
+            check(json.contains("\"schemaVersion\": 2"), "serialized schemaVersion == 1 #" + i);
             check(!json.contains("skippedVersions") && !json.contains("lastUpdateCheckMs"),
                 "ephemeral update state never serialized #" + i);
 
@@ -678,9 +662,9 @@ public final class ConfigBundleLogicTest {
                 "autoCheckUpdates / updatesWifiOnly round-tripped #" + i);
         }
 
-        /* 2. Legacy v1 backup JSON omitting both fields parses cleanly with null values; unknown machine-local keys ignored */
-        String legacyV1Json = "{\n"
-            + "  \"schemaVersion\": 1,\n"
+        /* 2. A backup omitting both fields parses cleanly with null values; unknown machine-local keys ignored */
+        String sparseJson = "{\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -693,21 +677,19 @@ public final class ConfigBundleLogicTest {
             + "  },\n"
             + "  \"instances\": []\n"
             + "}";
-        ConfigBundleLogic.ConfigBundle legacy = ConfigBundleLogic.parseJson(legacyV1Json, false);
-        check("tuna".equals(legacy.globalSettings.getString("mirror"))
-            && Boolean.TRUE.equals(legacy.globalSettings.getBool("syncMirrors"))
-            && legacy.globalSettings.getBool("autoCheckUpdates") == null
-            && legacy.globalSettings.getBool("updatesWifiOnly") == null,
-            "legacy v1 backup without update prefs parses with null autoCheckUpdates/updatesWifiOnly");
-        String reser = ConfigBundleLogic.serialize(legacy);
+        ConfigBundleLogic.ConfigBundle sparse = ConfigBundleLogic.parseJson(sparseJson, false);
+        check("tuna".equals(sparse.globalSettings.getString("mirror"))
+            && Boolean.TRUE.equals(sparse.globalSettings.getBool("syncMirrors"))
+            && sparse.globalSettings.getBool("autoCheckUpdates") == null
+            && sparse.globalSettings.getBool("updatesWifiOnly") == null,
+            "backup without update prefs parses with null autoCheckUpdates/updatesWifiOnly");
+        String reser = ConfigBundleLogic.serialize(sparse);
         check(!reser.contains("autoCheckUpdates") && !reser.contains("updatesWifiOnly")
             && !reser.contains("skippedVersions") && !reser.contains("lastUpdateCheckMs"),
             "null update prefs and ignored machine-local keys are omitted from serialization");
     }
 
     private static void testGuestGpuModeBundlePortability() throws Exception {
-        check(ConfigBundleLogic.SCHEMA_VERSION == 1, "SCHEMA_VERSION stays 1 with guestGpuMode");
-
         /* 1. Table-driven round-trip across instance (share) and backup modes */
         String[][] cases = {
             { "default", "default", "true" },
@@ -779,7 +761,7 @@ public final class ConfigBundleLogicTest {
 
         /* 2. Parsing hand-crafted JSON with "pinned" normalizes to "default" in both instance and backup parsers */
         String handInstance = "{\n"
-            + "  \"schemaVersion\": 1, \"format\": \"oronix-config\", \"kind\": \"instance\",\n"
+            + "  \"schemaVersion\": 2, \"format\": \"oronix-config\", \"kind\": \"instance\",\n"
             + "  \"name\": \"PinnedShare\",\n"
             + "  \"instance\": { \"guestGpuMode\": \"pinned\" }\n"
             + "}";
@@ -788,7 +770,7 @@ public final class ConfigBundleLogicTest {
             "instance parser normalizes pinned -> default and accepts guestGpuMode as sole setting");
 
         String handBackup = "{\n"
-            + "  \"schemaVersion\": 1, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
+            + "  \"schemaVersion\": 2, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {},\n"
             + "  \"instances\": [\n"
             + "    { \"name\": \"A\", \"instance\": { \"guestGpuMode\": \"PINNED\" } },\n"
@@ -809,9 +791,9 @@ public final class ConfigBundleLogicTest {
         check(!reserD.contains("\"pinned\"") && !reserD.contains("\"invalid\""),
             "re-serialized backup never emits pinned or invalid guestGpuMode");
 
-        /* 3. Machine-local guestGpuPackId in untrusted/legacy JSON is safely ignored and never re-serialized */
+        /* 3. Machine-local guestGpuPackId in untrusted JSON is safely ignored and never re-serialized */
         String withPackId = "{\n"
-            + "  \"schemaVersion\": 1, \"format\": \"oronix-config\", \"kind\": \"instance\",\n"
+            + "  \"schemaVersion\": 2, \"format\": \"oronix-config\", \"kind\": \"instance\",\n"
             + "  \"name\": \"WithLocalPackId\",\n"
             + "  \"instance\": { \"guestGpuMode\": \"pinned\", \"guestGpuPackId\": \"../etc/passwd\" }\n"
             + "}";
@@ -895,7 +877,7 @@ public final class ConfigBundleLogicTest {
 
         String expectedJson =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"exportedAtMs\": 1766654600000,\n"
@@ -1025,7 +1007,7 @@ public final class ConfigBundleLogicTest {
 
         String expectedEmptyOmit =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -1058,7 +1040,7 @@ public final class ConfigBundleLogicTest {
 
         String expectedInvalidOmit =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -1087,7 +1069,7 @@ public final class ConfigBundleLogicTest {
 
         String expectedHighClamp =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -1117,7 +1099,7 @@ public final class ConfigBundleLogicTest {
 
         String expectedLowClamp =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -1141,7 +1123,7 @@ public final class ConfigBundleLogicTest {
 
         String expectedNonFinite =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -1159,7 +1141,7 @@ public final class ConfigBundleLogicTest {
         /* Parse out-of-range JSON + wrong-typed tokens + invalid bind lines recording blockedWarnings */
         String rawEdgeJson =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -1204,7 +1186,7 @@ public final class ConfigBundleLogicTest {
 
         String expectedParsedEdge =
             "{\n"
-            + "  \"schemaVersion\": 1,\n"
+            + "  \"schemaVersion\": 2,\n"
             + "  \"format\": \"oronix-config\",\n"
             + "  \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
@@ -1228,141 +1210,8 @@ public final class ConfigBundleLogicTest {
             "parsed edge-case backup re-serializes to byte-exact normalized JSON");
     }
 
-    private static void testLegacyAquicastBackupMigrationAndImportOptions() throws Exception {
-        /* 1. Legacy v1 backup with castCodec/castResCap in displayAndInput and castAllow* in networkSensitive */
-        String legacyWithNetSens =
-            "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"format\": \"oronix-config\",\n"
-            + "  \"kind\": \"backup\",\n"
-            + "  \"globalSettings\": {\n"
-            + "    \"displayAndInput\": {\n"
-            + "      \"theme\": \"dark\",\n"
-            + "      \"castCodec\": \"hevc\",\n"
-            + "      \"castResCap\": \"4k\",\n"
-            + "      \"touchMode\": \"trackpad\"\n"
-            + "    },\n"
-            + "    \"networkAndMirrors\": {\n"
-            + "      \"mirror\": \"tuna\",\n"
-            + "      \"syncMirrors\": false\n"
-            + "    },\n"
-            + "    \"networkSensitive\": {\n"
-            + "      \"castAllowRemoteProxy\": true,\n"
-            + "      \"castAllowLanHttp\": true,\n"
-            + "      \"castAllowLanLauncher\": true\n"
-            + "    },\n"
-            + "    \"gpuAndSystem\": {\n"
-            + "      \"zink\": false\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"instances\": []\n"
-            + "}\n";
-        ConfigBundleLogic.ConfigBundle parsedNetSens = ConfigBundleLogic.parseJson(legacyWithNetSens, false);
-        check("dark".equals(parsedNetSens.globalSettings.getString("theme"))
-            && "trackpad".equals(parsedNetSens.globalSettings.getString("touchMode"))
-            && "tuna".equals(parsedNetSens.globalSettings.getString("mirror"))
-            && Boolean.FALSE.equals(parsedNetSens.globalSettings.getBool("syncMirrors"))
-            && Boolean.FALSE.equals(parsedNetSens.globalSettings.getBool("zink")),
-            "legacy v1 backup with castCodec/castResCap and networkSensitive preserves all non-cast keys");
-        check(parsedNetSens.globalSettings.hasDisplayAndInput()
-            && parsedNetSens.globalSettings.hasNetworkAndMirrors()
-            && parsedNetSens.globalSettings.hasGpuAndSystem()
-            && !parsedNetSens.globalSettings.hasNetworkSensitive(),
-            "retired networkSensitive block does not mark hasNetworkSensitive()");
-        ConfigBundleLogic.ImportRiskReport netSensRisks = ConfigBundleLogic.inspectRisks(parsedNetSens);
-        check(!netSensRisks.hasSensitiveItems() && netSensRisks.networkAndSources.isEmpty(),
-            "legacy v1 backup with networkSensitive produces zero Aquicast risk items");
-        String reserNetSens = ConfigBundleLogic.serialize(parsedNetSens);
-        check(!reserNetSens.contains("castCodec") && !reserNetSens.contains("castResCap")
-            && !reserNetSens.contains("castAllow") && !reserNetSens.contains("networkSensitive")
-            && !reserNetSens.toLowerCase(Locale.ROOT).contains("aquicast"),
-            "re-exported legacy v1 backup strips all retired cast keys and networkSensitive");
-
-        ConfigBundleLogic.ImportOptions netSensOpts = ConfigBundleLogic.ImportOptions.defaultFor(parsedNetSens);
-        check(netSensOpts.applyDisplayAndInput && netSensOpts.applyNetworkAndMirrors && netSensOpts.applyGpuAndSystem
-            && !netSensOpts.allowCustomApps && !netSensOpts.allowExtraEnvAndArgs
-            && !netSensOpts.allowNetworkAndSources && !netSensOpts.allowHostBindsAndIcd,
-            "ImportOptions.defaultFor enables safe categories and leaves all sensitive opt-ins false");
-
-        /* 2. Legacy v1 backup with castAllow* placed directly inside networkAndMirrors */
-        String legacyInNetJson =
-            "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"format\": \"oronix-config\",\n"
-            + "  \"kind\": \"backup\",\n"
-            + "  \"globalSettings\": {\n"
-            + "    \"networkAndMirrors\": {\n"
-            + "      \"mirror\": \"tuna\",\n"
-            + "      \"castAllowRemoteProxy\": true,\n"
-            + "      \"castAllowLanHttp\": false,\n"
-            + "      \"castAllowLanLauncher\": true\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"instances\": []\n"
-            + "}\n";
-        ConfigBundleLogic.ConfigBundle parsedLegacyInNet = ConfigBundleLogic.parseJson(legacyInNetJson, false);
-        check("tuna".equals(parsedLegacyInNet.globalSettings.getString("mirror"))
-            && parsedLegacyInNet.globalSettings.hasNetworkAndMirrors()
-            && !parsedLegacyInNet.globalSettings.hasNetworkSensitive(),
-            "legacy castAllow* inside networkAndMirrors skipped cleanly with non-cast keys intact");
-        ConfigBundleLogic.ImportRiskReport legacyInNetRisk = ConfigBundleLogic.inspectRisks(parsedLegacyInNet);
-        check(!legacyInNetRisk.hasSensitiveItems() && legacyInNetRisk.networkAndSources.isEmpty(),
-            "legacy castAllow* inside networkAndMirrors triggers zero sensitive risks");
-        ConfigBundleLogic.ImportOptions legacyOpts = ConfigBundleLogic.ImportOptions.defaultFor(parsedLegacyInNet);
-        check(!legacyOpts.applyDisplayAndInput && legacyOpts.applyNetworkAndMirrors
-            && !legacyOpts.applyGpuAndSystem && !legacyOpts.allowNetworkAndSources,
-            "ImportOptions.defaultFor enables only applyNetworkAndMirrors for network-only migrated backup");
-        String expectedCleanNet =
-            "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"format\": \"oronix-config\",\n"
-            + "  \"kind\": \"backup\",\n"
-            + "  \"globalSettings\": {\n"
-            + "    \"networkAndMirrors\": {\n"
-            + "      \"mirror\": \"tuna\"\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"instances\": []\n"
-            + "}\n";
-        checkExact(expectedCleanNet, ConfigBundleLogic.serialize(parsedLegacyInNet),
-            "re-exported migrated networkAndMirrors backup drops all legacy castAllow* keys byte-exact");
-
-        /* 3. Cast-only legacy v1 backup becomes empty after skipping retired keys and throws IOException */
-        String castOnlyNetworkSens =
-            "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"format\": \"oronix-config\",\n"
-            + "  \"kind\": \"backup\",\n"
-            + "  \"globalSettings\": {\n"
-            + "    \"networkSensitive\": {\n"
-            + "      \"castAllowRemoteProxy\": true,\n"
-            + "      \"castAllowLanHttp\": false,\n"
-            + "      \"castAllowLanLauncher\": true\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"instances\": []\n"
-            + "}\n";
-        expectParseFail(castOnlyNetworkSens, "cast-only networkSensitive backup throws IOException");
-
-        String castOnlyMixed =
-            "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"format\": \"oronix-config\",\n"
-            + "  \"kind\": \"backup\",\n"
-            + "  \"globalSettings\": {\n"
-            + "    \"displayAndInput\": {\n"
-            + "      \"castCodec\": \"hevc\",\n"
-            + "      \"castResCap\": \"4k\"\n"
-            + "    },\n"
-            + "    \"networkAndMirrors\": {\n"
-            + "      \"castAllowLanHttp\": true\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"instances\": []\n"
-            + "}\n";
-        expectParseFail(castOnlyMixed, "cast-only mixed display/network backup throws IOException");
-
-        /* 4. ImportOptions.defaultFor on null and instance bundles always returns all-false */
+    private static void testImportOptionsDefaults() {
+        /* ImportOptions.defaultFor on null and instance bundles always returns all-false */
         ConfigBundleLogic.ImportOptions nullOpts = ConfigBundleLogic.ImportOptions.defaultFor(null);
         check(!nullOpts.applyDisplayAndInput && !nullOpts.applyNetworkAndMirrors && !nullOpts.applyGpuAndSystem
             && !nullOpts.allowCustomApps && !nullOpts.allowExtraEnvAndArgs
@@ -1539,7 +1388,7 @@ public final class ConfigBundleLogicTest {
             check(!ConfigBundleLogic.SCALAR_BY_KEY.containsKey(pk), "ConfigBundleLogic excludes " + pk + " from SCALAR_BY_KEY");
         }
         String hostilePrivacyJson = "{\n"
-            + "  \"schemaVersion\": 1, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
+            + "  \"schemaVersion\": 2, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
             + "  \"globalSettings\": {\n"
             + "    \"displayAndInput\": {\n"
             + "      \"theme\": \"dark\",\n"

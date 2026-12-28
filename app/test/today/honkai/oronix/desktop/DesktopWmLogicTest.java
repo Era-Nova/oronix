@@ -1,7 +1,5 @@
 package today.honkai.oronix.desktop;
 
-import today.honkai.oronix.template.ConfigBundleLogic;
-
 public final class DesktopWmLogicTest {
     private static int passed = 0;
 
@@ -22,7 +20,6 @@ public final class DesktopWmLogicTest {
         testBuildLaunchCommand();
         testCrashBackoff();
         testProtocolHelpers();
-        testConfigBundleDesktopWm();
         System.out.println("DesktopWmLogicTest: " + passed + " checks passed");
     }
 
@@ -123,17 +120,5 @@ public final class DesktopWmLogicTest {
             DesktopWmLogic.WIN_FLAG_X11 | DesktopWmLogic.WIN_FLAG_MODAL
                 | DesktopWmLogic.WIN_FLAG_DECO_BOUND | DesktopWmLogic.WIN_FLAG_CLIENT_SSD,
             "all win flags");
-    }
-
-    private static void testConfigBundleDesktopWm() throws Exception {
-        /* Legacy backups carrying removed "desktopWm" instance field must parse cleanly and ignore it. */
-        String legacyJson = "{\"schemaVersion\":1,\"kind\":\"instance\",\"name\":\"LegacyNiri\","
-            + "\"baseProfile\":\"desktop\",\"packages\":[],"
-            + "\"instance\":{\"name\":\"LegacyNiri\",\"desktopWm\":\"oronix-wm-niri\"},"
-            + "\"appOverrides\":{},\"customApps\":[]}";
-        ConfigBundleLogic.ConfigBundle parsed = ConfigBundleLogic.parseJson(legacyJson);
-        checkEq(parsed.instance.name, "LegacyNiri", "legacy bundle with desktopWm parses instance name");
-        checkEq(parsed.instance.effectiveBaseProfile(), "desktop", "legacy bundle preserves baseProfile");
-        check(!ConfigBundleLogic.inspectRisks(parsed).hasCustomApps(), "ignored legacy desktopWm adds no custom-app risk");
     }
 }

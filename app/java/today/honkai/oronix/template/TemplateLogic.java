@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.JsonStream;
 import today.honkai.oronix.core.MirrorLogic;
@@ -57,8 +58,7 @@ public final class TemplateLogic {
         TemplatePkg(String sourceId, String attr, boolean allowUnfree,
                     List<String> systems, boolean allowCustomSourceId) {
             String sid = sourceId != null ? sourceId.trim() : "";
-            boolean isBuiltin = NixStoreLogic.isBuiltinSourceId(sid);
-            boolean allowed = isBuiltin || (allowCustomSourceId && TemplateSourceLogic.isValidPackageSourceId(sid));
+            boolean allowed = isBuiltinSourceId(sid) || (allowCustomSourceId && TemplateSourceLogic.isValidPackageSourceId(sid));
             this.sourceId = allowed ? sid : "";
             String rawAttr = attr != null ? attr.trim() : "";
             this.attr = NixStoreLogic.stripSystemAttrPrefix(rawAttr);
@@ -68,12 +68,22 @@ public final class TemplateLogic {
 
         public boolean isValid() {
             return !sourceId.isEmpty()
-                && TemplateSourceLogic.isValidPackageSourceId(sourceId)
+                && (isBuiltinSource() || TemplateSourceLogic.isValidPackageSourceId(sourceId))
                 && NixStoreLogic.isValidAttr(attr);
         }
 
+        /** Whether the package comes from the packages channel or a built-in nixpkgs source. */
         public boolean isBuiltinSource() {
-            return NixStoreLogic.isBuiltinSourceId(sourceId);
+            return isBuiltinSourceId(sourceId);
+        }
+
+        /** Whether the package is installed by store path from the packages channel. */
+        public boolean isChannel() {
+            return ChannelLogic.PACKAGES.sourceId().equals(sourceId);
+        }
+
+        private static boolean isBuiltinSourceId(String sid) {
+            return ChannelLogic.PACKAGES.sourceId().equals(sid) || NixStoreLogic.isBuiltinSourceId(sid);
         }
 
         public boolean supportsSystem(String nixSystem) {
@@ -166,8 +176,6 @@ public final class TemplateLogic {
         public boolean official = true;
         public final List<String> systems = new ArrayList<>();
         final List<TemplatePkg> packages = new ArrayList<>();
-        /** Packages-channel attribute an official channel template installs. */
-        public String channelPackage = "";
         final List<String> strippedDangerousEnvKeys = new ArrayList<>();
 
         /* Optional portable instance settings. */
@@ -207,7 +215,7 @@ public final class TemplateLogic {
         }
 
         public boolean hasAnythingToApply() {
-            return !packages.isEmpty() || !channelPackage.isEmpty() || hasPortableSettings();
+            return !packages.isEmpty() || hasPortableSettings();
         }
     }
 
@@ -540,9 +548,6 @@ public final class TemplateLogic {
 
     /** Formats a concise package summary shared by Presets browser, CreateInstance, and InstanceDetail. */
     public static String formatPackageSummary(TemplateSpec spec) {
-        if (!spec.channelPackage.isEmpty()) {
-            return I18n.p(S.tpl_summary_some_one, S.tpl_summary_some_other, 1, 1, spec.channelPackage);
-        }
         if (spec.packages.isEmpty()) return I18n.t(S.tpl_summary_zero);
         int n = spec.packages.size();
         StringBuilder sb = new StringBuilder();
@@ -645,7 +650,7 @@ public final class TemplateLogic {
             } else if ("instanceName".equals(k)) {
                 spec.suggestedName = js.readString();
             } else if ("package".equals(k)) {
-                spec.channelPackage = js.readString();
+                spec.packages.add(new TemplatePkg(ChannelLogic.PACKAGES.sourceId(), js.readString(), false));
             } else if ("instance".equals(k)) {
                 readInstanceFields(js, spec, true);
             } else if ("apps".equals(k)) {

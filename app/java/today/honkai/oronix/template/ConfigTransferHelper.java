@@ -432,10 +432,7 @@ public final class ConfigTransferHelper {
         body.setOrientation(LinearLayout.VERTICAL);
 
         /* 1. Bundle kind badge + summary + scope notice */
-        String kindLabel;
-        if (bundle.isBackup()) kindLabel = I18n.t(S.setsec_backup_kind_backup);
-        else if (bundle.legacyRawPreset) kindLabel = I18n.t(S.setsec_backup_kind_raw_preset);
-        else kindLabel = I18n.t(S.setsec_backup_kind_instance);
+        String kindLabel = I18n.t(bundle.isBackup() ? S.setsec_backup_kind_backup : S.setsec_backup_kind_instance);
         String badgeText = !bundle.appVersion.isEmpty()
             ? I18n.t(S.setsec_backup_preview_meta, kindLabel, bundle.appVersion)
             : kindLabel;

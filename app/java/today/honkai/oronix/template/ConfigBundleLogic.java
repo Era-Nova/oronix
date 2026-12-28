@@ -35,12 +35,12 @@ import today.honkai.oronix.platform.AudioFocusLogic;
 import today.honkai.oronix.core.NixStoreLogic;
 
 /**
- * Pure-JVM portable JSON configuration bundle schema (v1), serializer, streaming parser,
+ * Pure-JVM portable JSON configuration bundle schema, serializer, streaming parser,
  * strict security risk inspector, TemplateSpec converter, and sync URL normalizer.
  * Zero android.* and zero org.json.* dependencies.
  */
 public final class ConfigBundleLogic {
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
     public static final String FORMAT_ID = "oronix-config";
     public static final String KIND_INSTANCE = "instance";
     public static final String KIND_BACKUP = "backup";
@@ -523,7 +523,6 @@ public final class ConfigBundleLogic {
         public int schemaVersion = SCHEMA_VERSION;
         public String format = FORMAT_ID;
         public String kind = KIND_INSTANCE;
-        public boolean legacyRawPreset;
         public long exportedAtMs;
         public String appVersion = "";
         public final GlobalSettings globalSettings = new GlobalSettings();
@@ -926,8 +925,7 @@ public final class ConfigBundleLogic {
     }
 
     /**
-     * Parses either a v1 {@code "oronix-config"} bundle ({@code kind: "instance"} or {@code "backup"})
-     * or a raw standalone preset JSON (backward compatibility). Strictly validates size, schema,
+     * Parses an {@code "oronix-config"} bundle ({@code kind: "instance"} or {@code "backup"}). Strictly validates size, schema,
      * and every field while hard-blocking dangerous environment variables and untrusted build flags.
      */
     public static ConfigBundle parseJson(String json, boolean preferChinese) throws IOException {
@@ -959,14 +957,9 @@ public final class ConfigBundleLogic {
 
         boolean hasSchema = false;
         int schemaVer = -1;
-        boolean hasFormat = false;
         String format = "";
         boolean hasKind = false;
         String kind = "";
-        boolean hasPresetsArray = false;
-        boolean hasGlobalSettings = false;
-        boolean hasInstancesArray = false;
-        boolean hasStandaloneFields = false;
 
         ConfigBundle bundle = new ConfigBundle();
         InstanceBundle topInstance = new InstanceBundle();
@@ -979,7 +972,6 @@ public final class ConfigBundleLogic {
                 hasSchema = true;
                 schemaVer = readStrictInt(js);
             } else if ("format".equals(k)) {
-                hasFormat = true;
                 if (js.peekNonWs() == '"') format = js.readString().trim();
                 else { js.skipValue(0); format = ""; }
             } else if ("kind".equals(k)) {
@@ -991,14 +983,9 @@ public final class ConfigBundleLogic {
                 if (ts > 0L) bundle.exportedAtMs = ts;
             } else if ("appVersion".equals(k) && js.peekNonWs() == '"') {
                 bundle.appVersion = TemplateLogic.sanitizeSingleLine(js.readString(), 64);
-            } else if ("presets".equals(k) && js.peekNonWs() == '[') {
-                hasPresetsArray = true;
-                js.skipValue(0);
             } else if ("globalSettings".equals(k) && js.peekNonWs() == '{') {
-                hasGlobalSettings = true;
                 readGlobalSettings(js, bundle.globalSettings, bundle.blockedWarnings);
             } else if ("instances".equals(k) && js.peekNonWs() == '[') {
-                hasInstancesArray = true;
                 readInstancesArray(js, bundle.instances, bundle.blockedWarnings, preferChinese);
             } else if ("name".equals(k)) {
                 String val = TemplateLogic.sanitizeSingleLine(TemplateLogic.readLocalizedText(js, preferChinese), 64);
@@ -1009,28 +996,18 @@ public final class ConfigBundleLogic {
                 topInstance.description = sanitizeShortText(TemplateLogic.readLocalizedText(js, preferChinese), 500);
             } else if ("baseProfile".equals(k) && js.peekNonWs() == '"') {
                 String bp = TemplateLogic.parseOptionalBaseProfile(js.readString());
-                if (!bp.isEmpty()) {
-                    topInstance.baseProfile = bp;
-                    hasStandaloneFields = true;
-                }
+                if (!bp.isEmpty()) topInstance.baseProfile = bp;
             } else if ("guestGpuMode".equals(k) && js.peekNonWs() == '"') {
                 String ggm = GuestConfigLogic.normalizeBundleGuestGpuMode(js.readString());
-                if (!ggm.isEmpty()) {
-                    topInstance.guestGpuMode = ggm;
-                    hasStandaloneFields = true;
-                }
+                if (!ggm.isEmpty()) topInstance.guestGpuMode = ggm;
             } else if ("packages".equals(k) && js.peekNonWs() == '[') {
-                hasStandaloneFields = true;
                 readPackages(js, topInstance.packages);
             } else if ("instance".equals(k) && js.peekNonWs() == '{') {
-                hasStandaloneFields = true;
                 readInstanceFields(js, topInstance, false, bundle.blockedWarnings);
             } else if ("appOverrides".equals(k) && js.peekNonWs() == '{') {
-                hasStandaloneFields = true;
                 TemplateLogic.readAppOverrides(js, topInstance.appOverrides, MAX_OVERRIDES, false, 1024,
                     null, topInstance.effectiveDisplayName() + ".appOverrides", bundle.blockedWarnings);
             } else if ("customApps".equals(k) && js.peekNonWs() == '[') {
-                hasStandaloneFields = true;
                 TemplateLogic.readCustomApps(js, topInstance.customApps, MAX_CUSTOM_APPS, 1024);
             } else {
                 js.skipValue(0);
@@ -1041,64 +1018,33 @@ public final class ConfigBundleLogic {
             throw new IOException("trailing data after JSON object");
         }
 
-        if (hasFormat) {
-            if (!FORMAT_ID.equals(format)) {
-                throw new BundleFormatException(I18n.t(S.setsec_backup_err_format));
-            }
-            if (!hasSchema || schemaVer != SCHEMA_VERSION) {
-                throw new BundleFormatException(I18n.t(S.setsec_backup_err_schema, schemaVer));
-            }
-            if (!hasKind || (!KIND_INSTANCE.equals(kind) && !KIND_BACKUP.equals(kind))) {
-                throw new BundleFormatException(I18n.t(S.setsec_backup_err_kind, kind));
-            }
-            bundle.format = FORMAT_ID;
-            bundle.schemaVersion = SCHEMA_VERSION;
-            bundle.kind = kind;
-            if (KIND_INSTANCE.equals(kind)) {
-                if (topInstance.name.isEmpty() && !suggestedName.isEmpty()) topInstance.name = suggestedName;
-                /* Share bundles never carry machine-local proxy/binds/vkIcd. */
-                topInstance.proxy = "";
-                topInstance.binds = "";
-                topInstance.vkIcd = "";
-                if (!topInstance.hasAnythingToImport()) {
-                    throw new BundleFormatException(I18n.t(S.setsec_backup_err_nothing));
-                }
-                bundle.instance = topInstance;
-            } else {
-                if (bundle.globalSettings.isEmpty() && bundle.instances.isEmpty()) {
-                    throw new BundleFormatException(I18n.t(S.setsec_backup_err_nothing));
-                }
-            }
-            return bundle;
+        if (!FORMAT_ID.equals(format)) {
+            throw new BundleFormatException(I18n.t(S.setsec_backup_err_format));
         }
-
-        /* Backward-compatible standalone raw preset JSON (no "format" field). */
-        if (hasPresetsArray && !hasStandaloneFields) {
-            throw new BundleFormatException(I18n.t(S.setsec_backup_err_catalog_not_bundle));
-        }
-        if (hasSchema && schemaVer != SCHEMA_VERSION) {
+        if (!hasSchema || schemaVer != SCHEMA_VERSION) {
             throw new BundleFormatException(I18n.t(S.setsec_backup_err_schema, schemaVer));
         }
-        if (hasStandaloneFields && topInstance.hasAnythingToImport()) {
-            bundle.format = FORMAT_ID;
-            bundle.schemaVersion = SCHEMA_VERSION;
-            bundle.kind = KIND_INSTANCE;
-            bundle.legacyRawPreset = true;
+        if (!hasKind || (!KIND_INSTANCE.equals(kind) && !KIND_BACKUP.equals(kind))) {
+            throw new BundleFormatException(I18n.t(S.setsec_backup_err_kind, kind));
+        }
+        bundle.format = FORMAT_ID;
+        bundle.schemaVersion = SCHEMA_VERSION;
+        bundle.kind = kind;
+        if (KIND_INSTANCE.equals(kind)) {
             if (topInstance.name.isEmpty() && !suggestedName.isEmpty()) topInstance.name = suggestedName;
+            /* Share bundles never carry machine-local proxy/binds/vkIcd. */
             topInstance.proxy = "";
             topInstance.binds = "";
             topInstance.vkIcd = "";
+            if (!topInstance.hasAnythingToImport()) {
+                throw new BundleFormatException(I18n.t(S.setsec_backup_err_nothing));
+            }
             bundle.instance = topInstance;
-            return bundle;
+        } else if (bundle.globalSettings.isEmpty() && bundle.instances.isEmpty()) {
+            throw new BundleFormatException(I18n.t(S.setsec_backup_err_nothing));
         }
-        if ((hasGlobalSettings || hasInstancesArray)
-                && (!bundle.globalSettings.isEmpty() || !bundle.instances.isEmpty())) {
-            bundle.format = FORMAT_ID;
-            bundle.schemaVersion = SCHEMA_VERSION;
-            bundle.kind = KIND_BACKUP;
-            return bundle;
-        }
-        throw new BundleFormatException(I18n.t(S.setsec_backup_err_nothing));
+        return bundle;
+
     }
 
     private static int readStrictInt(JsonStream js) throws IOException {

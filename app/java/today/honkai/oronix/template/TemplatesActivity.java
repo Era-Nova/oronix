@@ -213,7 +213,7 @@ public final class TemplatesActivity extends OronixActivity {
             metaRow.addView(UiKit.pill(this, I18n.t(S.tpl_badge_third_party_source, srcName),
                 p.amberSoft, p.amberText, 0, 22, 11f, 999f));
         }
-        int pkgN = spec.packages.size() + (spec.channelPackage.isEmpty() ? 0 : 1);
+        int pkgN = spec.packages.size();
         metaRow.addView(UiKit.pill(this, I18n.p(S.tpl_pkg_count_one, S.tpl_pkg_count_other, pkgN, pkgN),
             p.surfaceMuted, p.textSecondary, 0, 22, 11f, 999f), UiKit.lpWrap(this, 6, 0, 0, 0));
         if (!spec.systems.isEmpty()) {
@@ -324,10 +324,11 @@ public final class TemplatesActivity extends OronixActivity {
 
     private static String formatPackageList(TemplateLogic.TemplateSpec spec) {
         StringBuilder sb = new StringBuilder();
-        if (!spec.channelPackage.isEmpty()) sb.append("• ").append(spec.channelPackage);
         for (TemplateLogic.TemplatePkg pkg : spec.packages) {
             if (sb.length() > 0) sb.append('\n');
-            sb.append("• ").append(pkg.sourceId).append('#').append(pkg.attr);
+            sb.append("• ");
+            if (!pkg.isChannel()) sb.append(pkg.sourceId).append('#');
+            sb.append(pkg.attr);
             if (pkg.allowUnfree) sb.append(" [unfree]");
             if (pkg.systems.size() == 1) sb.append(" [").append(pkg.systems.get(0)).append(']');
         }
