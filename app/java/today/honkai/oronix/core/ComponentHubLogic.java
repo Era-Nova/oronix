@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Pure-JVM component registry, 3-tier update policy engine, passive check cooldown policy,
@@ -342,18 +340,18 @@ public final class ComponentHubLogic {
 
     /* ======================== 3. MANAGED BASE EVALUATION ======================== */
 
+    /**
+     * Base status across Nix instances. {@code outdatedCount} instances differ from the latest packages
+     * channel root {@code availableRoot}; {@code installedTag} labels the channel they were installed from.
+     */
     public static ComponentStatus evaluateManagedBase(int nixInstanceCount,
-                                                      List<String> installedBaseRevs,
-                                                      UpdateManifestLogic.BaseRelease remoteBase,
-                                                      Map<String, String> skippedVersions,
-                                                      boolean zh) {
+                                                      int outdatedCount,
+                                                      String installedTag,
+                                                      String availableRoot,
+                                                      Map<String, String> skippedVersions) {
         int totalNix = Math.max(0, nixInstanceCount);
-        String remoteRev = (remoteBase != null && UpdateManifestLogic.isValidCommitRev(remoteBase.rev))
-            ? remoteBase.rev : "";
-        String availVer = !remoteRev.isEmpty() ? shortRev(remoteRev) : "";
-        String relDate = remoteBase != null ? remoteBase.date : "";
-        String relSummary = remoteBase != null ? remoteBase.summary(zh) : "";
-
+        String root = NixCommonLogic.isValidStorePath(availableRoot) ? availableRoot : "";
+        String availVer = !root.isEmpty() ? root.substring(11, 18) : "";
         if (totalNix == 0) {
             return new ComponentStatus(
                 UpdateManifestLogic.ID_MANAGED_BASE,
@@ -363,65 +361,32 @@ public final class ComponentHubLogic {
                 false, "", 0,
                 availVer, 0,
                 "", false, false,
-                relDate, relSummary,
+                "", "",
                 "", "", "", 0L, "");
         }
-
-        int knownCount = 0;
-        int outdatedCount = 0;
-        int unknownCount = 0;
-        Set<String> distinctKnown = new LinkedHashSet<>();
-        int provided = installedBaseRevs != null ? installedBaseRevs.size() : 0;
-        if (installedBaseRevs != null) {
-            for (String rev : installedBaseRevs) {
-                if (UpdateManifestLogic.isValidCommitRev(rev)) {
-                    knownCount++;
-                    distinctKnown.add(rev);
-                    if (!remoteRev.isEmpty() && !remoteRev.equals(rev)) {
-                        outdatedCount++;
-                    }
-                } else {
-                    unknownCount++;
-                }
-            }
-        }
-        if (provided < totalNix) {
-            unknownCount += (totalNix - provided);
-        }
-
-        String instVer = "";
-        if (!distinctKnown.isEmpty()) {
-            String first = shortRev(distinctKnown.iterator().next());
-            instVer = distinctKnown.size() == 1 ? first : (first + "...");
-        }
-
-        if (!remoteRev.isEmpty() && outdatedCount > 0) {
-            boolean skipped = isVersionSkipped(skippedVersions, UpdateManifestLogic.ID_MANAGED_BASE, remoteRev);
-            String note = "outdated=" + outdatedCount + "/" + totalNix
-                + (unknownCount > 0 ? ",unknown=" + unknownCount : "");
+        if (outdatedCount > 0 && !root.isEmpty()) {
+            boolean skipped = isVersionSkipped(skippedVersions, UpdateManifestLogic.ID_MANAGED_BASE, root);
             return new ComponentStatus(
                 UpdateManifestLogic.ID_MANAGED_BASE,
                 ComponentKind.GUEST_BASE,
                 UpdateTier.NOTIFY_BINARY,
                 InstallState.UPDATE_AVAILABLE,
-                true, instVer, 0,
+                true, nn(installedTag), 0,
                 availVer, 0,
-                remoteRev, skipped, !skipped,
-                relDate, relSummary,
-                "", "", "", 0L, note);
+                root, skipped, !skipped,
+                "", "",
+                "", "", "", 0L, "outdated=" + Math.min(outdatedCount, totalNix) + "/" + totalNix);
         }
-
-        String note = (knownCount == 0 && unknownCount > 0) ? ("unknown=" + unknownCount) : "";
         return new ComponentStatus(
             UpdateManifestLogic.ID_MANAGED_BASE,
             ComponentKind.GUEST_BASE,
             UpdateTier.NOTIFY_BINARY,
             InstallState.INSTALLED_OK,
-            true, instVer, 0,
+            true, nn(installedTag), 0,
             availVer, 0,
             "", false, false,
-            relDate, relSummary,
-            "", "", "", 0L, note);
+            "", "",
+            "", "", "", 0L, "");
     }
 
     /* ======================== 5. GPU DRIVER SUMMARY EVALUATION ======================== */
@@ -767,11 +732,6 @@ public final class ComponentHubLogic {
             if (c >= 0x20 && c != 0x7f) sb.append(c);
         }
         return sb.toString().trim();
-    }
-
-    private static String shortRev(String rev) {
-        if (rev == null) return "";
-        return rev.length() > 7 ? rev.substring(0, 7) : rev;
     }
 
     private static String nn(String s) {

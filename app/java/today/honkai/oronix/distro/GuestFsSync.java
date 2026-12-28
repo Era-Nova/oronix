@@ -343,6 +343,7 @@ public final class GuestFsSync {
         syncResolvConf(ctx, rootfs);
         syncOpenGlDriverLink(rootfs);
         syncGlibcLoaderLink(rootfs);
+        syncCoreLinks(ctx, rootfs);
         syncGlibcToolsLinks(rootfs);
         syncGuestBaseFiles(rootfs);
         syncNixMirrorConf(ctx, inst);
@@ -506,10 +507,8 @@ public final class GuestFsSync {
 
     /** Points the FHS glibc loader at runtime's nix-ld (plus /run/current-system fallback), or glibc ld.so before flake rebuild. */
     static void syncGlibcLoaderLink(File rootfs) {
-        String abi = InstanceProvisioner.deviceAbi();
-        String linkGuest = "arm64-v8a".equals(abi) ? "/lib/ld-linux-aarch64.so.1"
-            : ("x86_64".equals(abi) ? "/lib64/ld-linux-x86-64.so.2" : null);
-        if (linkGuest == null) return;
+        if (!"arm64-v8a".equals(InstanceProvisioner.deviceAbi())) return;
+        String linkGuest = "/lib/ld-linux-aarch64.so.1";
         File link = new File(rootfs, linkGuest.substring(1));
         File nixLdBin = GuestPathResolver.resolveGuestPath(rootfs, InstanceProvisioner.NIX_LD_BIN);
         File nixLdSo = GuestPathResolver.resolveGuestPath(rootfs, InstanceProvisioner.NIX_LD_DIR + "/lib/ld.so");
@@ -541,12 +540,67 @@ public final class GuestFsSync {
         }
     }
 
-    /** Aligns /usr/bin/ldd and /bin/sh to Nix glibc runtime tools with automatic Stage-0 Alpine fallbacks. */
+    /** Points /usr/bin/ldd and /bin/sh at the instance runtime, falling back to core, then the seed. */
     static void syncGlibcToolsLinks(File rootfs) {
         if (rootfs == null || !rootfs.isDirectory()) return;
         syncRuntimeToolLink(rootfs, "/usr/bin/ldd", InstanceProvisioner.RUNTIME_STATE + "/bin/ldd",
-            MirrorLogic.muslLoaderForAbi(InstanceProvisioner.deviceAbi()));
-        syncRuntimeToolLink(rootfs, "/bin/sh", InstanceProvisioner.RUNTIME_STATE + "/bin/bash", "/bin/busybox");
+            CoreEnvLogic.coreGuestPath("bin/ldd"));
+        syncRuntimeToolLink(rootfs, "/bin/sh", InstanceProvisioner.RUNTIME_STATE + "/bin/bash",
+            firstExisting(rootfs, CoreEnvLogic.coreGuestPath("bin/bash"), CoreEnvLogic.seedGuestPath("bin/sh")));
+    }
+
+    /**
+     * Links every command of core (or of the seed while core is absent) into /usr/bin, plus /bin/bash and
+     * the CA bundle, and drops links left over from commands the environment no longer has. Regular files
+     * are left alone.
+     */
+    static void syncCoreLinks(Context ctx, File rootfs) {
+        if (rootfs == null || !rootfs.isDirectory()) return;
+        String root;
+        File hostBin;
+        if (SharedNixStore.isCoreInstalled(ctx)) {
+            root = CoreEnvLogic.CORE_GUEST_PATH;
+            String sub = MirrorLogic.mapGuestNixSubpath(SharedNixStore.readSharedGcRoot(ctx, CoreEnvLogic.GCROOT_NAME));
+            hostBin = new File(SharedNixStore.sharedNixDir(ctx), sub + "/bin");
+        } else if (SharedNixStore.seedDir(ctx).isDirectory()) {
+            root = CoreEnvLogic.SEED_GUEST_PATH;
+            hostBin = new File(SharedNixStore.seedDir(ctx), "bin");
+        } else {
+            return;
+        }
+        for (Map.Entry<String, String> e : CoreEnvLogic.extraLinks().entrySet()) {
+            linkIfChanged(new File(rootfs, e.getKey().substring(1)), root + "/" + e.getValue());
+        }
+        String[] names = hostBin.list();
+        if (names == null) return;
+        Set<String> linked = new HashSet<>();
+        File usrBin = new File(rootfs, "usr/bin");
+        for (String name : names) {
+            if (!CoreEnvLogic.isUsrBinLinkName(name)) continue;
+            linked.add(name);
+            linkIfChanged(new File(usrBin, name), root + "/bin/" + name);
+        }
+        String[] present = usrBin.list();
+        if (present == null) return;
+        for (String name : present) {
+            File link = new File(usrBin, name);
+            if (!linked.contains(name) && CoreEnvLogic.isManagedLinkTarget(PosixFs.readlinkOrNull(link))) {
+                PosixFs.removeIfFileOrSymlink(link);
+            }
+        }
+    }
+
+    private static void linkIfChanged(File link, String target) {
+        if (!target.equals(PosixFs.readlinkOrNull(link))) PosixFs.replaceSymlink(link, target);
+    }
+
+    /** First guest path that resolves to a file, or the first one when none does. */
+    private static String firstExisting(File rootfs, String... guestPaths) {
+        for (String g : guestPaths) {
+            File f = GuestPathResolver.resolveGuestPath(rootfs, g);
+            if (f != null && f.isFile()) return g;
+        }
+        return guestPaths[0];
     }
 
     private static void syncRuntimeToolLink(File rootfs, String guestLinkPath,
@@ -645,7 +699,7 @@ public final class GuestFsSync {
                 Os.chmod(passwdFile.getPath(), 0644);
                 Os.chmod(groupFile.getPath(), 0644);
             } catch (Throwable ignored) {}
-            /* Keep /root traversable so non-root tools reading /root/.local/state/oronix ignore Alpine's 0700 mode. */
+            /* Keep /root traversable so non-root users can read /root/.local/state/oronix. */
             File rootDir = new File(rootfs, "root");
             if (rootDir.isDirectory()) {
                 try { Os.chmod(rootDir.getPath(), 0755); } catch (Throwable ignored) {}
@@ -737,7 +791,6 @@ public final class GuestFsSync {
                 }
             }
         } catch (Throwable ignored) {}
-        PosixFs.removeIfFileOrSymlink(new File(etc, "alpine-release"));
         File usr = new File(rootfs, "usr");
         File usrLib = new File(usr, "lib");
         if (!PosixFs.isSymlink(usr) && !PosixFs.isSymlink(usrLib)) {
@@ -1114,7 +1167,6 @@ public final class GuestFsSync {
         try {
             File profDir = new File(rootfs, "etc/profile.d");
             profDir.mkdirs();
-            /* Sorts after Alpine's 20locale.sh so LANG overrides the default C.UTF-8. */
             File pf = new File(profDir, "oronix-locale.sh");
             String body = GuestConfigLogic.buildLocaleProfile(lang);
             if (body.isEmpty()) {

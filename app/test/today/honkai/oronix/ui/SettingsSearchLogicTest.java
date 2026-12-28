@@ -213,7 +213,6 @@ public final class SettingsSearchLogicTest {
             { "存储", SettingsSearchLogic.TARGET_STORAGE },
             { "gc", SettingsSearchLogic.TARGET_STORAGE },
             { "垃圾回收", SettingsSearchLogic.TARGET_STORAGE },
-            { "引导", SettingsSearchLogic.TARGET_STORAGE },
             { "麦克风", SettingsSearchLogic.TARGET_AUDIO },
             { "mic", SettingsSearchLogic.TARGET_AUDIO },
             { "音频焦点", SettingsSearchLogic.TARGET_AUDIO },

@@ -302,7 +302,7 @@ public final class DiagnosticsLogic {
         public final int runningTerminalCount;
         public final int runningDedicatedTerminalCount;
         public final long sharedNixSizeBytes;
-        public final String bootstrapCacheLabel;
+        public final String coreEnvLabel;
         public final List<InstanceSummary> instances;
 
         public final List<AppLogStore.AbnormalExitRecord> recentAbnormalExits;
@@ -391,7 +391,7 @@ public final class DiagnosticsLogic {
             this.runningTerminalCount = Math.max(0, b.runningTerminalCount);
             this.runningDedicatedTerminalCount = Math.max(0, b.runningDedicatedTerminalCount);
             this.sharedNixSizeBytes = b.sharedNixSizeBytes;
-            this.bootstrapCacheLabel = nn(b.bootstrapCacheLabel, "");
+            this.coreEnvLabel = nn(b.coreEnvLabel, "");
             this.instances = immList(b.instances);
             this.recentAbnormalExits = immList(b.recentAbnormalExits);
             this.eventLogs = immList(b.eventLogs);
@@ -484,7 +484,7 @@ public final class DiagnosticsLogic {
             private int runningTerminalCount;
             private int runningDedicatedTerminalCount;
             private long sharedNixSizeBytes = -1L;
-            private String bootstrapCacheLabel = "";
+            private String coreEnvLabel = "";
             private List<InstanceSummary> instances;
             private List<AppLogStore.AbnormalExitRecord> recentAbnormalExits;
             private List<String> eventLogs;
@@ -571,7 +571,7 @@ public final class DiagnosticsLogic {
             public Builder runningTerminalCount(int v) { this.runningTerminalCount = v; return this; }
             public Builder runningDedicatedTerminalCount(int v) { this.runningDedicatedTerminalCount = v; return this; }
             public Builder sharedNixSizeBytes(long v) { this.sharedNixSizeBytes = v; return this; }
-            public Builder bootstrapCacheLabel(String v) { this.bootstrapCacheLabel = v; return this; }
+            public Builder coreEnvLabel(String v) { this.coreEnvLabel = v; return this; }
             public Builder instances(List<InstanceSummary> v) { this.instances = v; return this; }
             public Builder recentAbnormalExits(List<AppLogStore.AbnormalExitRecord> v) {
                 this.recentAbnormalExits = v;
@@ -1051,8 +1051,8 @@ public final class DiagnosticsLogic {
         }
         sb.append('\n');
         sb.append("Shared /nix Cached Size: ").append(formatBytes(snap.sharedNixSizeBytes)).append('\n');
-        if (!snap.bootstrapCacheLabel.isEmpty()) {
-            sb.append("Bootstrap Cache: ").append(snap.bootstrapCacheLabel).append('\n');
+        if (!snap.coreEnvLabel.isEmpty()) {
+            sb.append("Core Environment: ").append(snap.coreEnvLabel).append('\n');
         }
         for (int i = 0; i < snap.instances.size(); i++) {
             InstanceSummary inst = snap.instances.get(i);

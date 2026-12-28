@@ -179,8 +179,6 @@
   "main.set_vk_icd_auto": "Auto %s",
   "main.set_zink": "Enable Zink",
   "main.set_zink_sub": "Accelerate OpenGL apps via Vulkan",
-  "main.storage_bs_cached": "Bootstrap %s",
-  "main.storage_bs_uncached": "No bootstrap",
   "main.storage_denied_legacy": "Storage denied; enable in System Settings",
   "main.storage_granted": "All Files Access granted",
   "main.storage_granted_legacy": "Storage permission granted",

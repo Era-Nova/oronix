@@ -6,9 +6,10 @@
 ## Ownership and runtime layout
 
 - `distro/` provisions instances and projects guest config. `store/` manages package profiles, sources, updates and GC. `template/` owns presets and reviewed imports. Keep common Nix, archive and HTTP policy independent of `store/` per the `store/` check in `tools/check-arch.sh`.
-- Before provisioning cross-check `Os.uname().machine`, `Build.SUPPORTED_64_BIT_ABIS` and packaged `libjanux.so` ELF64 `e_machine`. Reject translated or x86_64 emulators and missing libraries. Verify Stage-0 Alpine 3.21.3 SHA-256 even on cache hits. Cap downloads at 32 MiB.
+- Before provisioning cross-check `Os.uname().machine`, `Build.SUPPORTED_64_BIT_ABIS` and packaged `libjanux.so` ELF64 `e_machine`. Reject translated or x86_64 emulators and missing libraries. Verify the `oronix-seed` SHA-256 even on cache hits. The seed's Nix substitutes `core` from the packages channel into GC root `oronix/core` and is then deleted. `syncCoreLinks` links core `bin/*` into `/usr/bin` on each launch.
 - Share `<filesDir>/nix` at `/nix`. Isolate `<filesDir>/instances/<id>`, `/nix/var/nix/profiles/oronix/<safeId>/profile` and `/nix/var/nix/gcroots/oronix/<safeId>/{runtime,opengl-driver,fonts-conf,config}`.
-- Evaluate `github:Era-Nova/oronix-packages#legacyPackages.<system>.bases.<profile>` outputs directly. Never generate per-instance `flake.nix` or `local.nix`. Desktop supplies WSI in `/run/current-system/sw/share/nix-ld/lib`, CLI supplies unzip and both supply patchelf. Record the 40-hex revision at `/etc/oronix/base-rev` and bound reads with `O_NOFOLLOW`.
+- Core and bases come from the packages channel `Era-Nova/oronix-channel-packages` (`ChannelLogic`, `ChannelStore`). Fetch the unsigned pointer, realise the root trusting only the channel key, require `ca` null and `seq` at least the current root and the APK floor `Spec.minSeq`, then `nix-env --set` `/nix/var/nix/profiles/oronix/channels/packages`.
+- `InstanceProvisioner` links `outputs.json` `bases.<profile>.{runtime,config[,fonts-conf,opengl-driver]}` as the instance GC roots with `nix-store -r --max-jobs 0`; nothing is evaluated on the device. A base is outdated when its roots differ from the current channel or the cached pointer moved. Desktop supplies WSI in `/run/current-system/sw/share/nix-ld/lib`, CLI supplies unzip and both supply patchelf.
 - Install guest GPU packs without Nix at `/run/oronix/gpu:ro`. Without active hardware, use `lvp_icd.aarch64.json` to avoid DRM-only Mesa ICDs. Software ICDs cannot activate Zink, its preload shim, Electron ANGLE-Vulkan or vGBM.
 
 ## Guest configuration
@@ -23,7 +24,7 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 1. Verify mirror catalog v1 and its signature with dedicated pinned ECDSA P-256 keys and monotonic `catalogSeq`. Retain `app/assets/mirrors/mirrors-seed.json` offline. Use the snapshot for locale defaults, `backupId` chains, Quick Profiles, caches, flake sources and healthy GitHub proxies. If all are down try all official prefixes.
 2. Fetch GitHub archives **outside** `NIX_LOCK`. Retry transient 502/503/504. Direct fallback allows 15 s connect and 30 s stalled. Limit archives to 64 MiB, validate gzip and bound revision probing. Reject HTTPS downgrades and redirects from non-loopback to loopback.
 3. Keep extraction inside the canonical root including parents. Require `lstat` regular files for hardlink fallback. Drain PAX metadata over 1 MiB without losing tar framing.
-4. Serialize shared store writes. For prefetch, lock around `nix store prefetch-file --unpack --json`, canonical non-symlink checks on guest tmp, unpack directory, `flake.nix` and `flake.lock`, and atomic GC pinning. Separate `base-oronix-packages` from Store’s `nixpkgs-oronix-packages`.
+4. Serialize shared store writes. For prefetch, lock around `nix store prefetch-file --unpack --json`, canonical non-symlink checks on guest tmp, unpack directory, `flake.nix` and `flake.lock`, and atomic GC pinning.
 5. Preserve `?narHash=`, verify explicit 40-hex SHAs and historical hash pins, and retain store-path revision fallback, exit 137 and `extra-substituters`. Align Store’s default revision, NAR hash and path with upstream `oronix-packages/flake.lock`.
 
 - Recheck PAT eligibility **on every hop**. Only direct HTTPS port 443 without userinfo to `api.github.com`, `github.com`, `codeload.github.com`, `raw.githubusercontent.com` or `gist.githubusercontent.com` may receive Bearer auth. Exclude mirrors and presigned CDNs. Disable redirects on rate-limit probes.
@@ -33,7 +34,7 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 
 - Run `nix build --dry-run` then substitute with `--max-jobs 0`. Never enable fallback with `--max-jobs 1`. Only use `--max-jobs 1 --offline` after fetching dependencies and validating the entire build set.
 - Store glue allowlist covers `oronix-preset-*`, `oronix-box64-*`, `oronix-wine*`, `oronix-gpu-{tools,info,smoke}`, `oronix-ai-tools`, `oronix-fonts.conf`, `builder.pl` and `oronix-opengl-driver*`.
-- Managed bases allow only `oronix-{runtime,runtime-desktop,runtime-cli,opengl-driver,fonts.conf,config,config-desktop,config-cli,nix-ld-libraries,alsa-pulse}.drv` and `builder.pl.drv`.
+- Accept a channel root only when signed by that channel's key alone, input-addressed and not older than the current root. The pointer is unsigned, so never trust another key for a root.
 - For `nix profile install` or `add` conflicts retain the path, both packages and store paths, removal key, priority and bounded indented error continuations. Log the summary. Offer removal or offline coexistence using collision-free priorities across the live profile excluding the replacement key.
 - Default priority is 5. Preserve custom values on single and batch updates and rollback. Emit two tokens `--priority <N>`. Nix rejects the equals form. Guard failed replacements after removal with `OLD_PROF`-verified `nix profile rollback`.
 
@@ -55,7 +56,7 @@ The process-wide `SharedNixStore.NIX_LOCK` couples all instances. Keep HTTP pref
 make test-java
 
 # Focused domain test runs (core, distro, store, template)
-for cls in core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
+for cls in core.ChannelLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
            core.GuestConfigLogicTest core.TarGzLogicTest distro.AppCompatLogicTest \
            distro.DesktopEntryLogicTest store.NixStoreLogicTest store.StoreFeaturedLogicTest \
            template.ConfigBundleLogicTest template.TemplateLogicTest template.TemplateSourceLogicTest; do

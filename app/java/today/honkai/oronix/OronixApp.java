@@ -5,6 +5,7 @@ import android.content.res.Configuration;
 import today.honkai.oronix.core.GuestScriptSync;
 import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.distro.AppCompatStore;
+import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.PlatformX11SessionAccess;
 import today.honkai.oronix.platform.PrivacyController;
@@ -30,6 +31,7 @@ public final class OronixApp extends Application {
         SharedNixStore.sharedNixDir(this);
         AppCompatStore.ensureLoaded(this);
         SessionManager.cleanupStaleRuntimeDirsAsync(this);
+        InstanceProvisioner.purgeLegacyBootstrapAsync(this);
     }
 
     @Override

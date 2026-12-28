@@ -201,12 +201,12 @@ public final class MirrorCatalogLogic {
 
     private static MirrorCatalog buildMinimalFallback() {
         ProfileSpec prof = new ProfileSpec("global-official", "Global Official (Direct)",
-            "Direct upstream NixOS, Alpine, and GitHub endpoints", "global", MirrorLogic.ID_OFFICIAL,
+            "Direct upstream NixOS and GitHub endpoints", "global", MirrorLogic.ID_OFFICIAL,
             GithubMirrorPolicy.GH_MIRROR_MODE_DIRECT, Collections.emptyList(),
             Collections.singletonList(MirrorLogic.EXTRA_CACHE_ID_HONKAI),
             Collections.emptyList(), Collections.singletonList("official"));
         MirrorEntry off = new MirrorEntry(MirrorLogic.ID_OFFICIAL, "Official Upstream",
-            "cache.nixos.org & Alpine official", "global", "", "", "", "", true, 100);
+            "cache.nixos.org", "global", "", "", "", "", true, 100);
         ExtraCacheEntry honkai = new ExtraCacheEntry(MirrorLogic.EXTRA_CACHE_ID_HONKAI, "Honkai Cachix",
             "Oronix prebuilt binary cache", "https://honkai.cachix.org",
             "honkai.cachix.org-1:pl519y6s+PfkAR9Iqwsy5o5e+wjE2AZZrG9qB0SMrm8=", 0, true);

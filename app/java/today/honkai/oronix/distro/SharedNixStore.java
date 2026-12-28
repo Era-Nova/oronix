@@ -13,9 +13,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.GuestPathResolver;
 import today.honkai.oronix.core.HttpClient;
+import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.platform.GuestCommandRunner;
@@ -273,5 +275,66 @@ public final class SharedNixStore {
                 exitNixLock();
             }
         }
+    }
+
+    /** Host directory of the seed while stage one runs; deleted once core is installed. */
+    /** The host-side view of {@code spec} in shared {@code /nix}. */
+    public static ChannelStore channel(Context ctx, ChannelLogic.Spec spec) {
+        return new ChannelStore(ctx, spec, sharedNixDir(ctx), MirrorLogic.nixSystemForAbi(InstanceProvisioner.deviceAbi()));
+    }
+
+    /**
+     * Moves the channel profile to the root the pointer announces. The root must carry the channel
+     * signature, be input-addressed, and not be older than the current one.
+     */
+    static ChannelStore.Channel refreshChannel(Context ctx, Instance inst, ChannelLogic.Spec spec,
+                                               HttpClient.CancelToken cancel,
+                                               InstanceProvisioner.InstallListener listener) throws IOException {
+        ChannelStore store = channel(ctx, spec);
+        if (listener != null) listener.onStage(I18n.t(S.channel_stage_check, spec.name), 50);
+        String root = store.refreshPointer(cancel);
+        ChannelStore.Channel cur = store.current();
+        if (cur != null && cur.root.equals(root)) return cur;
+        synchronized (NIX_LOCK) {
+            enterNixLock();
+            try {
+                if (listener != null) listener.onStage(I18n.t(S.channel_stage_fetch, spec.name), 55);
+                GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdChecked(ctx, inst.rootfsDir(),
+                    inst.effectiveProxy(ctx), ChannelLogic.buildFetchRootCmd(spec, root,
+                        NixCommonLogic.FLAKE_FETCH_CONNECT_TIMEOUT_SEC, NixCommonLogic.FLAKE_FETCH_STALLED_TIMEOUT_SEC),
+                    cancel, null);
+                if (!ChannelLogic.isInputAddressed(ChannelLogic.lastLine(r.output))) {
+                    throw new IOException(I18n.t(S.channel_err_content_addressed, spec.name));
+                }
+                ChannelStore.Channel next = store.read(root);
+                if (!ChannelLogic.acceptsSeq(spec, next.seq, cur != null ? cur.seq : 0L)) {
+                    throw new IOException(I18n.t(S.channel_err_rollback, spec.name));
+                }
+                GuestCommandRunner.runGuestCmdChecked(ctx, inst.rootfsDir(), "",
+                    ChannelLogic.buildSetProfileCmd(spec, root), cancel, null);
+                return next;
+            } finally {
+                exitNixLock();
+            }
+        }
+    }
+
+    /** The current channel, fetching it first if this device has none yet. */
+    static ChannelStore.Channel ensureChannel(Context ctx, Instance inst, ChannelLogic.Spec spec,
+                                              HttpClient.CancelToken cancel,
+                                              InstanceProvisioner.InstallListener listener) throws IOException {
+        ChannelStore.Channel cur = channel(ctx, spec).current();
+        return cur != null ? cur : refreshChannel(ctx, inst, spec, cancel, listener);
+    }
+
+    public static File seedDir(Context ctx) {
+        return new File(sharedNixDir(ctx), CoreEnvLogic.SEED_NIX_SUBPATH);
+    }
+
+    public static boolean isCoreInstalled(Context ctx) {
+        String storePath = readSharedGcRoot(ctx, CoreEnvLogic.GCROOT_NAME);
+        if (storePath.isEmpty()) return false;
+        String sub = MirrorLogic.mapGuestNixSubpath(storePath);
+        return sub != null && !sub.isEmpty() && PosixFs.existsLstat(new File(sharedNixDir(ctx), sub + "/bin/nix"));
     }
 }

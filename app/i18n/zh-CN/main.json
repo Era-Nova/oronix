@@ -179,8 +179,6 @@
   "main.set_vk_icd_auto": "自动 %s",
   "main.set_zink": "启用 Zink",
   "main.set_zink_sub": "通过 Vulkan 硬件加速 OpenGL 应用",
-  "main.storage_bs_cached": "引导 %s",
-  "main.storage_bs_uncached": "未缓存引导",
   "main.storage_denied_legacy": "未授予存储权限，请在系统设置开启",
   "main.storage_granted": "已开启全部文件权限",
   "main.storage_granted_legacy": "已开启存储权限",

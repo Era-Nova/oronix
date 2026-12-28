@@ -83,7 +83,7 @@ Oronix 让你无需 Termux、`proot` 或虚拟机，就能在未 Root 的 Androi
 ### 共享 `/nix` 存储与客体环境
 
 - **共享存储，实例隔离**：所有 Nix 实例共享宿主机上的同一份 `/nix` 存储，公共依赖只需下载一次；同时每个实例各自维护独立的 `profile`（`/nix/var/nix/profiles/oronix/<id>/profile`）与 GC root（`/nix/var/nix/gcroots/oronix/<id>/`）。删除或重置某个实例不会破坏其他实例。
-- **托管式 glibc 运行底座（`Desktop` 与 `CLI`）**：新实例由精简的 Alpine 3.21.3 + Nix 2.23.3 Stage-0 环境引导，直接从 `Era-Nova/oronix-packages` 拉取托管底座——可选 **`Desktop`**（完整 Wayland/X11 图形运行时、字体、`alsa-pulse`、`nix-ld`）或轻量 **`CLI`**（纯终端 glibc 底座，免去图形/Mesa/字体体积）。默认客体语言环境为 `en_US.UTF-8`（可在 **设置 → 语言环境 (LANG)** 调整；引导阶段自动回退 `C.UTF-8`），自动同步 Android 宿主时区，并默认启用 `GSETTINGS_BACKEND=keyfile`（无需 `dconf-service` 即可持久化 GTK 设置）、`GTK_A11Y=none` 与首次幂等初始化 `~/.config/user-dirs.dirs`。客体系统标识（`/etc/os-release`）、`/usr/bin/ldd` 与 `/bin/sh` 均对齐至 Nix glibc 运行时，确保 VS Code、Zed、`rustup`、`uv` 与 `detect-libc` 等工具正确识别为 glibc 而非 Alpine/musl。
+- **托管式 glibc 运行底座（`Desktop` 与 `CLI`）**：新实例先由小巧的静态 Nix 种子装好共享的 `core` 环境，再从 Nix 签名的 `Era-Nova/oronix-channel-packages` 频道下载预编译的托管底座——可选 **`Desktop`**（完整 Wayland/X11 图形运行时、字体、`alsa-pulse`、`nix-ld`）或轻量 **`CLI`**（纯终端 glibc 底座，免去图形/Mesa/字体体积）。默认客体语言环境为 `en_US.UTF-8`（可在 **设置 → 语言环境 (LANG)** 调整；引导阶段自动回退 `C.UTF-8`），自动同步 Android 宿主时区，并默认启用 `GSETTINGS_BACKEND=keyfile`（无需 `dconf-service` 即可持久化 GTK 设置）、`GTK_A11Y=none` 与首次幂等初始化 `~/.config/user-dirs.dirs`。客体系统标识（`/etc/os-release`）、`/usr/bin/ldd` 与 `/bin/sh` 均对齐至 Nix glibc 运行时，确保 VS Code、Zed、`rustup`、`uv` 与 `detect-libc` 等工具正确识别为 glibc 而非 Alpine/musl。
 - **运行用户**：默认以伪 root（`fake-root`，`/root`）运行，也可按实例创建非特权普通用户（`/home/<用户名>`，推荐用于桌面应用与开发工具）。
 - **AppImage 支持**：默认导出 `APPIMAGE_EXTRACT_AND_RUN=1`，无需内核 FUSE 即可直接运行 Type-2 AppImage（可在 Shell、实例环境变量或单应用环境变量中覆盖）。
 
@@ -94,7 +94,7 @@ Oronix 让你无需 Termux、`proot` 或虚拟机，就能在未 Root 的 Androi
 - **实例环境变量**：点击实例详情页右上角 `⚙` 打开统一的分类即时保存页 **实例设置（`⚙`）→ 实例环境变量**，按行填写 `KEY=VALUE` 或使用 `!KEY` / `unset KEY` 取消继承默认变量（自动同步至 `/etc/oronix/instance-env.sh`，同时对终端与图形应用生效）。
 - **单应用覆写与热更新兼容规则**：在任意应用的 **编辑显示与启动设置** 中可自定义窗口模式、缩放、启动参数与单应用环境变量（同样支持 `!KEY` / `unset KEY`）。Firefox、Electron/Chromium、VS Code、Zed、X11 与 Wine 等默认兼容性配方已外置至 `compat/app-recipes.json`（APK 内置离线副本，并从 `Era-Nova/oronix-packages` 经 `ETag` 自动热更新）。
 - **零重建用户脚本（`~/.config/oronix/profile.sh`）**：打开 **实例设置（`⚙`）→ 编辑配置文件**，首项即可编辑 `~/.config/oronix/profile.sh`，用于编写常用别名、`PATH` 调整或自定义导出——每次新开终端或启动应用时即时生效，无需重建 Nix 环境。
-- **随时更新托管底座与默认配置**：在 **实例设置（`⚙`）→ 更新底座与默认配置** 可通过已配置 GitHub 镜像一键拉取最新 `oronix-packages` 底座与默认配置，不会清空实例也不会覆盖你的设置；你也可以随时在 **实例设置（`⚙`）** 中切换 **`CLI`** 与 **`Desktop`** 底座档位。
+- **随时更新托管底座与默认配置**：在 **实例设置（`⚙`）→ 更新底座与默认配置** 可一键切换到最新的软件包频道并下载其中的底座与默认配置，不会清空实例也不会覆盖你的设置；你也可以随时在 **实例设置（`⚙`）** 中切换 **`CLI`** 与 **`Desktop`** 底座档位。
 
 ### 一键备份、分享与同步（便携 JSON）
 
@@ -140,7 +140,8 @@ Oronix 使用统一、轻量且可读的便携 JSON 格式（`schemaVersion: 1`�
 | 仓库 | 用途 |
 | :--- | :--- |
 | [`Era-Nova/oronix-gpu`](https://github.com/Era-Nova/oronix-gpu) | 经 ECDSA P-256（`k1`/`k2`）签名的独立 GPU 驱动目录（`catalog/v2/index.json` + `.sig`、`rules-seed.json`）与 Oronix Driver Spec v1 驱动包（高通 Turnip、ARM Mali 通用 PanVK、华为麒麟 990 Mali-G76 `panvk/kirin990`），服务零 Nix `/run/oronix/gpu:ro` 客体包与 Android 宿主 ICD。 |
-| [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages) | 托管式 `desktop`/`cli` 运行底座（`legacyPackages.<system>.bases.*`，在 `nix-ld/lib` 中提供 Option A WSI 共享库并预置 `patchelf`）、外置 `compat/app-recipes.json` 兼容配方、旧版统一更新清单 `catalog/updates-v1.json`（含 `base.rev`）、预编译 `wm-niri`（`oronix-wm-niri`）、官方一键实例预设（含 `preset-niri` 与 `preset-cli`）、精选商店目录，以及零编译 Oronix 胶水包。 |
+| [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages) | Nix 签名的软件包频道：以预编译 store 路径提供 `core` 与托管式 `desktop`/`cli` 运行底座（在 `nix-ld/lib` 中提供 Option A WSI 共享库并预置 `patchelf`）。 |
+| [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages) | 外置 `compat/app-recipes.json` 兼容配方、旧版统一更新清单 `catalog/updates-v1.json`、预编译 `wm-niri`（`oronix-wm-niri`）、官方一键实例预设（含 `preset-niri` 与 `preset-cli`）、精选商店目录，以及零编译 Oronix 胶水包。 |
 | [`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard) | 独立零网络、零权限 **Oronix KeyBridge** 伴生插件 APK（`today.honkai.oronix.keybridge`，Release 约 42 KB），经 Binder IPC v1 抢回被 OEM 拦截的实体键盘快捷键。 |
 | [`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge) | 独立零网络、零权限 **Oronix UsbBridge** 伴生插件 APK（`today.honkai.oronix.usbbridge`），内置静态 arm64 C11 Linux CLI 套件（`oronix-usb`、`oronix-usb-serial`、`oronix-usb-flash`，自动以只读方式挂载至 `/run/oronix/usb-tools:ro`），提供按实例隔离的 USB OTG 原生透传（`/dev/bus/usb` + 实时 `NETLINK_KOBJECT_UEVENT` 热插拔）与自动虚拟串口（`/dev/ttyACM*` / `/dev/ttyUSB*`，原生兼容 `pyserial`、`esptool`、`arduino-cli`、`minicom`），并配合主包 `/mnt/usb` 免重启可移动存储映射。 |
 | [`qrzbing/nur-packages`](https://github.com/qrzbing/nur-packages) | 内置 NUR Flake 软件源（含 WPS Office 365），附带预生成轻量索引与二进制缓存。 |

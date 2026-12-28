@@ -11,7 +11,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 
@@ -28,7 +27,6 @@ public final class MirrorLogic {
     static final String OFFICIAL_NIX = "https://cache.nixos.org";
     static final String OFFICIAL_NIX_CHANNELS = "https://channels.nixos.org";
     static final String OFFICIAL_NIX_KEY = "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=";
-    static final String OFFICIAL_ALPINE = "https://dl-cdn.alpinelinux.org/alpine";
     public static final String DEFAULT_SOURCE_ID = "nixos-unstable";
     static final int PRIO_MIRROR = 10;
     static final int PRIO_BACKUP_MIRROR = 20;
@@ -486,12 +484,6 @@ public final class MirrorLogic {
         return false;
     }
 
-    public static String alpineBase(MirrorSpec m) {
-        if (m != null && !m.alpine.isEmpty()) return m.alpine;
-        if (m != null && !m.baseUrl.isEmpty()) return m.baseUrl + "/alpine";
-        return OFFICIAL_ALPINE;
-    }
-
     static String withPriority(String url, int priority) {
         if (url == null || url.isEmpty() || url.contains("priority=")) return url != null ? url : "";
         return url + (url.indexOf('?') >= 0 ? "&priority=" : "?priority=") + priority;
@@ -564,19 +556,11 @@ public final class MirrorLogic {
     }
 
     public static String nixSystemForAbi(String abi) {
-        if ("arm64-v8a".equals(abi)) return "aarch64-linux";
-        if ("x86_64".equals(abi)) return "x86_64-linux";
-        return null;
-    }
-
-    public static String muslLoaderForAbi(String abi) {
-        if ("arm64-v8a".equals(abi)) return "/lib/ld-musl-aarch64.so.1";
-        if ("x86_64".equals(abi)) return "/lib/ld-musl-x86_64.so.1";
-        return null;
+        return "arm64-v8a".equals(abi) ? "aarch64-linux" : null;
     }
 
     /**
-     * Decides the desired symlink action for a Stage-0/Stage-1 bridged tool (e.g. /usr/bin/ldd, /bin/sh).
+     * Decides the symlink target for a tool provided by the runtime with a fallback (/usr/bin/ldd, /bin/sh).
      * Returns the new symlink target to write, "" to remove a dangling runtime symlink with no fallback,
      * or null when no change should be made.
      */
@@ -744,7 +728,8 @@ public final class MirrorLogic {
             .append("download-attempts = 3\n")
             .append("narinfo-cache-negative-ttl = 60\n")
             .append("substituters = ").append(nixSubstituters(m)).append('\n')
-            .append("trusted-public-keys = ").append(OFFICIAL_NIX_KEY).append('\n');
+            .append("trusted-public-keys = ").append(OFFICIAL_NIX_KEY).append('\n')
+            .append(ChannelLogic.nixConfLines());
         if (extraCaches != null && !extraCaches.isEmpty()) {
             StringBuilder subs = new StringBuilder();
             StringBuilder keys = new StringBuilder();
@@ -883,24 +868,19 @@ public final class MirrorLogic {
         return out.toString();
     }
 
-    public static final long MAX_BOOTSTRAP_TAR_BYTES = 32L * 1024L * 1024L;
-    public static final String ALPINE_MINIROOTFS_SHA256_ARM64 =
-        "ead8a4b37867bd19e7417dd078748e2312c0aea364403d96758d63ea8ff261ea";
-    public static final String ALPINE_MINIROOTFS_SHA256_X86_64 =
-        "1a694899e406ce55d32334c47ac0b2efb6c06d7e878102d1840892ad44cd5239";
+    public static final long MAX_SEED_TAR_BYTES = 64L * 1024L * 1024L;
+    static final String SEED_RELEASE_BASE = "https://github.com/Era-Nova/oronix-seed/releases/download/v1/";
+    static final String SEED_SHA256_ARM64 = "58469937448e9ce0d0befc489d5b72d628625c73e140aebaec34886b105a056c";
 
-    public static String bootstrapExpectedSha256(String abi) {
-        if ("arm64-v8a".equals(abi)) return ALPINE_MINIROOTFS_SHA256_ARM64;
-        if ("x86_64".equals(abi)) return ALPINE_MINIROOTFS_SHA256_X86_64;
-        return "";
+    /** Empty when no seed is published for {@code abi}. */
+    public static String seedUrl(String abi) {
+        String arch = nixSystemForAbi(abi);
+        return arch == null ? "" : SEED_RELEASE_BASE + "oronix-seed-" + arch + ".tar.gz";
     }
 
-    public static String bootstrapDownloadUrl(MirrorSpec m, String abi) {
-        String arch;
-        if ("arm64-v8a".equals(abi)) arch = "aarch64";
-        else if ("x86_64".equals(abi)) arch = "x86_64";
-        else return null;
-        return alpineBase(m) + "/v3.21/releases/" + arch + "/alpine-minirootfs-3.21.3-" + arch + ".tar.gz";
+    /** Empty when no seed is published for {@code abi}. */
+    public static String seedSha256(String abi) {
+        return "arm64-v8a".equals(abi) ? SEED_SHA256_ARM64 : "";
     }
 
     static String buildAcceptLanguage(Locale locale) {
@@ -929,7 +909,7 @@ public final class MirrorLogic {
         if (!m.description.isEmpty()) {
             return url.isEmpty() ? m.description : (m.description + "\n" + url);
         }
-        if (ID_OFFICIAL.equals(m.id)) return "cache.nixos.org & Alpine official";
+        if (ID_OFFICIAL.equals(m.id)) return "cache.nixos.org";
         return !url.isEmpty() ? url : I18n.t(S.mirror_sub_custom);
     }
 
@@ -959,66 +939,6 @@ public final class MirrorLogic {
 
     public static final String EXTERNAL_TURNIP_GL_TOKEN = "-oronix-opengl-driver-turnip-";
     public static final String EXTERNAL_PANVK_GL_TOKEN = "-oronix-opengl-driver-panvk-";
-
-    private static final Pattern SAFE_NIX_ID = Pattern.compile("^[A-Za-z0-9._-]+$");
-    private static final Set<String> BASE_GLUE_DRV_NAMES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-        "oronix-runtime-desktop",
-        "oronix-config-desktop",
-        "oronix-runtime-cli",
-        "oronix-config-cli",
-        "oronix-fonts.conf",
-        "oronix-opengl-driver",
-        "oronix-nix-ld-libraries",
-        "oronix-alsa-pulse",
-        "builder.pl"
-    )));
-
-    /**
-     * Returns true iff every derivation path in {@code toBuild} is a validated {@code /nix/store/<hash>-<name>.drv}
-     * whose base name belongs to the closed zero-compile managed base glue allowlist.
-     */
-    public static boolean isOnlyBaseGlueBuilds(List<String> toBuild) {
-        if (toBuild == null || toBuild.isEmpty()) return true;
-        for (String drv : toBuild) {
-            if (!NixCommonLogic.isValidStorePath(drv) || !drv.endsWith(".drv") || drv.length() <= 48) {
-                return false;
-            }
-            String name = drv.substring(44, drv.length() - 4);
-            if (!BASE_GLUE_DRV_NAMES.contains(name)) return false;
-        }
-        return true;
-    }
-
-    /**
-     * Two-phase zero-compilation managed base builder targeting {@code path:<oronixPackagesStorePath>#bases.<profile>.*}.
-     * <ol>
-     *   <li>Dry-runs the base targets, verifies every derivation to be built is in the closed glue allowlist,
-     *       and fetches all binary paths strictly with {@code --option max-jobs 0}.</li>
-     *   <li>Builds only the tiny allowlisted glue derivations with {@code --max-jobs 1 --offline} (never combining
-     *       {@code --max-jobs 1} with {@code --option fallback true}) and links per-instance GC roots.</li>
-     * </ol>
-     * Preserves externally installed Turnip/PanVK {@code opengl-driver} GC roots on {@code desktop}, and removes
-     * stale {@code fonts-conf} when switching to {@code cli}.
-     */
-    public static String buildManagedBaseInstallCmd(String safeId, String oronixPackagesStorePath,
-                                                    String baseProfile, boolean needNetwork) {
-        if (safeId == null || safeId.isEmpty() || ".".equals(safeId) || "..".equals(safeId)
-                || !SAFE_NIX_ID.matcher(safeId).matches()) {
-            throw new IllegalArgumentException("invalid safeId");
-        }
-        if (!NixCommonLogic.isValidStorePath(oronixPackagesStorePath)) {
-            throw new IllegalArgumentException("invalid oronixPackagesStorePath");
-        }
-        String profile = GuestConfigLogic.normalizeBaseProfile(baseProfile);
-        /* Always relax binary-cache timeouts even when flake inputs are already local:
-         * --dry-run and nix-store -r still query remote substituters for binary packages. */
-        return GuestScriptAssets.buildExecCmd("managed-base-install.sh", Arrays.asList(
-            NIX_GCROOTS_ROOT + "/" + safeId,
-            "path:" + oronixPackagesStorePath,
-            profile,
-            Integer.toString(NixCommonLogic.FLAKE_FETCH_CONNECT_TIMEOUT_SEC),
-            Integer.toString(NixCommonLogic.FLAKE_FETCH_STALLED_TIMEOUT_SEC)));
-    }
 
     /** Returns the user drop-in profile path ({@code <effectiveHome>/.config/oronix/profile.sh}). */
     public static String userProfilePath(String userHome) {

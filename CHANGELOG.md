@@ -18,7 +18,7 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - 接入官方签名镜像与源目录（`Era-Nova/oronix-mirrors`）及一键快速预设
   - 内置离线目录种子（`app/assets/mirrors/mirrors-seed.json`，同步支持 `make sync-assets`）并接入第一级静默 ETag 刷新，与 GPU 驱动目录复用统一的规范 ASN.1 DER / Base64 ECDSA P-256 验签与 `catalogSeq` 单调递增防回滚
   - 动态驱动内置主镜像与备用回退链、健康 GitHub 加速节点池（全节点标记异常时自动回退全部官方节点交由冷却机制探测）、内置额外二进制缓存及内置 Flake 源，支持按语言环境的首次安装默认配置，并在 **镜像源** 新增顶部目录与一键预设卡片（支持在中文/英文界面下自由套用国内或直连预设）
-  - 加固镜像 URL / SSRF 校验（拦截 CGNAT、基准测试/Fake-IP、NAT64/6to4/Teredo、非规范八进制与纯数字顶级域，镜像候选无代理时启用公网 DNS 校验），并为 Stage-0 Alpine 3.21.3 引导包在缓存复用与新下载路径强制校验 SHA-256 与 32 MiB 上限
+  - 加固镜像 URL / SSRF 校验（拦截 CGNAT、基准测试/Fake-IP、NAT64/6to4/Teredo、非规范八进制与纯数字顶级域，镜像候选无代理时启用公网 DNS 校验）
 
 #### 优化改进
 - 专项优化 `scrcpy --new-display` 虚拟屏串流体验，支持在虚拟屏内直接拉起桌面与终端
@@ -39,10 +39,15 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - 加固 Guest 登录环境与 `PATH` 同步，修复 `oronix-wm-niri` 静默退出与 `inotify` 权限报错刷屏
   - 将 `/etc/profile.d/zz-oronix-nix.sh` 同步独立拆出并强制 `0644` 权限，修复异常 `.nix-profile` 软链自愈与同步告警上报，在应用启动脚本开头加入幂等 `PATH` 兜底，并在诊断实例摘要中展示环境健康状态（`OX-7E58DD`）
   - 为 `oronix-wm-niri` 补齐连接超时与路径异常的 `stderr` 诊断输出（含 socket 路径、真实 `errno` 与 `Oronix >= v0.5.9` 宿主提示，`OX-918C55`、`OX-192CA6`），并在 `janux` 中为被 SELinux 拒绝的 `/proc/sys/fs/inotify/*` 提供只读默认值回退（`OX-D7DD92`、`OX-FD40ED`）
-- 改善 IPv6 出口异常网络下 Stage-0 `apk` 引导超时卡死的问题
-  - 为 `InstanceProvisioner` 的 Stage-0 引导与 `brotli` 补装 `apk` 命令增加 `--timeout 20`，在未配置代理且非 `SIGKILL` 失败时使用 `FETCH_BIND_ADDRESS=0.0.0.0` 仅对当前 `apk` 进程回退 IPv4 重试一次（不覆写 `/etc/hosts`、不阻塞 `syncRuntimeConfig`），并在对应 `apk` 报错中补充排查提示
 
 #### 破坏性变更
+- 引导环境由 Alpine 换成两阶段 Nix 引导，旧实例的 Alpine 引导文件在升级后自动删除
+  - 约 17 MB 的静态 Nix 种子每台设备只运行一次，把核心环境装进共享 `/nix` 后即删除，不再在实例内运行 `apk`
+  - 核心环境与底座共享同一批包，不额外占用空间；设置中的「引导缓存」随之移除
+  - 升级后首次启动会删除实例中的 Alpine 系统目录（`/bin`、`/usr`、`/lib`、`/etc/apk` 等），`/root`、`/home` 与共享 `/nix` 保持不变
+- core 与底座改由 Nix 签名的 `oronix-channel-packages` 频道提供，手机上不再求值或构建
+  - 只接受带频道密钥签名、且不比已装版本更旧的频道版本；底座按频道列出的路径直接下载
+  - 旧底座在「组件」页显示为可更新，更新后切换到频道版本
 - 移除实验性 Aquicast 浏览器/VR 串流，电脑端串流推荐改用 `scrcpy --new-display`
   - 移除内置 `CastServer`、按需 Web 客户端下载管理及对应设置项、搜索索引与中英文 i18n 文案；完整保留外接显示器投屏（含数位板模式）与外部 Linux 桌面窗口管理器（`oronix-wm-v1` / Niri）
   - 兼容读取旧版 `schemaVersion: 1` 便携配置备份时静默忽略已废弃的串流字段，并在后台自动清理历史残留的本地缓存目录
@@ -58,7 +63,7 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - Integrate official signed `Era-Nova/oronix-mirrors` catalog and 1-tap Quick Profiles
   - Bundles the offline seed (`app/assets/mirrors/mirrors-seed.json`, synced via `make sync-assets`) and hooks Tier-1 silent ETag refresh using the shared canonical ASN.1 DER / Base64 ECDSA P-256 verifier and monotonic `catalogSeq` anti-rollback
   - Dynamically drives built-in mirrors and backup chains, healthy GitHub proxy pools (falling back to all official nodes if all are marked unhealthy), built-in extra caches, built-in Flake sources, locale-aware fresh-install defaults, and a compact top Catalog & Quick Profiles card in **Mirrors**
-  - Hardens mirror/SSRF checks (blocking CGNAT, benchmarking/Fake-IP, NAT64/6to4/Teredo, malformed octal/numeric-TLD hosts, and enforcing public DNS on unproxied mirrored fetches) and verifies Stage-0 Alpine 3.21.3 minirootfs SHA-256 with a 32 MiB cap on both cached reuse and fresh downloads
+  - Hardens mirror/SSRF checks (blocking CGNAT, benchmarking/Fake-IP, NAT64/6to4/Teredo, malformed octal/numeric-TLD hosts, and enforcing public DNS on unproxied mirrored fetches)
 
 #### Improved
 - Polish `scrcpy --new-display` virtual-display workflows for desktop and terminal launches
@@ -79,10 +84,15 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - Harden guest login environment sync, `oronix-wm-niri` startup errors, and `janux` inotify sysctl fallbacks
   - Splits `/etc/profile.d/zz-oronix-nix.sh` sync into an isolated `0644` step, repairs malformed `.nix-profile`/runtime symlinks with sanitized warnings, prepends an idempotent `PATH` fallback to launch scripts, and reports per-instance guest env health in diagnostics (`OX-7E58DD`)
   - Prints actionable `stderr` diagnostics (socket path, preserved `errno`, and `Oronix >= v0.5.9` Desktop WM host hint; `OX-918C55`, `OX-192CA6`) when `oronix-wm-niri` fails to connect, and synthesizes read-only `-EACCES` fallbacks for `/proc/sys/fs/inotify/{max_user_watches,max_user_instances,max_queued_events}` in `janux` (`OX-D7DD92`, `OX-FD40ED`)
-- Improve Stage-0 `apk` bootstrap resilience on networks with blackholed IPv6 egress
-  - Adds `--timeout 20` to `InstanceProvisioner`'s Stage-0 bootstrap and `brotli` `apk` commands, retries once with `FETCH_BIND_ADDRESS=0.0.0.0` on non-`SIGKILL` failure when no proxy is configured (without modifying `/etc/hosts` or blocking `syncRuntimeConfig`), and appends a targeted troubleshooting hint on `apk` failure
 
 #### Breaking Changes
+- Replace the Alpine bootstrap with a two-stage Nix bootstrap; Alpine bootstrap files in existing instances are deleted on upgrade
+  - A ~17 MB static Nix seed runs once per device to install the core environment into shared `/nix`, then is deleted; instances no longer run `apk`
+  - The core environment shares its packages with the bases, so it takes no extra space; the "Bootstrap cache" settings entry is removed
+  - The first launch after upgrading removes Alpine system directories (`/bin`, `/usr`, `/lib`, `/etc/apk`, …) from instances, leaving `/root`, `/home`, and shared `/nix` untouched
+- Core and the bases now come from the Nix-signed `oronix-channel-packages` channel; nothing is evaluated or built on the device
+  - Only channel roots signed by the channel key and not older than the installed one are accepted; bases are substituted from the store paths the channel lists
+  - Existing bases show as updatable under Components and move to the channel on update
 - Remove experimental Aquicast browser/VR streaming in favor of `scrcpy --new-display`
   - Removes built-in `CastServer`, on-demand Web client management, settings, search entries, and bilingual i18n copy while fully preserving External Display projection (with Graphics Tablet Mode) and external Linux Desktop WMs (`oronix-wm-v1` / Niri)
   - Silently ignores retired streaming keys when importing legacy `schemaVersion: 1` portable config backups and cleans up leftover legacy local cache directories in the background

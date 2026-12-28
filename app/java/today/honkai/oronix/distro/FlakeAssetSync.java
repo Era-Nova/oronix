@@ -43,11 +43,7 @@ public final class FlakeAssetSync {
         });
     }
 
-    static void syncGlibcLoaderLink(File rootfs) { GuestFsSync.syncGlibcLoaderLink(rootfs); }
-    static void syncGlibcToolsLinks(File rootfs) { GuestFsSync.syncGlibcToolsLinks(rootfs); }
     public static boolean syncGuestUser(File rootfs, String username, String shell, boolean write) {
         return GuestFsSync.syncGuestUser(rootfs, username, shell, write);
     }
-    static void syncPackageMirrors(Context ctx, Instance inst) { GuestFsSync.syncPackageMirrors(ctx, inst); }
-    static void syncGuestTimezone(Context ctx, File rootfs) { GuestFsSync.syncGuestTimezone(ctx, rootfs); }
 }

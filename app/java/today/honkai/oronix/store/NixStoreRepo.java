@@ -307,17 +307,6 @@ public final class NixStoreRepo {
                 status(onStatus, I18n.t(S.repo_stage_dl_index));
                 HttpClient.downloadWithRedirects(ctx, chanUrl + "/packages.json.br", tmpBr, proxy, cancel,
                     (done, total) -> status(onStatus, formatDl(I18n.t(S.repo_dl_index_label), done, total)));
-                if (!new File(rootfs, "usr/bin/brotli").exists()) {
-                    synchronized (SharedNixStore.NIX_LOCK) {
-                        SharedNixStore.enterNixLock();
-                        try {
-                            status(onStatus, I18n.t(S.distro_stage_install_brotli));
-                            InstanceProvisioner.ensureBrotli(ctx, inst, cancel);
-                        } finally {
-                            SharedNixStore.exitNixLock();
-                        }
-                    }
-                }
                 status(onStatus, I18n.t(S.repo_stage_trim_index));
                 String brCmd = "brotli -dc " + GuestConfigLogic.shQuote("/tmp/" + tmpBr.getName()) + " 2>/dev/null";
                 int[] written = { 0 };
@@ -560,13 +549,6 @@ public final class NixStoreRepo {
                                 status(onStatus, I18n.t(S.repo_stage_dl_source_index, spec.name));
                                 HttpClient.downloadWithRedirects(ctx, cand.url, tmpBr, proxy, connectTimeout, 0L, cancel,
                                     (done, total) -> status(onStatus, formatDl(I18n.t(S.repo_dl_index_label), done, total)));
-                                if (!new File(rootfs, "usr/bin/brotli").exists()) {
-                                    synchronized (SharedNixStore.NIX_LOCK) {
-                                        SharedNixStore.enterNixLock();
-                                        try { InstanceProvisioner.ensureBrotli(ctx, inst, cancel); }
-                                        finally { SharedNixStore.exitNixLock(); }
-                                    }
-                                }
                                 status(onStatus, I18n.t(S.repo_stage_trim_index));
                                 String brCmd = "brotli -dc " + GuestConfigLogic.shQuote("/tmp/" + tmpBr.getName()) + " 2>/dev/null";
                                 int[] brWritten = { 0 };

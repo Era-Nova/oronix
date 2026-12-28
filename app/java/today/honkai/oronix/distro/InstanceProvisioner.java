@@ -2,34 +2,34 @@ package today.honkai.oronix.distro;
 
 import android.content.Context;
 import android.os.Build;
-import android.system.ErrnoException;
 import android.system.Os;
 import android.system.StructUtsname;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.net.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 import today.honkai.oronix.core.AppLogStore;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.PosixFs;
-import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.TarGzExtractor;
-import today.honkai.oronix.core.UpdateManifestLogic;
+import today.honkai.oronix.core.VerifiedFetch;
 import today.honkai.oronix.gpu.TurnipLogic;
 import today.honkai.oronix.platform.DiagnosticsLogic;
 import today.honkai.oronix.platform.GuestCommandRunner;
 
 /**
- * Instance lifecycle provisioning: ABI checks, bootstrap tarball cache, shared {@code ~/.ssh}
+ * Instance lifecycle provisioning: ABI checks, seed and core environment, shared {@code ~/.ssh}
  * mountpoints, instance creation, reinstall, runtime base installation, and opengl-driver provisioning.
  */
 public final class InstanceProvisioner {
@@ -52,9 +52,6 @@ public final class InstanceProvisioner {
     static final String DRI_DRIVERS_DIR = OPENGL_DRIVER_LINK + "/lib/dri";
     static final String DEFAULT_FONTS_CONF = "/etc/fonts/oronix-fonts.conf";
     static final String STATE_FONTS_CONF = "/root/.local/state/oronix/fonts.conf";
-    static final String BASE_REV_REL_PATH = "etc/oronix/base-rev";
-    private static final String SHARED_BASE_REV_CACHE_FILE = "base-flake-rev.txt";
-    private static final int MAX_BASE_REV_FILE_BYTES = 256;
 
     public interface InstallListener {
         void onStage(String text, int percent);
@@ -159,18 +156,8 @@ public final class InstanceProvisioner {
         return new File(ctx.getApplicationContext().getFilesDir(), "images");
     }
 
-    /* Stage-0 bootstrap uses the frozen Alpine minirootfs tarball (kept under alpine.tar.gz for cache reuse). */
-    public static File cachedBootstrapTar(Context ctx) {
-        return new File(imagesDir(ctx), "alpine.tar.gz");
-    }
-
-    public static boolean isBootstrapCached(Context ctx) {
-        File f = cachedBootstrapTar(ctx);
-        return PosixFs.isValidRegularFile(f, MirrorLogic.MAX_BOOTSTRAP_TAR_BYTES) && PosixFs.isValidGzipFile(f);
-    }
-
-    public static void deleteBootstrapCache(Context ctx) {
-        cachedBootstrapTar(ctx).delete();
+    private static File seedTar(Context ctx) {
+        return new File(imagesDir(ctx), "oronix-seed.tar.gz");
     }
 
     static File sharedSshDir(Context ctx) {
@@ -218,336 +205,177 @@ public final class InstanceProvisioner {
         return dir.getAbsolutePath() + ":" + effHome + "/.ssh";
     }
 
-    static void ensureBrotli(Context ctx, Instance inst) throws IOException {
-        ensureBrotli(ctx, inst, null);
-    }
-
-    private static final String APK_IPV4_RETRY_PREFIX = "export FETCH_BIND_ADDRESS=0.0.0.0 && ";
-
-    public static void ensureBrotli(Context ctx, Instance inst, HttpClient.CancelToken cancel) throws IOException {
-        File rootfs = inst.rootfsDir();
-        if (new File(rootfs, "usr/bin/brotli").exists()) return;
-        String proxy = inst.effectiveProxy(ctx);
-        String cmd = "apk --timeout 20 update && apk --timeout 20 add --no-cache brotli";
-        GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy,
-            cmd, 64 * 1024, cancel, null);
-        if (r.exitCode != 0 && r.exitCode != 137 && (proxy == null || proxy.trim().isEmpty())
-                && (cancel == null || !cancel.isCancelled())) {
-            r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy,
-                APK_IPV4_RETRY_PREFIX + cmd, 64 * 1024, cancel, null);
+    /** Guest GC root path → store path of the instance base in {@code channel}. */
+    private static Map<String, String> baseLinks(Instance inst, ChannelStore.Channel channel) throws IOException {
+        String safeId = SharedNixStore.safeNixId(inst.id);
+        Map<String, String> links = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : ChannelLogic.baseAttrs(inst.effectiveBaseProfile()).entrySet()) {
+            links.put(MirrorLogic.nixInstanceGcRootPath(safeId, e.getKey()), channel.output(e.getValue()));
         }
-        if (r.exitCode != 0) {
-            String msg = I18n.t(S.distro_err_install_brotli, NixCommonLogic.extractError(r.exitCode, r.output));
-            if (r.exitCode != 137) msg = msg + "\n" + I18n.t(S.distro_err_apk_network_hint);
-            throw GuestCommandRunner.guestCommandFailed(ctx, "apk", inst.id, r, msg);
-        }
+        return links;
     }
 
-    private static final class ResolvedBaseFlake {
-        final String storePath;
-        final String rev;
-        final List<String> inputStorePaths;
-
-        ResolvedBaseFlake(String storePath, String rev, List<String> inputStorePaths) {
-            this.storePath = storePath;
-            this.rev = UpdateManifestLogic.isValidCommitRev(rev) ? rev : "";
-            this.inputStorePaths = inputStorePaths;
-        }
-    }
-
-    private static File sharedBaseRevCacheFile(Context ctx) {
-        return new File(ctx.getApplicationContext().getFilesDir(), SHARED_BASE_REV_CACHE_FILE);
-    }
-
-    private static String readCachedSharedBaseRev(Context ctx, String expectedStorePath) {
-        if (ctx == null || !NixCommonLogic.isValidStorePath(expectedStorePath)) return "";
-        File f = sharedBaseRevCacheFile(ctx);
-        if (!f.isFile() || PosixFs.isSymlink(f) || f.length() <= 0L || f.length() > 1024L) return "";
-        String raw = PosixFs.readTrimmed(f);
-        if (raw.isEmpty()) return "";
-        String[] lines = raw.split("\\r?\\n", -1);
-        if (lines.length < 2) return "";
-        String sp = lines[0].trim();
-        String rev = lines[1].trim().toLowerCase(Locale.ROOT);
-        if (!expectedStorePath.equals(sp)) return "";
-        return UpdateManifestLogic.isValidCommitRev(rev) ? rev : "";
-    }
-
-    private static void saveCachedSharedBaseRev(Context ctx, String storePath, String rev) {
-        if (ctx == null || !NixCommonLogic.isValidStorePath(storePath)
-                || !UpdateManifestLogic.isValidCommitRev(rev)) {
-            return;
-        }
+    /** Whether the instance base differs from the base {@code channel} publishes. */
+    public static boolean isBaseOutdated(Context ctx, Instance inst, ChannelStore.Channel channel) {
         try {
-            PosixFs.writePrivateTextIfChanged(
-                sharedBaseRevCacheFile(ctx), storePath + "\n" + rev + "\n", 0600);
-        } catch (Throwable ignored) {}
+            for (Map.Entry<String, String> e : baseLinks(inst, channel).entrySet()) {
+                String target = PosixFs.readlinkOrNull(
+                    new File(SharedNixStore.sharedNixDir(ctx), MirrorLogic.mapGuestNixSubpath(e.getKey())));
+                if (!e.getValue().equals(target)) return true;
+            }
+            return false;
+        } catch (IOException e) {
+            return true;
+        }
     }
 
-    /**
-     * Reads the persisted 40-hex managed base commit SHA from {@code <rootfs>/etc/oronix/base-rev}
-     * safely ({@code O_NOFOLLOW} + size cap), returning {@code ""} when absent or invalid.
-     */
-    public static String readInstanceBaseRev(Instance inst) {
-        if (inst == null) return "";
-        File rootfs = inst.rootfsDir();
-        if (!rootfs.isDirectory() || PosixFs.isSymlink(rootfs)) return "";
-        File etcDir = new File(rootfs, "etc");
-        File oronixDir = new File(etcDir, "oronix");
-        File revFile = new File(oronixDir, "base-rev");
-        if (PosixFs.isSymlink(etcDir) || PosixFs.isSymlink(oronixDir) || PosixFs.isSymlink(revFile)) {
-            return "";
-        }
-        String raw = PosixFs.readPrivateTextNoFollow(revFile, MAX_BASE_REV_FILE_BYTES);
-        if (raw == null) return "";
-        String rev = raw.trim().toLowerCase(Locale.ROOT);
-        return UpdateManifestLogic.isValidCommitRev(rev) ? rev : "";
-    }
-
-    private static void writeInstanceBaseRev(Instance inst, String rev) {
-        if (inst == null || !UpdateManifestLogic.isValidCommitRev(rev)) return;
-        File rootfs = inst.rootfsDir();
-        if (!rootfs.isDirectory() || PosixFs.isSymlink(rootfs)) return;
-        try {
-            String canonRoot = rootfs.getCanonicalPath();
-            String rootPrefix = "/".equals(canonRoot) ? "/" : (canonRoot + File.separator);
-            File etcDir = new File(rootfs, "etc");
-            if (!PosixFs.ensureSafeSubdir(etcDir, rootPrefix, 0755)) return;
-            File oronixDir = new File(etcDir, "oronix");
-            if (!PosixFs.ensureSafeSubdir(oronixDir, rootPrefix, 0755)) return;
-            File revFile = new File(oronixDir, "base-rev");
-            if (PosixFs.isSymlink(revFile)) {
-                PosixFs.removeIfFileOrSymlink(revFile);
-            } else if (revFile.isDirectory()) {
-                return;
-            }
-            PosixFs.writeTextIfChanged(revFile, rev + "\n");
-        } catch (Throwable ignored) {}
-    }
-
-    /**
-     * Resolves the managed {@code oronix-packages} flake in shared {@code /nix/store} and prefetches
-     * its locked {@code github:} inputs (e.g. {@code nixpkgs}) via GitHub mirrors OUTSIDE {@code NIX_LOCK}.
-     */
-    private static ResolvedBaseFlake resolveManagedBaseFlake(Context ctx, Instance inst, boolean forceRefresh,
-                                                             String targetRevOrNull,
-                                                             HttpClient.CancelToken cancel,
-                                                             InstallListener listener) throws IOException {
-        if (cancel != null) cancel.check();
-        SharedNixStore.ensureSharedNix(ctx);
-        String pinnedTargetRev = UpdateManifestLogic.isValidCommitRev(targetRevOrNull)
-            ? targetRevOrNull.trim().toLowerCase(Locale.ROOT) : "";
-        String flakeUrl = !pinnedTargetRev.isEmpty()
-            ? (NixCommonLogic.ORONIX_PACKAGES_FLAKE_URL + "/" + pinnedTargetRev)
-            : NixCommonLogic.ORONIX_PACKAGES_FLAKE_URL;
-
-        String storePath = "";
-        String resolvedRev = "";
-        String pinned = SharedNixStore.readSharedGcRoot(ctx, NixCommonLogic.BASE_ORONIX_PACKAGES_GCROOT_NAME);
-        if (!pinned.isEmpty() && GithubFlakeFetcher.isValidFlakeStoreDir(ctx, pinned, true)) {
-            String cachedRev = readCachedSharedBaseRev(ctx, pinned);
-            boolean canReuse = (!forceRefresh && pinnedTargetRev.isEmpty())
-                || (!pinnedTargetRev.isEmpty() && pinnedTargetRev.equals(cachedRev));
-            if (canReuse) {
-                storePath = pinned;
-                resolvedRev = cachedRev;
-            }
-        }
-        if (storePath.isEmpty()) {
-            if (GithubFlakeFetcher.shouldPreferHostMirror(ctx, inst, flakeUrl)) {
-                if (listener != null) listener.onStage(I18n.t(S.turnip_stage_connect_mirror), 94);
-                Consumer<String> onMirrorStatus = listener != null ? (line -> listener.onStage(line, 95)) : null;
-                GithubFlakeFetcher.FetchResult fetched = GithubFlakeFetcher.fetchGithubFlakeToStore(
-                    ctx, inst, flakeUrl,
-                    NixCommonLogic.BASE_ORONIX_PACKAGES_GCROOT_NAME, cancel, onMirrorStatus);
-                if (fetched != null && GithubFlakeFetcher.isValidFlakeStoreDir(ctx, fetched.storePath, true)) {
-                    storePath = fetched.storePath;
-                    String fRev = fetched.rev != null ? fetched.rev.trim().toLowerCase(Locale.ROOT) : "";
-                    resolvedRev = UpdateManifestLogic.isValidCommitRev(fRev) ? fRev : pinnedTargetRev;
-                    saveCachedSharedBaseRev(ctx, storePath, resolvedRev);
-                }
-            }
-            if (cancel != null) cancel.check();
-        }
-        if (storePath.isEmpty()) {
-            synchronized (SharedNixStore.NIX_LOCK) {
-                SharedNixStore.enterNixLock();
-                try {
-                    if (cancel != null) cancel.check();
-                    SharedNixStore.ensureSharedNix(ctx);
-                    FlakeAssetSync.syncRuntimeConfig(ctx, inst);
-                    if (listener != null) {
-                        listener.onStage(I18n.t(S.repo_stage_fetch_flake_meta, "Era-Nova/oronix-packages"), 95);
-                    }
-                    String metaCmd = NixCommonLogic.buildFlakeMetadataCmd(flakeUrl);
-                    GuestCommandRunner.CmdResult r = runStageCmd(
-                        ctx, inst.rootfsDir(), inst.effectiveProxy(ctx), metaCmd, cancel, listener, 95);
-                    String resolved = NixCommonLogic.parseFlakeMetadataStorePath(r.output);
-                    if (!GithubFlakeFetcher.isValidFlakeStoreDir(ctx, resolved, true)) {
-                        throw new IOException(I18n.t(S.repo_err_fetch_flake, "invalid managed base flake"));
-                    }
-                    String metaRev = NixCommonLogic.parseFlakeMetadataRev(r.output);
-                    resolvedRev = UpdateManifestLogic.isValidCommitRev(metaRev) ? metaRev : pinnedTargetRev;
-                    SharedNixStore.pinSharedGcRoot(ctx, NixCommonLogic.BASE_ORONIX_PACKAGES_GCROOT_NAME, resolved);
-                    saveCachedSharedBaseRev(ctx, resolved, resolvedRev);
-                    storePath = resolved;
-                } finally {
-                    SharedNixStore.exitNixLock();
-                }
-            }
-        }
-
-        /* Prefetch locked github: inputs (especially nixpkgs) via GitHub mirrors OUTSIDE NIX_LOCK. */
-        List<NixCommonLogic.LockedGithubInput> lockedInputs = GithubFlakeFetcher.readLockedGithubInputs(ctx, storePath);
-        List<String> inputStorePaths = new ArrayList<>(lockedInputs.size());
-        Consumer<String> onInputStatus = listener != null ? (line -> listener.onStage(line, 95)) : null;
-        for (NixCommonLogic.LockedGithubInput in : lockedInputs) {
-            if (!NixCommonLogic.isValidStorePath(in.storePath)) continue;
-            inputStorePaths.add(in.storePath);
-            if (GithubFlakeFetcher.isLocalStorePathPresent(ctx, in.storePath)) continue;
-            if (cancel != null) cancel.check();
-            String lockedUrl = in.lockedFlakeUrl();
-            if (!lockedUrl.isEmpty() && GithubFlakeFetcher.shouldPreferHostMirror(ctx, inst, lockedUrl)) {
-                GithubFlakeFetcher.fetchGithubFlakeToStore(
-                    ctx, inst, lockedUrl, null, in.name, false, cancel, onInputStatus);
-            }
-        }
-        return new ResolvedBaseFlake(storePath, resolvedRev, inputStorePaths);
-    }
-
-    public static void installRuntimeBase(Context ctx, Instance inst, InstallListener listener) throws IOException {
-        installRuntimeBase(ctx, inst, null, listener, false, null);
-    }
-
+    /** Installs the instance base from the current packages channel, fetching the channel if absent. */
     public static void installRuntimeBase(Context ctx, Instance inst, HttpClient.CancelToken cancel,
                                           InstallListener listener) throws IOException {
-        installRuntimeBase(ctx, inst, cancel, listener, false, null);
-    }
-
-    public static void installRuntimeBase(Context ctx, Instance inst, HttpClient.CancelToken cancel,
-                                          InstallListener listener, boolean forceRefresh) throws IOException {
-        installRuntimeBase(ctx, inst, cancel, listener, forceRefresh, null);
+        installRuntimeBase(ctx, inst, cancel, listener, false);
     }
 
     private static void installRuntimeBase(Context ctx, Instance inst, HttpClient.CancelToken cancel,
-                                           InstallListener listener, boolean forceRefresh,
-                                           String targetRevOrNull) throws IOException {
+                                           InstallListener listener, boolean refreshChannel) throws IOException {
         if (inst == null) throw new IOException(I18n.t(S.common_instance_not_found));
         if (cancel != null) cancel.check();
         SharedNixStore.ensureSharedNix(ctx);
+        ensureCoreEnv(ctx, inst, cancel, listener);
         FlakeAssetSync.syncRuntimeConfig(ctx, inst);
-        ResolvedBaseFlake base = resolveManagedBaseFlake(ctx, inst, forceRefresh, targetRevOrNull, cancel, listener);
-
+        ChannelStore.Channel channel = refreshChannel
+            ? SharedNixStore.refreshChannel(ctx, inst, ChannelLogic.PACKAGES, cancel, listener)
+            : SharedNixStore.ensureChannel(ctx, inst, ChannelLogic.PACKAGES, cancel, listener);
+        Map<String, String> links = baseLinks(inst, channel);
+        List<String> removed = new ArrayList<>();
+        String safeId = SharedNixStore.safeNixId(inst.id);
+        for (String name : ChannelLogic.baseAttrs(GuestConfigLogic.BASE_PROFILE_DESKTOP).keySet()) {
+            String link = MirrorLogic.nixInstanceGcRootPath(safeId, name);
+            if (!links.containsKey(link)) removed.add(link);
+        }
         synchronized (SharedNixStore.NIX_LOCK) {
             SharedNixStore.enterNixLock();
             try {
                 if (cancel != null) cancel.check();
-                SharedNixStore.ensureSharedNix(ctx);
-                FlakeAssetSync.syncRuntimeConfig(ctx, inst);
-                if (!new File(inst.rootfsDir(), "usr/bin/brotli").exists()) {
-                    if (listener != null) listener.onStage(I18n.t(S.distro_stage_install_brotli), 95);
-                    ensureBrotli(ctx, inst, cancel);
-                }
-                Consumer<String> onPrefetchLine = listener != null ? (line -> listener.onStage(line, 95)) : null;
-                boolean allInputsPresent = GithubFlakeFetcher.prefetchFlakeInputsLocked(
-                    ctx, inst, base.inputStorePaths, cancel, onPrefetchLine);
                 if (listener != null) listener.onStage(I18n.t(S.distro_stage_install_runtime), 96);
-                String cmd = MirrorLogic.buildManagedBaseInstallCmd(
-                    SharedNixStore.safeNixId(inst.id), base.storePath,
-                    inst.effectiveBaseProfile(), forceRefresh || !allInputsPresent);
-                runStageCmd(ctx, inst.rootfsDir(), inst.effectiveProxy(ctx), cmd, cancel, listener, 96);
+                runStageCmd(ctx, inst.rootfsDir(), inst.effectiveProxy(ctx),
+                    ChannelLogic.buildLinkCmd(links, removed,
+                        NixCommonLogic.FLAKE_FETCH_CONNECT_TIMEOUT_SEC, NixCommonLogic.FLAKE_FETCH_STALLED_TIMEOUT_SEC),
+                    cancel, listener, 96);
                 FlakeAssetSync.syncRuntimeConfig(ctx, inst);
-                if (UpdateManifestLogic.isValidCommitRev(base.rev)) {
-                    writeInstanceBaseRev(inst, base.rev);
-                }
             } finally {
                 SharedNixStore.exitNixLock();
             }
         }
     }
 
-    /** Refreshes the shared {@code base-oronix-packages} pin, rebuilds the instance base, and refreshes compat rules. */
+    /** Moves the packages channel to its latest root, installs the instance base from it, and refreshes compat rules. */
     public static void updateManagedBase(Context ctx, Instance inst, HttpClient.CancelToken cancel,
                                          InstallListener listener) throws IOException {
-        updateManagedBase(ctx, inst, null, cancel, listener);
+        installRuntimeBase(ctx, inst, cancel, listener, true);
+        AppCompatStore.refreshBestEffort(ctx, cancel);
+        AppLogStore.append(inst.id, AppLogStore.CAT_EVENT, "distro",
+            "Managed base updated (profile=" + inst.effectiveBaseProfile() + ")");
+    }
+
+    /** Returns the verified seed tarball, downloading it through the GitHub mirrors when needed. */
+    private static File ensureSeedTar(Context ctx, String abi, HttpClient.CancelToken cancel,
+                                      InstallListener listener) throws IOException {
+        String sha = MirrorLogic.seedSha256(abi);
+        String url = MirrorLogic.seedUrl(abi);
+        if (sha.isEmpty() || url.isEmpty()) throw new IOException(unsupportedAbiMessage(ctx));
+        File dest = seedTar(ctx);
+        if (PosixFs.isValidRegularFile(dest, MirrorLogic.MAX_SEED_TAR_BYTES)
+                && PosixFs.constantTimeEqualsAscii(sha, PosixFs.fileSha256(dest))) {
+            return dest;
+        }
+        PosixFs.removeIfFileOrSymlink(dest);
+        if (!PosixFs.ensurePrivateDirNoFollow(imagesDir(ctx), 0700)) {
+            throw new IOException(I18n.t(S.distro_err_save_cache));
+        }
+        listener.onStage(I18n.t(S.distro_stage_dl_seed), 0);
+        VerifiedFetch.downloadVerifiedFileWithMirrors(ctx, url, dest,
+            new VerifiedFetch.MirrorOptions()
+                .requireHttpsCandidate(true)
+                .allFailedMessage(I18n.t(S.distro_err_seed_download)),
+            new VerifiedFetch.DownloadOptions(MirrorLogic.MAX_SEED_TAR_BYTES)
+                .expectedSha256(sha)
+                .progress((done, total) -> listener.onStage(total > 0
+                    ? I18n.t(S.distro_stage_dl_progress, done / 1048576.0, total / 1048576.0)
+                    : I18n.t(S.distro_stage_dl_progress_unknown, done / 1048576.0),
+                    total > 0 ? (int) Math.min(30L, (done * 30L) / total) : 15)),
+            cancel);
+        return dest;
     }
 
     /**
-     * Rebuilds the instance managed base, optionally pinned to a validated 40-hex {@code targetRevOrNull}
-     * commit of {@code qrzbing/oronix-packages}, and persists {@code /etc/oronix/base-rev}.
+     * Installs the shared core environment when it is absent: unpacks the seed into shared
+     * {@code /nix}, lets the seed's Nix build the registry's {@code core}, then deletes the seed.
      */
-    public static void updateManagedBase(Context ctx, Instance inst, String targetRevOrNull,
-                                         HttpClient.CancelToken cancel,
-                                         InstallListener listener) throws IOException {
-        String pinnedRev = UpdateManifestLogic.isValidCommitRev(targetRevOrNull) ? targetRevOrNull : null;
-        installRuntimeBase(ctx, inst, cancel, listener, true, pinnedRev);
-        AppCompatStore.refreshBestEffort(ctx, cancel);
-        String revPart = pinnedRev != null ? (", rev=" + pinnedRev.substring(0, 7)) : "";
-        AppLogStore.append(inst.id, AppLogStore.CAT_EVENT, "distro",
-            "Managed base updated (profile=" + inst.effectiveBaseProfile() + revPart + ")");
-    }
-
-    public static File ensureBootstrapTar(Context ctx, boolean forceDownload, InstallListener listener) throws IOException {
+    public static void ensureCoreEnv(Context ctx, Instance inst, HttpClient.CancelToken cancel,
+                                     InstallListener listener) throws IOException {
+        if (SharedNixStore.isCoreInstalled(ctx)) return;
         ensureSupportedRuntimeAbi(ctx);
         String abi = runtimeAbiStatus(ctx).effectiveAbi;
-        String expectedSha = MirrorLogic.bootstrapExpectedSha256(abi);
-        if (expectedSha.isEmpty()) throw new IOException(unsupportedAbiMessage(ctx));
-        File dest = cachedBootstrapTar(ctx);
-        if (!forceDownload && PosixFs.isValidRegularFile(dest, MirrorLogic.MAX_BOOTSTRAP_TAR_BYTES)
-                && PosixFs.isValidGzipFile(dest)) {
-            String cachedSha = PosixFs.fileSha256(dest);
-            if (PosixFs.constantTimeEqualsAscii(expectedSha, cachedSha)) {
-                return dest;
-            }
-            logDistroEvent("", "Cached bootstrap tar failed SHA-256 verification; re-downloading (" + abi + ")");
-            PosixFs.removeIfFileOrSymlink(dest);
-        } else if (!forceDownload && PosixFs.existsLstat(dest)) {
-            PosixFs.removeIfFileOrSymlink(dest);
-        }
-        String url = MirrorLogic.bootstrapDownloadUrl(PrefsStore.activeMirror(ctx), abi);
-        if (url == null) throw new IOException(unsupportedAbiMessage(ctx));
-        File imgDir = imagesDir(ctx);
-        if (!PosixFs.ensurePrivateDirNoFollow(imgDir, 0700)) {
-            throw new IOException(I18n.t(S.distro_err_save_cache));
-        }
-        File part = new File(imgDir, "." + dest.getName() + "."
-            + PosixFs.TMP_SEQ.incrementAndGet() + "." + System.nanoTime() + ".part");
-        Proxy proxy = HttpClient.parseProxy(PrefsStore.getProxy(ctx));
-        listener.onStage(I18n.t(S.distro_stage_dl_bootstrap, PrefsStore.mirrorLabel(ctx)), 0);
-        boolean committed = false;
+        File tar = ensureSeedTar(ctx, abi, cancel, listener);
+        File seed = SharedNixStore.seedDir(ctx);
         try {
-            HttpClient.downloadWithRedirects(ctx, url, part, proxy, 15000,
-                MirrorLogic.MAX_BOOTSTRAP_TAR_BYTES, null, (done, total) -> {
-                    int pct = total > 0 ? (int) ((done * 58L) / total) : 0;
-                    String msg = total > 0
-                        ? I18n.t(S.distro_stage_dl_progress, done / 1048576.0, total / 1048576.0)
-                        : I18n.t(S.distro_stage_dl_progress_unknown, done / 1048576.0);
-                    listener.onStage(msg, Math.min(58, pct));
-                });
-            if (!PosixFs.isValidRegularFile(part, MirrorLogic.MAX_BOOTSTRAP_TAR_BYTES)
-                    || !PosixFs.isValidGzipFile(part)) {
-                throw new IOException(I18n.t(S.distro_err_invalid_gzip));
+            synchronized (SharedNixStore.NIX_LOCK) {
+                SharedNixStore.enterNixLock();
+                try {
+                    SharedNixStore.ensureSharedNix(ctx);
+                    PosixFs.deleteRecursive(seed);
+                    if (!seed.mkdirs()) throw new IOException(I18n.t(S.distro_err_save_cache));
+                    listener.onStage(I18n.t(S.distro_stage_extracting_name, "seed"), 30);
+                    TarGzExtractor.extract(tar, seed, (done, total, files) ->
+                        listener.onStage(I18n.t(S.distro_stage_extracting_files, files), 35));
+                    File manifest = new File(seed, CoreEnvLogic.SEED_MANIFEST_NAME);
+                    if (!PosixFs.isValidRegularFile(manifest, CoreEnvLogic.MAX_SEED_MANIFEST_BYTES)) {
+                        throw new IOException("Seed lacks " + CoreEnvLogic.SEED_MANIFEST_NAME);
+                    }
+                    CoreEnvLogic.validateSeedManifest(PosixFs.readTrimmed(manifest), MirrorLogic.nixSystemForAbi(abi));
+                } finally {
+                    SharedNixStore.exitNixLock();
+                }
             }
-            String actualSha = PosixFs.fileSha256(part);
-            if (!PosixFs.constantTimeEqualsAscii(expectedSha, actualSha)) {
-                logDistroEvent("", "SECURITY: Stage-0 bootstrap SHA-256 mismatch (" + abi + ", got=" + actualSha + ")");
-                throw new IOException("Stage-0 bootstrap SHA-256 verification failed");
+            FlakeAssetSync.syncRuntimeConfig(ctx, inst);
+            ChannelStore.Channel channel = SharedNixStore.refreshChannel(ctx, inst, ChannelLogic.PACKAGES, cancel, listener);
+            synchronized (SharedNixStore.NIX_LOCK) {
+                SharedNixStore.enterNixLock();
+                try {
+                    listener.onStage(I18n.t(S.distro_stage_install_core), 60);
+                    runStageCmd(ctx, inst.rootfsDir(), inst.effectiveProxy(ctx),
+                        ChannelLogic.buildLinkCmd(
+                            Collections.singletonMap(CoreEnvLogic.CORE_GUEST_PATH, channel.output(CoreEnvLogic.CORE_ATTR)),
+                            null, NixCommonLogic.FLAKE_FETCH_CONNECT_TIMEOUT_SEC,
+                            NixCommonLogic.FLAKE_FETCH_STALLED_TIMEOUT_SEC),
+                        cancel, listener, 60);
+                    if (!SharedNixStore.isCoreInstalled(ctx)) throw new IOException("Core environment missing after install");
+                } finally {
+                    SharedNixStore.exitNixLock();
+                }
             }
-            if (PosixFs.isSymlink(dest)) PosixFs.removeIfFileOrSymlink(dest);
-            try {
-                Os.rename(part.getPath(), dest.getPath());
-            } catch (ErrnoException e) {
-                throw new IOException(I18n.t(S.distro_err_save_cache), e);
-            }
-            committed = true;
-            return dest;
-        } catch (IOException e) {
-            logDistroEvent("", "Bootstrap download failed (" + abi + "): "
-                + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
-            throw e;
+            PosixFs.removeIfFileOrSymlink(tar);
         } finally {
-            if (!committed) PosixFs.removeIfFileOrSymlink(part);
+            PosixFs.deleteRecursive(seed);
+            FlakeAssetSync.syncRuntimeConfig(ctx, inst);
         }
+        AppLogStore.append(inst.id, AppLogStore.CAT_EVENT, "distro", "Core environment installed");
+    }
+
+    /** Creates the directories and account files every rootfs needs before core is linked in. */
+    private static void provisionRootfs(File rootfs) throws IOException {
+        try { Os.chmod(rootfs.getPath(), 0755); } catch (Throwable ignored) {}
+        new File(rootfs, "dev/shm").mkdirs();
+        new File(rootfs, "tmp").mkdirs();
+        new File(rootfs, "nix").mkdirs();
+        File rootDir = new File(rootfs, "root");
+        rootDir.mkdirs();
+        try { Os.chmod(rootDir.getPath(), 0755); } catch (Throwable ignored) {}
+        File etc = new File(rootfs, "etc");
+        etc.mkdirs();
+        PosixFs.writeTextIfChanged(new File(etc, "passwd"), CoreEnvLogic.defaultPasswdContent());
+        PosixFs.writeTextIfChanged(new File(etc, "group"), CoreEnvLogic.defaultGroupContent());
+        PosixFs.writeTextIfChanged(new File(etc, "nsswitch.conf"), CoreEnvLogic.defaultNsswitchContent());
     }
 
     static Instance createInstance(Context ctx, String customName, String customUsername, InstallListener listener) throws IOException {
@@ -564,7 +392,6 @@ public final class InstanceProvisioner {
                                           InstallListener listener) throws IOException {
         ensureSupportedRuntimeAbi(ctx);
         SharedNixStore.ensureSharedNix(ctx);
-        File tar = ensureBootstrapTar(ctx, false, listener);
         String name = (customName != null && !customName.trim().isEmpty()) ? customName.trim() : "Nix";
         String user = GuestConfigLogic.sanitizeUsername(customUsername);
         String id = InstanceStore.uniqueId(ctx, name);
@@ -586,10 +413,11 @@ public final class InstanceProvisioner {
         inst.guestGpuMode = GuestConfigLogic.normalizeGuestGpuMode("", inst.baseProfile);
 
         try {
-            extractInto(ctx, tar, inst, listener);
+            provisionRootfs(rootfs);
+            FlakeAssetSync.syncRuntimeConfig(ctx, inst);
         } catch (IOException e) {
             if (!(e instanceof GuestCommandRunner.GuestCommandException)) {
-                logDistroEvent(inst.id, "Instance bootstrap/extract failed: "
+                logDistroEvent(inst.id, "Instance rootfs setup failed: "
                     + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
             }
             SharedNixStore.removeInstanceNixRoots(ctx, inst.id);
@@ -603,7 +431,7 @@ public final class InstanceProvisioner {
         }
         InstanceStore.upsert(ctx, inst);
         try {
-            installRuntimeBase(ctx, inst, listener);
+            installRuntimeBase(ctx, inst, null, listener);
         } catch (IOException e) {
             if (!(e instanceof GuestCommandRunner.GuestCommandException)) {
                 logDistroEvent(inst.id, "Runtime base install failed: "
@@ -621,7 +449,6 @@ public final class InstanceProvisioner {
     public static void reinstallInstance(Context ctx, Instance inst, InstallListener listener) throws IOException {
         ensureSupportedRuntimeAbi(ctx);
         SharedNixStore.ensureSharedNix(ctx);
-        File tar = ensureBootstrapTar(ctx, false, listener);
         try {
             synchronized (SharedNixStore.NIX_LOCK) {
                 SharedNixStore.enterNixLock();
@@ -636,7 +463,8 @@ public final class InstanceProvisioner {
                     }
                     PosixFs.deleteRecursive(rootfs);
                     rootfs.mkdirs();
-                    extractInto(ctx, tar, inst, listener);
+                    provisionRootfs(rootfs);
+                    inst.shell = "/bin/bash";
                     inst.cachedAppCount = -1;
                     inst.cachedSizeBytes = -1;
                     InstanceStore.upsert(ctx, inst);
@@ -644,7 +472,7 @@ public final class InstanceProvisioner {
                     SharedNixStore.exitNixLock();
                 }
             }
-            installRuntimeBase(ctx, inst, listener);
+            installRuntimeBase(ctx, inst, null, listener);
             AppLogStore.append(inst.id, AppLogStore.CAT_EVENT, "distro", "Instance reset complete");
             listener.onStage(I18n.t(S.distro_stage_reset_done), 100);
         } catch (IOException e) {
@@ -656,56 +484,41 @@ public final class InstanceProvisioner {
         }
     }
 
-    private static void extractInto(Context ctx, File tar, Instance inst, InstallListener listener) throws IOException {
-        File rootfs = inst.rootfsDir();
-        listener.onStage(I18n.t(S.distro_stage_extracting_name, inst.name), 62);
-        TarGzExtractor.extract(tar, rootfs, (done, total, files) -> {
-            int pct = total > 0 ? 62 + (int) ((done * 28L) / total) : 76;
-            listener.onStage(I18n.t(S.distro_stage_extracting_files, files), Math.min(90, pct));
-        });
-        try { Os.chmod(rootfs.getPath(), 0755); } catch (Throwable ignored) {}
-
-        listener.onStage(I18n.t(S.distro_stage_write_config), 91);
-        new File(rootfs, "dev/shm").mkdirs();
-        new File(rootfs, "tmp").mkdirs();
-        new File(rootfs, "root").mkdirs();
-        new File(rootfs, "nix").mkdirs();
-
-        /* Configure Alpine apk repositories once for the frozen Stage-0 bootstrap. */
-        File repo = new File(rootfs, "etc/apk/repositories");
-        if (repo.getParentFile() != null) repo.getParentFile().mkdirs();
-        String base = MirrorLogic.alpineBase(DistroPrefs.effectiveMirror(ctx, inst));
-        PosixFs.writeTextIfChanged(repo, base + "/v3.21/main\n" + base + "/v3.21/community\n");
-
-        inst.shell = InstanceStore.detectShell(rootfs, "/bin/sh");
-        FlakeAssetSync.syncRuntimeConfig(ctx, inst);
-
-        listener.onStage(I18n.t(S.distro_stage_install_nix_boot), 94);
-        String proxy = inst.effectiveProxy(ctx);
-        String bootCmd = "apk --timeout 20 update && apk --timeout 20 add --no-cache nix ca-certificates bash git coreutils xz tar brotli openssh-client-default && update-ca-certificates";
-        try {
-            runStageCmd(ctx, rootfs, proxy, bootCmd, null, listener, 94);
-        } catch (GuestCommandRunner.GuestCommandException e) {
-            if (e.exitCode == 137 || (proxy != null && !proxy.trim().isEmpty())) {
-                throw withApkNetworkHint(e);
+    /** Removes what the Alpine bootstrap and the flake-built base left behind. */
+    public static void purgeLegacyBootstrapAsync(Context ctx) {
+        Context app = ctx.getApplicationContext();
+        Thread t = new Thread(() -> {
+            new File(SharedNixStore.sharedNixDir(app), "var/nix/gcroots/oronix/base-oronix-packages").delete();
+            new File(app.getFilesDir(), "base-flake-rev.txt").delete();
+            File[] instances = InstanceStore.instancesRoot(app).listFiles();
+            if (instances != null) {
+                for (File rootfs : instances) new File(rootfs, "etc/oronix/base-rev").delete();
+            }
+            File marker = new File(imagesDir(app), ".alpine-purged");
+            if (marker.isFile()) return;
+            new File(imagesDir(app), "alpine.tar.gz").delete();
+            File[] dirs = InstanceStore.instancesRoot(app).listFiles();
+            if (dirs != null) {
+                for (File rootfs : dirs) {
+                    if (!PosixFs.existsLstat(new File(rootfs, "etc/apk"))
+                            && !PosixFs.existsLstat(new File(rootfs, "etc/alpine-release"))) {
+                        continue;
+                    }
+                    for (String rel : CoreEnvLogic.ALPINE_ROOTFS_ENTRIES) {
+                        File f = new File(rootfs, rel);
+                        if (PosixFs.isSymlink(f) || f.isFile()) PosixFs.removeIfFileOrSymlink(f);
+                        else PosixFs.deleteRecursive(f);
+                    }
+                    AppLogStore.append(rootfs.getName(), AppLogStore.CAT_EVENT, "distro", "Removed Alpine bootstrap");
+                }
             }
             try {
-                runStageCmd(ctx, rootfs, proxy, APK_IPV4_RETRY_PREFIX + bootCmd, null, listener, 94);
-            } catch (GuestCommandRunner.GuestCommandException e2) {
-                throw withApkNetworkHint(e2);
-            }
-        }
-        inst.shell = InstanceStore.detectShell(rootfs, "/bin/bash");
-        FlakeAssetSync.syncRuntimeConfig(ctx, inst);
-    }
-
-    private static GuestCommandRunner.GuestCommandException withApkNetworkHint(
-            GuestCommandRunner.GuestCommandException e) {
-        if (e == null || e.exitCode == 137) return e;
-        String base = e.getMessage() != null ? e.getMessage() : "";
-        String msg = base.isEmpty() ? I18n.t(S.distro_err_apk_network_hint)
-            : (base + "\n" + I18n.t(S.distro_err_apk_network_hint));
-        return new GuestCommandRunner.GuestCommandException(e.exitCode, msg, e.diagnosis, e.incident);
+                imagesDir(app).mkdirs();
+                marker.createNewFile();
+            } catch (IOException ignored) {}
+        }, "oronix-purge-legacy");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static GuestCommandRunner.CmdResult runStageCmd(Context ctx, File rootfs, String proxy, String cmd,

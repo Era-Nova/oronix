@@ -9,6 +9,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -20,7 +21,9 @@ import today.honkai.oronix.core.AppLogStore;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.SystemSettingsIntents;
 import today.honkai.oronix.distro.Instance;
+import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.AppProcessRunner;
 import today.honkai.oronix.platform.AudioFocusController;
 import today.honkai.oronix.platform.AudioFocusLogic;
@@ -438,6 +441,14 @@ public final class LinuxService extends Service {
     }
 
     private SessionManager.InstanceSession startSessionFor(Instance inst) {
+        if (!SharedNixStore.isCoreInstalled(this)) {
+            try {
+                InstanceProvisioner.ensureCoreEnv(this, inst, null, (text, pct) -> {});
+            } catch (IOException e) {
+                AppLogStore.append(inst.id, AppLogStore.CAT_EVENT, "distro",
+                    "Core environment install failed: " + e.getMessage());
+            }
+        }
         SessionManager.InstanceSession sess =
             SessionManager.startInstance(this, inst, () -> !destroyed && instance == this);
         if (destroyed || instance != this) return null;

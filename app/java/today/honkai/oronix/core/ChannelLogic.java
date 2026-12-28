@@ -1,0 +1,242 @@
+package today.honkai.oronix.core;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Oronix channels: a channel is an input-addressed store path (the root) signed by the channel's own
+ * key and announced by an unsigned pointer file. The root lists what the channel publishes as store
+ * paths, so clients install without evaluating anything.
+ */
+public final class ChannelLogic {
+    public static final int SCHEMA_VERSION = 1;
+    public static final int MAX_POINTER_BYTES = 1024;
+    public static final long MAX_JSON_BYTES = 8L * 1024L * 1024L;
+    public static final String PROFILES_DIR = MirrorLogic.NIX_PROFILES_ROOT + "/channels";
+    public static final String CHANNEL_JSON = "channel.json";
+    public static final String OUTPUTS_JSON = "outputs.json";
+    public static final String NIX_ENV = "NIX_REMOTE= NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt ";
+
+    public static final class Spec {
+        public final String name;
+        public final String repo;
+        public final String cacheUrl;
+        public final String publicKey;
+        /** Oldest root seq this APK accepts, so a stale pointer cannot roll a fresh install back. */
+        public final long minSeq;
+
+        Spec(String name, String repo, String cacheUrl, String publicKey, long minSeq) {
+            this.name = name;
+            this.repo = repo;
+            this.cacheUrl = cacheUrl;
+            this.publicKey = publicKey;
+            this.minSeq = minSeq;
+        }
+
+        public String pointerUrl(String system) {
+            return "https://raw.githubusercontent.com/" + repo + "/pointer/" + system;
+        }
+
+        public String profilePath() {
+            return PROFILES_DIR + "/" + name;
+        }
+    }
+
+    public static final Spec PACKAGES = new Spec("packages", "Era-Nova/oronix-channel-packages",
+        "https://oronix-channel-packages.cachix.org",
+        "oronix-channel-packages.cachix.org-1:Kh+eXrNUup8YnJEG3eH+rZvBWPdVfy2NkOmmUH67UWM=",
+        1798427511L);
+
+    public static final List<Spec> OFFICIAL = Collections.singletonList(PACKAGES);
+
+    private ChannelLogic() {}
+
+    /** The store path a pointer file announces. */
+    public static String parsePointer(String body) throws IOException {
+        String p = body != null ? body.trim() : "";
+        if (!NixCommonLogic.isValidStorePath(p)) throw new IOException("Invalid channel pointer");
+        return p;
+    }
+
+    /** Returns the root's seq after checking it belongs to {@code spec} on {@code system}. */
+    public static long parseChannelJson(String json, Spec spec, String system) throws IOException {
+        JsonStream js = new JsonStream(new ByteArrayInputStream(utf8(json)));
+        long schemaVersion = -1;
+        long seq = -1;
+        String channel = "";
+        String sys = "";
+        js.expect('{');
+        boolean first = true;
+        while (!js.tryConsume('}')) {
+            if (!first) js.expect(',');
+            first = false;
+            String key = js.readString();
+            js.expect(':');
+            if ("schemaVersion".equals(key)) schemaVersion = js.readStrictLong();
+            else if ("seq".equals(key)) seq = js.readStrictLong();
+            else if ("channel".equals(key)) channel = js.readString();
+            else if ("system".equals(key)) sys = js.readString();
+            else js.skipValue(0);
+        }
+        if (schemaVersion != SCHEMA_VERSION) throw new IOException("Unsupported channel schemaVersion: " + schemaVersion);
+        if (!spec.name.equals(channel)) throw new IOException("Root belongs to channel " + channel);
+        if (system == null || !system.equals(sys)) throw new IOException("Root is for " + sys);
+        if (seq < 0) throw new IOException("Root lacks seq");
+        return seq;
+    }
+
+    /** The UTC date of a root's seq (the commit time it was built from). */
+    public static String seqDate(long seq) {
+        return java.time.LocalDate.ofEpochDay(Math.floorDiv(seq, 86400L)).toString();
+    }
+
+    /** A root replaces the current one only if it is not older than it or than the APK floor. */
+    public static boolean acceptsSeq(Spec spec, long candidate, long current) {
+        return candidate >= spec.minSeq && candidate >= current;
+    }
+
+    /**
+     * Whether {@code nix path-info --json --json-format 1} reports the path as input-addressed.
+     * Content-addressed paths are trusted without signatures, so a root must never be one.
+     */
+    public static boolean isInputAddressed(String pathInfoJson) throws IOException {
+        JsonStream js = new JsonStream(new ByteArrayInputStream(utf8(pathInfoJson)));
+        js.expect('{');
+        js.readString();
+        js.expect(':');
+        js.expect('{');
+        boolean first = true;
+        while (!js.tryConsume('}')) {
+            if (!first) js.expect(',');
+            first = false;
+            String key = js.readString();
+            js.expect(':');
+            if ("ca".equals(key)) {
+                if (js.peekNonWs() == 'n') {
+                    js.skipValue(0);
+                    return true;
+                }
+                return false;
+            }
+            js.skipValue(0);
+        }
+        throw new IOException("path-info lacks ca");
+    }
+
+    /** The last non-empty line of a command's combined output. */
+    public static String lastLine(String output) {
+        String t = output != null ? output.trim() : "";
+        int nl = t.lastIndexOf('\n');
+        return nl >= 0 ? t.substring(nl + 1).trim() : t;
+    }
+
+    /** Flattens {@code outputs.json} into dotted attribute → store path. */
+    public static Map<String, String> parseOutputs(InputStream in) throws IOException {
+        JsonStream js = new JsonStream(in);
+        Map<String, String> out = new LinkedHashMap<>();
+        readOutputs(js, "", out);
+        return out;
+    }
+
+    private static void readOutputs(JsonStream js, String prefix, Map<String, String> out) throws IOException {
+        js.expect('{');
+        boolean first = true;
+        while (!js.tryConsume('}')) {
+            if (!first) js.expect(',');
+            first = false;
+            String key = js.readString();
+            js.expect(':');
+            String attr = prefix.isEmpty() ? key : prefix + "." + key;
+            if (js.peekNonWs() == '{') {
+                readOutputs(js, attr, out);
+            } else {
+                String path = js.readString();
+                if (!NixCommonLogic.isValidStorePath(path)) throw new IOException("Invalid store path for " + attr);
+                out.put(attr, path);
+            }
+        }
+    }
+
+    /** GC root name → channel attribute of the base for {@code profile}. */
+    public static Map<String, String> baseAttrs(String profile) {
+        String p = GuestConfigLogic.normalizeBaseProfile(profile);
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("runtime", "bases." + p + ".runtime");
+        m.put("config", "bases." + p + ".config");
+        if (GuestConfigLogic.BASE_PROFILE_DESKTOP.equals(p)) {
+            m.put("fonts-conf", "bases." + p + ".fonts-conf");
+            m.put("opengl-driver", "bases." + p + ".opengl-driver");
+        }
+        return m;
+    }
+
+    /** {@code nix.conf} lines adding the official channel caches and keys. */
+    public static String nixConfLines() {
+        StringBuilder subs = new StringBuilder();
+        StringBuilder keys = new StringBuilder();
+        for (Spec s : OFFICIAL) {
+            if (subs.length() > 0) subs.append(' ');
+            subs.append(s.cacheUrl);
+            if (keys.length() > 0) keys.append(' ');
+            keys.append(s.publicKey);
+        }
+        return "extra-substituters = " + subs + "\n"
+            + "extra-trusted-public-keys = " + keys + "\n";
+    }
+
+    /** Fetches the root trusting only the channel key, then prints its path info. */
+    public static String buildFetchRootCmd(Spec spec, String root, int connectTimeoutSec, int stalledTimeoutSec) {
+        String r = GuestConfigLogic.shQuote(requireStorePath(root));
+        return NIX_ENV + "nix-store -r" + fetchOptions(connectTimeoutSec, stalledTimeoutSec)
+            + " --option trusted-public-keys " + GuestConfigLogic.shQuote(spec.publicKey)
+            + " " + r + " >/dev/null && " + NIX_ENV + "nix path-info --json --json-format 1 " + r + " 2>/dev/null";
+    }
+
+    public static String buildSetProfileCmd(Spec spec, String root) {
+        return NIX_ENV + "mkdir -p " + GuestConfigLogic.shQuote(PROFILES_DIR) + " && " + NIX_ENV
+            + "nix-env -p " + GuestConfigLogic.shQuote(spec.profilePath())
+            + " --set " + GuestConfigLogic.shQuote(requireStorePath(root));
+    }
+
+    /** Substitutes {@code links} (GC root path → store path) and points each GC root at its path. */
+    public static String buildLinkCmd(Map<String, String> links, List<String> removed,
+                                      int connectTimeoutSec, int stalledTimeoutSec) {
+        List<String> paths = new ArrayList<>(links.values());
+        StringBuilder sb = new StringBuilder(NIX_ENV).append("nix-store -r")
+            .append(fetchOptions(connectTimeoutSec, stalledTimeoutSec));
+        for (String p : paths) sb.append(' ').append(GuestConfigLogic.shQuote(requireStorePath(p)));
+        sb.append(" >/dev/null");
+        for (Map.Entry<String, String> e : links.entrySet()) {
+            String link = GuestConfigLogic.shQuote(e.getKey());
+            sb.append(" && mkdir -p \"$(dirname ").append(link).append(")\" && ln -sfn ")
+                .append(GuestConfigLogic.shQuote(e.getValue())).append(' ').append(link);
+        }
+        if (removed != null) {
+            for (String r : removed) sb.append(" && rm -f ").append(GuestConfigLogic.shQuote(r));
+        }
+        return sb.toString();
+    }
+
+    private static String fetchOptions(int connectTimeoutSec, int stalledTimeoutSec) {
+        return " --option max-jobs 0 --option always-allow-substitutes true"
+            + " --option connect-timeout " + connectTimeoutSec
+            + " --option stalled-download-timeout " + stalledTimeoutSec;
+    }
+
+    private static String requireStorePath(String p) {
+        if (!NixCommonLogic.isValidStorePath(p)) throw new IllegalArgumentException("invalid store path: " + p);
+        return p;
+    }
+
+    private static byte[] utf8(String s) throws IOException {
+        if (s == null || s.isEmpty()) throw new IOException("Empty JSON");
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+}

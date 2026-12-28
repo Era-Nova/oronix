@@ -34,7 +34,6 @@ public final class NixCommonLogic {
             || LEGACY_ORONIX_PACKAGES_FLAKE_URL.equalsIgnoreCase(norm);
     }
     public static final String NIXPKGS_GCROOT_PREFIX = "nixpkgs-";
-    public static final String BASE_ORONIX_PACKAGES_GCROOT_NAME = "base-oronix-packages";
     public static final String DEFAULT_OPENGL_DRIVER_GCROOT_NAME = "default-opengl-driver";
     public static final String DEFAULT_OPENGL_DRIVER_GCROOT_PATH =
         MirrorLogic.NIX_GCROOTS_ROOT + "/" + DEFAULT_OPENGL_DRIVER_GCROOT_NAME;

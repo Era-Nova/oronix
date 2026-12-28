@@ -477,16 +477,7 @@ final class SettingsSystemSection implements SettingsSectionActivity.SectionCont
         host.page().setTitle(I18n.t(S.main_set_storage));
         host.page().setSubtitle(null);
 
-        boolean bsCached = InstanceProvisioner.isBootstrapCached(act);
-        File bsFile = InstanceProvisioner.cachedBootstrapTar(act);
         File nixDir = SharedNixStore.sharedNixDir(act);
-
-        String bsSub = bsCached
-            ? I18n.t(S.setsec_stor_bs_size, InstanceStore.formatBytes(bsFile.length()), bsFile.getName())
-            : I18n.t(S.setsec_stor_bs_none);
-        LinearLayout bsPill = UiKit.pill(act, bsCached ? I18n.t(S.setsec_stor_cached) : I18n.t(S.setsec_stor_uncached),
-            bsCached ? p.greenPill : p.surfaceMuted,
-            bsCached ? p.greenPillText : p.textSecondary, 0, 24, 11.5f, 999f);
 
         long cachedNixBytes = SharedNixStore.getCachedSharedNixSize();
         String nixSub = nixDir.getAbsolutePath() + "\n" + (calculatingNix
@@ -503,7 +494,6 @@ final class SettingsSystemSection implements SettingsSectionActivity.SectionCont
         calcBtn.setOnClickListener(v -> calculateStorageSizesAsync());
 
         form.card(6, card -> card
-            .info(I18n.t(S.setsec_stor_bs_title), bsSub, bsPill)
             .info(I18n.t(S.setsec_stor_nix_title), nixSub, calcBtn));
 
         /* Per-instance private storage */
@@ -555,22 +545,6 @@ final class SettingsSystemSection implements SettingsSectionActivity.SectionCont
         form.addView(privNote, 0);
 
         form.section(I18n.t(S.setsec_stor_sec_ops), card -> {
-            card.nav(
-                bsCached ? I18n.t(S.setsec_stor_bs_redl) : I18n.t(S.setsec_stor_bs_dl),
-                I18n.t(S.setsec_stor_bs_dl_sub, PrefsStore.mirrorLabel(act)),
-                this::downloadBootstrapCache);
-            if (bsCached) {
-                card.action(I18n.t(S.setsec_stor_bs_del),
-                    I18n.t(S.setsec_stor_bs_del_sub, InstanceStore.formatBytes(bsFile.length())),
-                    true,
-                    () -> UiKit.styledConfirmDialog(act, p, I18n.t(S.setsec_stor_bs_del_title),
-                        I18n.t(S.setsec_stor_bs_del_msg, bsFile.getName(), InstanceStore.formatBytes(bsFile.length())),
-                        I18n.t(S.common_delete), true, () -> {
-                            InstanceProvisioner.deleteBootstrapCache(act);
-                            Toast.makeText(act, I18n.t(S.setsec_stor_bs_del_toast), Toast.LENGTH_SHORT).show();
-                            host.render();
-                        }));
-            }
             card.action(I18n.t(S.setsec_stor_gc_title), I18n.t(S.setsec_stor_gc_sub), true,
                 () -> NixGcHelper.confirmAndRunGc(act, p, host::render));
         });
@@ -766,27 +740,6 @@ final class SettingsSystemSection implements SettingsSectionActivity.SectionCont
             err -> {
                 calculatingNix = false;
                 host.render();
-            });
-    }
-
-    private void downloadBootstrapCache() {
-        Activity act = host.activity();
-        UiKit.Palette p = host.palette();
-        Context app = act.getApplicationContext();
-        AsyncActionRunner.runWithProgress(act, p, I18n.t(S.setsec_stor_dl_title),
-            I18n.t(S.common_preparing), false, I18n.t(S.setsec_op_failed),
-            (cancel, progress) -> {
-                InstanceProvisioner.ensureBootstrapTar(app, true, progress);
-                progress.onStage(I18n.t(S.setsec_stor_dl_done), 100);
-            },
-            () -> {
-                Toast.makeText(act, I18n.t(S.setsec_stor_bs_updated), Toast.LENGTH_SHORT).show();
-                host.render();
-            },
-            null,
-            e -> {
-                host.render();
-                AsyncActionRunner.showError(act, p, I18n.t(S.setsec_op_failed), e);
             });
     }
 }

@@ -35,7 +35,7 @@
 
 | 维度 | **Oronix**（`v0.5.6`） | **TAWC**（`v8` / `dbbb002`） |
 | :--- | :--- | :--- |
-| **发行版与装软件** | Stage-0 Alpine + **共享 `/nix`** + 一键预设 + 中文商店 + 国内镜像 + 按包回滚 | 原生 **Arch ARM / Debian sid**（`pacman`/`apt`）+ 整机 Zstd 导出/导入 |
+| **发行版与装软件** | Nix 种子 → core + **共享 `/nix`** + 一键预设 + 中文商店 + 国内镜像 + 按包回滚 | 原生 **Arch ARM / Debian sid**（`pacman`/`apt`）+ 整机 Zstd 导出/导入 |
 | **GPU 驱动路线** | 开源 **Mesa Turnip（Adreno）** + 实验性 **PanVK / Mode 2A（Mali v6–v14）** + Zink | 魔改 **`libhybris`** 加载手机原厂 Android 驱动（`gfxstream`/`zink` 仅 Debug，未进 Release） |
 | **支持的图形 API** | **OpenGL 4.6 + Vulkan 1.4 + GLES 3.2** | **GLES 3.2 + 原厂 Vulkan（无 Desktop OpenGL）** |
 | **芯片加速覆盖** | Adreno 稳定；Mali v6–v14 实验；PowerVR/Xclipse/玄戒 O3 退回 CPU | 理论覆盖全厂商 ARM64（已实测 Adreno、Mali、**Pixel 10 PowerVR**） |

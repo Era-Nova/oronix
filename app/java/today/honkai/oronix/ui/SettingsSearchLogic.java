@@ -349,8 +349,8 @@ public final class SettingsSearchLogic {
             "file dialog picker chooser saf portal zenity kdialog open save 文件对话框 文件选择器 文件 对话框 选择器"));
         entries.add(new Entry(
             TARGET_STORAGE, secDefaultsData, I18n.t(S.main_set_storage),
-            I18n.t(S.setsec_stor_bs_title) + " / " + I18n.t(S.setsec_stor_nix_title),
-            "storage cache disk space usage bootstrap shared /nix store gc garbage collect clean rootfs 存储 缓存 空间 占用 引导 共享 清理 垃圾回收"));
+            I18n.t(S.setsec_stor_nix_title),
+            "storage cache disk space usage shared /nix store gc garbage collect clean rootfs 存储 缓存 空间 占用 共享 清理 垃圾回收"));
         entries.add(new Entry(
             TARGET_BACKUP, secDefaultsData, I18n.t(S.setsec_backup_title),
             I18n.t(S.setsec_backup_sec_transfer) + " / " + I18n.t(S.setsec_backup_sec_sync),
@@ -517,10 +517,6 @@ public final class SettingsSearchLogic {
 
         /* Storage & Cache sub-settings */
         String grpStorage = I18n.t(S.main_set_storage);
-        entries.add(new Entry(
-            TARGET_STORAGE, grpStorage, I18n.t(S.setsec_stor_bs_title),
-            I18n.t(S.setsec_stor_bs_redl),
-            "bootstrap stage-0 alpine tar cache download delete 引导 缓存"));
         entries.add(new Entry(
             TARGET_STORAGE, grpStorage, I18n.t(S.setsec_stor_nix_title),
             I18n.t(S.inst_stor_private_sec),

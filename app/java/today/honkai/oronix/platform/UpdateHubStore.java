@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.CompanionPackageVerifier;
 import today.honkai.oronix.core.ComponentHubLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
@@ -37,9 +38,11 @@ import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.UpdateManifestLogic;
 import today.honkai.oronix.core.VerifiedFetch;
 import today.honkai.oronix.distro.AppCompatStore;
+import today.honkai.oronix.distro.ChannelStore;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.gpu.GpuCatalogLogic;
 import today.honkai.oronix.gpu.GpuDeviceProbe;
 import today.honkai.oronix.gpu.GuestGpuStore;
@@ -68,6 +71,7 @@ public final class UpdateHubStore {
 
     public static final String STAGE_MANIFEST = "manifest";
     public static final String STAGE_MIRRORS_CATALOG = "mirrors_catalog";
+    public static final String STAGE_CHANNEL = "channel";
     public static final String STAGE_APP_COMPAT = "app_compat";
     public static final String STAGE_GPU_CATALOG = "gpu_catalog";
     public static final String STAGE_PRESETS = "presets";
@@ -170,13 +174,13 @@ public final class UpdateHubStore {
         public final String id;
         public final String name;
         public final String baseProfile;
-        public final String baseRev;
+        public final boolean outdated;
 
-        public BaseInstanceEntry(String id, String name, String baseProfile, String baseRev) {
+        public BaseInstanceEntry(String id, String name, String baseProfile, boolean outdated) {
             this.id = id != null ? id : "";
             this.name = name != null ? name : "";
             this.baseProfile = baseProfile != null ? baseProfile : GuestConfigLogic.BASE_PROFILE_DESKTOP;
-            this.baseRev = baseRev != null ? baseRev : "";
+            this.outdated = outdated;
         }
     }
 
@@ -187,7 +191,6 @@ public final class UpdateHubStore {
         public final long lastCheckMs;
         public final int nixInstanceCount;
         public final List<String> outdatedBaseInstanceIds;
-        public final List<String> unknownBaseInstanceIds;
         public final boolean manifestPublished;
         public final GpuCatalogLogic.OneTapGpuPlan gpuPlanV2;
         public final GpuSummaryInfo gpuSummary;
@@ -200,7 +203,6 @@ public final class UpdateHubStore {
                            long lastCheckMs,
                            int nixInstanceCount,
                            List<String> outdatedBaseInstanceIds,
-                           List<String> unknownBaseInstanceIds,
                            boolean manifestPublished,
                            GpuCatalogLogic.OneTapGpuPlan gpuPlanV2,
                            GpuSummaryInfo gpuSummary,
@@ -221,9 +223,6 @@ public final class UpdateHubStore {
             this.nixInstanceCount = Math.max(0, nixInstanceCount);
             this.outdatedBaseInstanceIds = outdatedBaseInstanceIds != null
                 ? Collections.unmodifiableList(new ArrayList<>(outdatedBaseInstanceIds))
-                : Collections.emptyList();
-            this.unknownBaseInstanceIds = unknownBaseInstanceIds != null
-                ? Collections.unmodifiableList(new ArrayList<>(unknownBaseInstanceIds))
                 : Collections.emptyList();
             this.manifestPublished = manifestPublished;
             this.gpuPlanV2 = gpuPlanV2;
@@ -577,7 +576,7 @@ public final class UpdateHubStore {
     public static HubSnapshot buildSnapshot(Context ctx) {
         if (ctx == null) {
             return new HubSnapshot(Collections.emptyList(), null, null, 0L, 0,
-                Collections.emptyList(), Collections.emptyList(), false, null, null, Collections.emptyList());
+                Collections.emptyList(), false, null, null, Collections.emptyList());
         }
         final long mySeq = SNAPSHOT_SEQ.incrementAndGet();
         Context app = ctx.getApplicationContext();
@@ -839,24 +838,24 @@ public final class UpdateHubStore {
             guestOutdatedCount, guestAvailableTag, hasSetupGap, skipped);
 
         /* 6. Managed Base */
-        UpdateManifestLogic.BaseRelease remoteBase = manifest != null ? manifest.base : null;
-        String remoteBaseRev = (remoteBase != null && remoteBase.isValid()) ? remoteBase.rev : "";
-        List<String> installedBaseRevs = new ArrayList<>(nixInstances.size());
+        ChannelStore packages = SharedNixStore.channel(app, ChannelLogic.PACKAGES);
+        String availableRoot = packages.cachedPointer();
+        ChannelStore.Channel channel = null;
+        try {
+            channel = packages.current();
+        } catch (IOException ignored) {}
+        boolean channelBehind = channel == null || (!availableRoot.isEmpty() && !availableRoot.equals(channel.root));
+        if (availableRoot.isEmpty() && channel != null) availableRoot = channel.root;
         List<String> outdatedBaseIds = new ArrayList<>();
-        List<String> unknownBaseIds = new ArrayList<>();
         List<BaseInstanceEntry> baseEntries = new ArrayList<>(nixInstances.size());
         for (Instance inst : nixInstances) {
-            String rev = InstanceProvisioner.readInstanceBaseRev(inst);
-            installedBaseRevs.add(rev);
-            baseEntries.add(new BaseInstanceEntry(inst.id, inst.name, inst.effectiveBaseProfile(), rev));
-            if (!UpdateManifestLogic.isValidCommitRev(rev)) {
-                unknownBaseIds.add(inst.id);
-            } else if (!remoteBaseRev.isEmpty() && !remoteBaseRev.equals(rev)) {
-                outdatedBaseIds.add(inst.id);
-            }
+            boolean outdated = channelBehind || InstanceProvisioner.isBaseOutdated(app, inst, channel);
+            baseEntries.add(new BaseInstanceEntry(inst.id, inst.name, inst.effectiveBaseProfile(), outdated));
+            if (outdated) outdatedBaseIds.add(inst.id);
         }
+        String installedTag = channel != null ? ChannelLogic.seqDate(channel.seq) : "";
         ComponentHubLogic.ComponentStatus baseStatus = ComponentHubLogic.evaluateManagedBase(
-            nixInstances.size(), installedBaseRevs, remoteBase, skipped, zh);
+            nixInstances.size(), outdatedBaseIds.size(), installedTag, availableRoot, skipped);
 
         /* 7. App Compat Rules (Tier 1 silent) */
         ComponentHubLogic.ComponentStatus compatStatus = ComponentHubLogic.evaluateAppCompatRules(
@@ -874,7 +873,7 @@ public final class UpdateHubStore {
 
         HubSnapshot snap = new HubSnapshot(
             components, summary, manifest, lastCheckMs, nixInstances.size(),
-            outdatedBaseIds, unknownBaseIds, manifestPublished, gpuPlanV2, gpuSummary, baseEntries);
+            outdatedBaseIds, manifestPublished, gpuPlanV2, gpuSummary, baseEntries);
         /* Prevent an older concurrent buildSnapshot() from clobbering a newer cached snapshot. */
         while (true) {
             long prevSeq = CACHED_SEQ.get();
@@ -964,9 +963,12 @@ public final class UpdateHubStore {
                 try {
                     TemplateStore.refreshCatalog(app, null);
                 } catch (Throwable ignored) {}
+                try {
+                    SharedNixStore.channel(app, ChannelLogic.PACKAGES).refreshPointer(null);
+                } catch (Throwable ignored) {}
 
                 /* Tier 2 update metadata refreshes (zero binary downloads). */
-                boolean needLegacyManifest = hasAnyNixInstance(app);
+                boolean needLegacyManifest = false;
                 try {
                     PackageFetchResult selfRes = fetchDirectPackageOnline(app, UpdateManifestLogic.ID_ORONIX, null);
                     if (selfRes.status == ManifestFetchStatus.NOT_PUBLISHED_404
@@ -1112,8 +1114,7 @@ public final class UpdateHubStore {
                     }
                 }
                 if (mr != null && mr.status == ManifestFetchStatus.FAILED) {
-                    boolean legacyNeeded = !allDirectSucceeded || hasAnyNixInstance(app);
-                    if (legacyNeeded) {
+                    if (!allDirectSucceeded) {
                         String msg = !mr.error.isEmpty() ? mr.error : "manifest fetch failed";
                         errors.put(STAGE_MANIFEST, msg);
                         failureSummaries.add("updates-v1.json: " + msg);
@@ -1123,7 +1124,28 @@ public final class UpdateHubStore {
             }
         }
 
-        /* 2. App compat rules */
+        /* 2. Packages channel pointer (base updates) */
+        if (!cancelled) {
+            if (isCancelled(cancel)) {
+                cancelled = true;
+            } else {
+                notifyStage(onStage, STAGE_CHANNEL);
+                ChannelStore packages = SharedNixStore.channel(app, ChannelLogic.PACKAGES);
+                String before = packages.cachedPointer();
+                try {
+                    String root = packages.refreshPointer(cancel);
+                    if (!root.equals(before)) anyUpdated = true;
+                } catch (HttpClient.CancelledException ce) {
+                    cancelled = true;
+                } catch (IOException e) {
+                    String msg = e.getMessage() != null ? e.getMessage() : "pointer fetch failed";
+                    errors.put(STAGE_CHANNEL, msg);
+                    failureSummaries.add("packages channel: " + msg);
+                }
+            }
+        }
+
+        /* 3. App compat rules */
         if (!cancelled) {
             if (isCancelled(cancel)) {
                 cancelled = true;
@@ -1205,18 +1227,6 @@ public final class UpdateHubStore {
     }
 
     /* ======================== HELPERS ======================== */
-
-    private static boolean hasAnyNixInstance(Context app) {
-        if (app == null) return false;
-        try {
-            for (Instance inst : InstanceStore.list(app)) {
-                if (inst != null && new File(inst.rootfsDir(), "usr/bin/nix").exists()) {
-                    return true;
-                }
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
 
     private static ComponentHubLogic.LocalPackageStatus mapCompanionStatus(
             PackageManager pm, CompanionPackageVerifier.VerifiedPackage vp) {

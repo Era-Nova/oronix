@@ -68,12 +68,12 @@ public final class GuestConfigLogicTest {
             "resolves multi-hop /bin/sh symlink into /nix/store");
         check("/nix/store/ccc-glibc-bin/bin/ldd".equals(GuestConfigLogic.resolveVirtualPath("/usr/bin/ldd", guestLinks::get)),
             "resolves multi-hop /usr/bin/ldd symlink into /nix/store");
-        guestLinks.put("/bin/sh", "busybox");
-        guestLinks.put("/usr/bin/ldd", "../../lib/ld-musl-aarch64.so.1");
-        check("/bin/busybox".equals(GuestConfigLogic.resolveVirtualPath("/bin/sh", guestLinks::get)),
-            "resolves relative Stage-0 /bin/sh -> busybox");
-        check("/lib/ld-musl-aarch64.so.1".equals(GuestConfigLogic.resolveVirtualPath("/usr/bin/ldd", guestLinks::get)),
-            "resolves relative Stage-0 /usr/bin/ldd -> musl loader");
+        guestLinks.put("/bin/sh", "dash");
+        guestLinks.put("/usr/bin/ldd", "../../lib/ld-linux-aarch64.so.1");
+        check("/bin/dash".equals(GuestConfigLogic.resolveVirtualPath("/bin/sh", guestLinks::get)),
+            "resolves sibling-relative /bin/sh symlink");
+        check("/lib/ld-linux-aarch64.so.1".equals(GuestConfigLogic.resolveVirtualPath("/usr/bin/ldd", guestLinks::get)),
+            "resolves parent-relative /usr/bin/ldd symlink");
 
         /* 3. Locale (LANG) sanitization and profile builder */
         check(GuestConfigLogic.sanitizeLang("zh_CN.UTF-8").equals("zh_CN.UTF-8"), "valid zh_CN.UTF-8");
@@ -1147,7 +1147,7 @@ public final class GuestConfigLogicTest {
             && nixProfTpl.contains("GTK_A11Y")
             && nixProfTpl.contains(GuestConfigLogic.INSTANCE_ENV_PATH)
             && nixProfTpl.contains(GuestConfigLogic.USER_PROFILE_REL_PATH),
-            "tpl/zz-oronix-nix.sh keeps managed config profile.d and Stage-0 fallback invariants");
+            "tpl/zz-oronix-nix.sh sources managed config profile.d, instance env and user profile");
 
         String xdgOpenTpl = GuestScriptAssets.load("tpl/xdg-open.sh");
         check(xdgOpenTpl.startsWith("#!/bin/sh\n")

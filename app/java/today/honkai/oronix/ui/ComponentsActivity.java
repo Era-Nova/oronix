@@ -177,6 +177,9 @@ public final class ComponentsActivity extends OronixActivity {
                     case UpdateHubStore.STAGE_MANIFEST:
                         progress.onStage(I18n.t(S.setsec_comp_check_stage_manifest), 25);
                         break;
+                    case UpdateHubStore.STAGE_CHANNEL:
+                        progress.onStage(I18n.t(S.setsec_comp_check_stage_channel), 35);
+                        break;
                     case UpdateHubStore.STAGE_APP_COMPAT:
                         progress.onStage(I18n.t(S.setsec_comp_check_stage_compat), 45);
                         break;
@@ -520,12 +523,8 @@ public final class ComponentsActivity extends OronixActivity {
         int total = snap != null ? snap.nixInstanceCount : 0;
         if (total == 0) return I18n.t(S.setsec_comp_base_empty_sub);
         int outdated = snap.outdatedBaseInstanceIds.size();
-        int unknown = snap.unknownBaseInstanceIds.size();
         if (outdated > 0 && st != null && !st.availableVersion.isEmpty()) {
             return I18n.t(S.setsec_comp_base_outdated_sub, outdated, total, st.availableVersion);
-        }
-        if (unknown == total) {
-            return I18n.t(S.setsec_comp_base_legacy_sub, total);
         }
         if (st != null && !st.installedVersion.isEmpty()) {
             return I18n.t(S.setsec_comp_base_ok_sub, total, st.installedVersion);
@@ -626,9 +625,6 @@ public final class ComponentsActivity extends OronixActivity {
             return st.skipped
                 ? UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_skipped), p.surfaceMuted, p.textSecondary)
                 : UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_update), p.accentSoft, p.accentText);
-        }
-        if (snap != null && snap.unknownBaseInstanceIds.size() == total) {
-            return UiKit.pillChevron(this, p, I18n.t(S.main_installed), p.surfaceMuted, p.textSecondary);
         }
         return UiKit.pillChevron(this, p, I18n.t(S.setsec_comp_pill_up_to_date), p.greenPill, p.greenPillText);
     }
@@ -798,8 +794,6 @@ public final class ComponentsActivity extends OronixActivity {
             Toast.makeText(this, I18n.t(S.setsec_comp_base_empty_sub), Toast.LENGTH_SHORT).show();
             return;
         }
-        String targetRev = (snap != null && snap.manifest != null && snap.manifest.base != null
-            && snap.manifest.base.isValid()) ? snap.manifest.base.rev : null;
         Set<String> outdatedIds = snap != null ? new HashSet<>(snap.outdatedBaseInstanceIds) : new HashSet<>();
         List<UpdateHubStore.BaseInstanceEntry> outdatedEntries = new ArrayList<>();
         for (UpdateHubStore.BaseInstanceEntry e : entries) {
@@ -816,39 +810,28 @@ public final class ComponentsActivity extends OronixActivity {
 
         FormBuilder.CardBuilder cb = sd.addActionCard(p, 2);
         cb.nav(I18n.t(S.setsec_comp_base_choose_btn), I18n.t(S.setsec_comp_base_choose_sub),
-            () -> showChooseBaseInstancesDialog(entries, outdatedIds, targetRev));
+            () -> showChooseBaseInstancesDialog(entries, outdatedIds));
         addSkipUpdateRow(cb, UpdateManifestLogic.ID_MANAGED_BASE, st);
 
         sd.addCloseAction(p);
         if (!outdatedEntries.isEmpty()) {
             sd.addPrimaryActionDismiss(p, I18n.t(S.setsec_comp_base_upd_outdated_btn, outdatedEntries.size()),
-                () -> runBaseUpdateBatch(resolveInstances(outdatedEntries), targetRev));
+                () -> runBaseUpdateBatch(resolveInstances(outdatedEntries)));
         } else if (entries.size() == 1) {
             sd.addPrimaryActionDismiss(p, I18n.t(S.common_update),
-                () -> runBaseUpdateBatch(resolveInstances(entries), targetRev));
+                () -> runBaseUpdateBatch(resolveInstances(entries)));
         }
         sd.show();
     }
 
-    private void showChooseBaseInstancesDialog(List<UpdateHubStore.BaseInstanceEntry> entries, Set<String> outdatedIds,
-                                               String targetRev) {
-        String shortTarget = UpdateManifestLogic.isValidCommitRev(targetRev) ? targetRev.substring(0, 7) : "";
+    private void showChooseBaseInstancesDialog(List<UpdateHubStore.BaseInstanceEntry> entries, Set<String> outdatedIds) {
         List<SelectionDialog.Option> opts = new ArrayList<>(entries.size());
         boolean[] initial = new boolean[entries.size()];
         boolean hasOutdated = !outdatedIds.isEmpty();
 
         for (int i = 0; i < entries.size(); i++) {
             UpdateHubStore.BaseInstanceEntry entry = entries.get(i);
-            String curRev = entry.baseRev;
-            boolean validCur = UpdateManifestLogic.isValidCommitRev(curRev);
-            String sub;
-            if (!validCur) {
-                sub = I18n.t(S.setsec_comp_base_inst_rev_legacy);
-            } else if (outdatedIds.contains(entry.id) && !shortTarget.isEmpty()) {
-                sub = I18n.t(S.setsec_comp_base_inst_rev_outdated, curRev.substring(0, 7), shortTarget);
-            } else {
-                sub = I18n.t(S.setsec_comp_base_inst_rev, curRev.substring(0, 7));
-            }
+            String sub = I18n.t(entry.outdated ? S.setsec_comp_pill_update : S.setsec_comp_pill_up_to_date);
             opts.add(SelectionDialog.Option.of(entry.id, entry.name + " (" + entry.baseProfile + ")", sub));
             initial[i] = hasOutdated ? outdatedIds.contains(entry.id) : true;
         }
@@ -866,7 +849,7 @@ public final class ComponentsActivity extends OronixActivity {
                     Toast.makeText(this, I18n.t(S.setsec_comp_base_none_selected), Toast.LENGTH_SHORT).show();
                     return;
                 }
-                runBaseUpdateBatch(resolved, targetRev);
+                runBaseUpdateBatch(resolved);
             });
     }
 
@@ -932,7 +915,7 @@ public final class ComponentsActivity extends OronixActivity {
             null, null);
     }
 
-    private void runBaseUpdateBatch(List<Instance> targets, String targetRev) {
+    private void runBaseUpdateBatch(List<Instance> targets) {
         if (targets == null || targets.isEmpty()) return;
         Context app = getApplicationContext();
         int total = targets.size();
@@ -946,7 +929,7 @@ public final class ComponentsActivity extends OronixActivity {
                         if (cancel != null) cancel.check();
                         Instance inst = targets.get(i);
                         final int idx = i;
-                        InstanceProvisioner.updateManagedBase(app, inst, targetRev, cancel, (stage, pct) -> {
+                        InstanceProvisioner.updateManagedBase(app, inst, cancel, (stage, pct) -> {
                             if (progress == null) return;
                             int clamped = Math.max(0, Math.min(100, pct));
                             int overall = ((idx * 100) + clamped) / total;

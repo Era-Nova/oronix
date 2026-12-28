@@ -6,6 +6,7 @@ app/java/today/honkai/oronix/api/ApiServerLogic.java
 app/java/today/honkai/oronix/api/ApiToolsLogic.java
 app/java/today/honkai/oronix/core/AppLogStore.java
 app/java/today/honkai/oronix/core/BridgeEndpointRegistry.java
+app/java/today/honkai/oronix/core/ChannelLogic.java
 app/java/today/honkai/oronix/core/CompanionToolsLogic.java
 app/java/today/honkai/oronix/core/ComponentHubLogic.java
 app/java/today/honkai/oronix/core/EcdsaP256Logic.java
@@ -26,6 +27,7 @@ app/java/today/honkai/oronix/display/HudLogic.java
 app/java/today/honkai/oronix/display/ViewportLayoutLogic.java
 app/java/today/honkai/oronix/display/WindowTaskMatcher.java
 app/java/today/honkai/oronix/distro/AppCompatLogic.java
+app/java/today/honkai/oronix/distro/CoreEnvLogic.java
 app/java/today/honkai/oronix/distro/DesktopEntryLogic.java
 app/java/today/honkai/oronix/gpu/Elf64InspectLogic.java
 app/java/today/honkai/oronix/gpu/GpuCatalogLogic.java

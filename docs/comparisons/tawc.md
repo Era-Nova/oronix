@@ -35,7 +35,7 @@ Their fundamental split comes down to product focus:
 
 | Dimension | **Oronix** (`v0.5.6`) | **TAWC** (`v8` / `dbbb002`) |
 | :--- | :--- | :--- |
-| **Distro & Packages** | Stage-0 Alpine + **shared `/nix`** + 1-click presets + GUI Store + per-package rollback | Stock **Arch ARM / Debian sid** (`pacman`/`apt`) + full Zstd export/import |
+| **Distro & Packages** | Nix seed → core + **shared `/nix`** + 1-click presets + GUI Store + per-package rollback | Stock **Arch ARM / Debian sid** (`pacman`/`apt`) + full Zstd export/import |
 | **GPU Stack (Shipping)** | Open-source **Mesa Turnip (Adreno)** + exp. **PanVK / Mode 2A (Mali v6–v14)** + Zink | Forked **`libhybris`** loading stock Android drivers (`gfxstream`/`zink` are debug-only, excluded from Release) |
 | **Graphics APIs** | **OpenGL 4.6 + Vulkan 1.4 + GLES 3.2** | **GLES 3.2 + stock Vulkan (no Desktop OpenGL)** |
 | **SoC GPU Reach** | Adreno stable; Mali v6–v14 exp.; PowerVR/Xclipse/XRing O3 fall back to CPU | Broad vendor reach on ARM64 (proven on Adreno, Mali, **Pixel 10 PowerVR**) |

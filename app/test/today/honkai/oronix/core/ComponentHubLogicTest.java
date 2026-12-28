@@ -8,6 +8,7 @@ import java.util.Map;
 
 /** Pure-JVM table-driven unit tests for ComponentHubLogic (3-tier policy, companion gates, cooldown, banner, skip codec). */
 public final class ComponentHubLogicTest {
+    private static final String BASE_ROOT = "/nix/store/b1ah5kc4zm65mn0rhwwhs9kbkkgjyl75-oronix-channel-packages";
     private static int passed = 0;
 
     private static void check(boolean cond, String msg) {
@@ -257,53 +258,32 @@ public final class ComponentHubLogicTest {
     }
 
     private static void testEvaluateManagedBase() {
-        UpdateManifestLogic.BaseRelease remote = new UpdateManifestLogic.BaseRelease(
-            REV_NEW, "2026-12-25", "Base update EN", "基础环境更新");
         Map<String, String> empty = Collections.emptyMap();
 
-        /* 0 Nix instances -> NOT_INSTALLED */
-        ComponentHubLogic.ComponentStatus zero = ComponentHubLogic.evaluateManagedBase(
-            0, Collections.emptyList(), remote, empty, false);
+        ComponentHubLogic.ComponentStatus zero = ComponentHubLogic.evaluateManagedBase(0, 0, "", BASE_ROOT, empty);
         check(zero.state == ComponentHubLogic.InstallState.NOT_INSTALLED && !zero.installed
             && !zero.actionableUpdate && zero.kind == ComponentHubLogic.ComponentKind.GUEST_BASE,
             "managed base 0 nix instances -> NOT_INSTALLED");
 
-        /* Legacy instances with empty / null / invalid revs -> INSTALLED_OK, ZERO nag! */
-        ComponentHubLogic.ComponentStatus legacyOnly = ComponentHubLogic.evaluateManagedBase(
-            3, Arrays.asList("", null, "UNKNOWN_REV"), remote, empty, false);
-        check(legacyOnly.state == ComponentHubLogic.InstallState.INSTALLED_OK && legacyOnly.installed
-            && !legacyOnly.actionableUpdate && "unknown=3".equals(legacyOnly.detailNote),
-            "managed base legacy instances never nag");
+        ComponentHubLogic.ComponentStatus current = ComponentHubLogic.evaluateManagedBase(
+            2, 0, "2026-12-27", BASE_ROOT, empty);
+        check(current.state == ComponentHubLogic.InstallState.INSTALLED_OK && !current.actionableUpdate
+            && "2026-12-27".equals(current.installedVersion), "managed base matching the channel -> INSTALLED_OK");
 
-        /* List shorter than nixInstanceCount counts missing slots as unknown, not outdated */
-        ComponentHubLogic.ComponentStatus mixedCurrent = ComponentHubLogic.evaluateManagedBase(
-            2, Collections.singletonList(REV_NEW), remote, empty, false);
-        check(mixedCurrent.state == ComponentHubLogic.InstallState.INSTALLED_OK && !mixedCurrent.actionableUpdate
-            && REV_NEW.substring(0, 7).equals(mixedCurrent.installedVersion),
-            "managed base 1 up-to-date + 1 legacy -> INSTALLED_OK");
+        ComponentHubLogic.ComponentStatus outdated = ComponentHubLogic.evaluateManagedBase(
+            3, 1, "2026-12-20", BASE_ROOT, empty);
+        check(outdated.state == ComponentHubLogic.InstallState.UPDATE_AVAILABLE && outdated.actionableUpdate
+            && BASE_ROOT.equals(outdated.skipVersionKey) && "b1ah5kc".equals(outdated.availableVersion)
+            && "outdated=1/3".equals(outdated.detailNote), "managed base behind the channel -> UPDATE_AVAILABLE");
 
-        /* Mixed legacy + outdated known rev -> UPDATE_AVAILABLE */
-        ComponentHubLogic.ComponentStatus mixedOutdated = ComponentHubLogic.evaluateManagedBase(
-            3, Arrays.asList("", REV_OLD, REV_NEW), remote, empty, true);
-        check(mixedOutdated.state == ComponentHubLogic.InstallState.UPDATE_AVAILABLE && mixedOutdated.actionableUpdate
-            && !mixedOutdated.skipped && REV_NEW.equals(mixedOutdated.skipVersionKey)
-            && mixedOutdated.installedVersion.endsWith("...")
-            && "outdated=1/3,unknown=1".equals(mixedOutdated.detailNote)
-            && "基础环境更新".equals(mixedOutdated.releaseSummary),
-            "managed base 1 outdated + 1 current + 1 legacy -> UPDATE_AVAILABLE");
-
-        /* Skipped base rev */
-        Map<String, String> skipRev = ComponentHubLogic.withSkipped(empty, UpdateManifestLogic.ID_MANAGED_BASE, REV_NEW);
-        ComponentHubLogic.ComponentStatus skipped = ComponentHubLogic.evaluateManagedBase(
-            1, Collections.singletonList(REV_OLD), remote, skipRev, false);
+        Map<String, String> skipRoot = ComponentHubLogic.withSkipped(empty, UpdateManifestLogic.ID_MANAGED_BASE, BASE_ROOT);
+        ComponentHubLogic.ComponentStatus skipped = ComponentHubLogic.evaluateManagedBase(1, 1, "", BASE_ROOT, skipRoot);
         check(skipped.state == ComponentHubLogic.InstallState.UPDATE_AVAILABLE && skipped.skipped
-            && !skipped.actionableUpdate, "managed base skipped rev suppresses actionableUpdate");
+            && !skipped.actionableUpdate, "managed base skipped root suppresses actionableUpdate");
 
-        /* Null remote base -> INSTALLED_OK */
-        ComponentHubLogic.ComponentStatus nullRemote = ComponentHubLogic.evaluateManagedBase(
-            1, Collections.singletonList(REV_OLD), null, empty, false);
-        check(nullRemote.state == ComponentHubLogic.InstallState.INSTALLED_OK && !nullRemote.actionableUpdate,
-            "managed base null remote -> INSTALLED_OK");
+        ComponentHubLogic.ComponentStatus unknown = ComponentHubLogic.evaluateManagedBase(1, 1, "", "", empty);
+        check(unknown.state == ComponentHubLogic.InstallState.INSTALLED_OK && !unknown.actionableUpdate,
+            "managed base without a known channel root -> INSTALLED_OK");
     }
 
     private static void testEvaluateGpuDriverSummary() {
@@ -431,10 +411,8 @@ public final class ComponentHubLogicTest {
         ComponentHubLogic.ComponentStatus gpuGap = ComponentHubLogic.evaluateGpuDriverSummary(
             false, "", "v27.0", 0, "", true, empty);
         ComponentHubLogic.ComponentStatus compatSilent = ComponentHubLogic.evaluateAppCompatRules(1000L, true);
-        ComponentHubLogic.ComponentStatus baseSkipped = ComponentHubLogic.evaluateManagedBase(
-            1, Collections.singletonList(REV_OLD),
-            new UpdateManifestLogic.BaseRelease(REV_NEW, "2026-12-25", "Base", ""),
-            ComponentHubLogic.withSkipped(empty, UpdateManifestLogic.ID_MANAGED_BASE, REV_NEW), false);
+        ComponentHubLogic.ComponentStatus baseSkipped = ComponentHubLogic.evaluateManagedBase(1, 1, "", BASE_ROOT,
+            ComponentHubLogic.withSkipped(empty, UpdateManifestLogic.ID_MANAGED_BASE, BASE_ROOT));
 
         List<ComponentHubLogic.ComponentStatus> orderA = Arrays.asList(
             hostUpd, kbUpd, compReqHost, gpuGap, compatSilent, baseSkipped);

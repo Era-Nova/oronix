@@ -11,6 +11,7 @@ Android UI (Java 11, UiKit + FormBuilder — zero AndroidX/Compose)
         ├─► XwaylandSupervisor (xwayland-satellite + rootless X11 IME/clipboard/XDND)
         ├─► WaylandServer (libwlbridge.so → ASurfaceControl; wl_shm | dmabuf → Host Vulkan)
         └─► PtyBridge → libjanux.so (static-pie, zero libc/PT_INTERP/relocs, seccomp+SIGSYS)
+              └─ seed → core Nix env + shared /nix + per-instance glibc rootfs
 ```
 
 For a local edit, read the 1–2 affected maps below. **For lifecycle, state ownership, settings, or policy changes, trace actual callers across domains** (UI/IPC → persistence → runtime consumers → native/guest) and find who can cancel, fail, restart, or release the operation.

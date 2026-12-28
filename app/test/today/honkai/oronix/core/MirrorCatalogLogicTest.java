@@ -66,7 +66,7 @@ public final class MirrorCatalogLogicTest {
         testAntiRollbackAndLocaleDefaultProfile();
         testGithubMirrorHealthAndAllDownFallback();
         testStrictSchemaCapsAndSecurityRejections();
-        testBootstrapSha256();
+        testSeedRelease();
         System.out.println("MirrorCatalogLogicTest: " + passed + " checks passed");
     }
 
@@ -278,12 +278,13 @@ public final class MirrorCatalogLogicTest {
             "rejects spoofed official templateSource URL");
     }
 
-    private static void testBootstrapSha256() {
-        check("ead8a4b37867bd19e7417dd078748e2312c0aea364403d96758d63ea8ff261ea"
-            .equals(MirrorLogic.bootstrapExpectedSha256("arm64-v8a")), "arm64-v8a Alpine 3.21.3 SHA-256");
-        check("1a694899e406ce55d32334c47ac0b2efb6c06d7e878102d1840892ad44cd5239"
-            .equals(MirrorLogic.bootstrapExpectedSha256("x86_64")), "x86_64 Alpine 3.21.3 SHA-256");
-        check(MirrorLogic.bootstrapExpectedSha256("armeabi-v7a").isEmpty(), "unsupported abi returns empty SHA-256");
-        check(MirrorLogic.MAX_BOOTSTRAP_TAR_BYTES == 32L * 1024L * 1024L, "bootstrap size cap == 32 MiB");
+    private static void testSeedRelease() {
+        check(MirrorLogic.seedSha256("arm64-v8a").matches("[0-9a-f]{64}"), "arm64 seed SHA-256 is hex");
+        check(MirrorLogic.seedUrl("arm64-v8a").equals(
+            "https://github.com/Era-Nova/oronix-seed/releases/download/v1/oronix-seed-aarch64-linux.tar.gz"),
+            "arm64 seed URL is the oronix-seed release asset");
+        for (String abi : new String[] {"x86_64", "armeabi-v7a"}) {
+            check(MirrorLogic.seedSha256(abi).isEmpty() && MirrorLogic.seedUrl(abi).isEmpty(), abi + " has no seed");
+        }
     }
 }

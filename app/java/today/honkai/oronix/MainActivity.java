@@ -1256,13 +1256,8 @@ public final class MainActivity extends OronixActivity {
             PrefsStore.githubMirrorSummaryLabel(this, proxy));
         int tplCount = TemplateStore.listAll(this).size();
 
-        boolean bsCached = InstanceProvisioner.isBootstrapCached(this);
         long nixBytes = SharedNixStore.getCachedSharedNixSize();
-        String storageSub = (bsCached
-            ? I18n.t(S.main_storage_bs_cached, InstanceStore.formatBytes(InstanceProvisioner.cachedBootstrapTar(this).length()))
-            : I18n.t(S.main_storage_bs_uncached))
-            + " · "
-            + (nixBytes >= 0 ? I18n.t(S.main_storage_nix_size, InstanceStore.formatBytes(nixBytes)) : I18n.t(S.main_storage_nix_gc));
+        String storageSub = (nixBytes >= 0 ? I18n.t(S.main_storage_nix_size, InstanceStore.formatBytes(nixBytes)) : I18n.t(S.main_storage_nix_gc));
 
         UpdateHubStore.HubSnapshot hubSnap = UpdateHubStore.getCachedSnapshot();
         int actionableUpd = hubSnap != null ? hubSnap.summary.actionableUpdateCount : 0;

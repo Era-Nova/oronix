@@ -53,6 +53,7 @@ import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.SystemSettingsIntents;
+import today.honkai.oronix.distro.CoreEnvLogic;
 import today.honkai.oronix.distro.GuestFsSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
@@ -548,11 +549,8 @@ public final class DiagnosticsCollector {
 
         int sharedTerms = TerminalSessionManager.listSharedTerminals(null).size();
         int dedicatedTerms = TerminalActivity.listDedicatedTerminals(null).size();
-        File bootstrapTar = InstanceProvisioner.cachedBootstrapTar(app);
-        String bootstrapLabel = bootstrapTar.isFile()
-            ? ("cached (" + DiagnosticsLogic.formatBytes(bootstrapTar.length())
-                + (PosixFs.isValidGzipFile(bootstrapTar) ? ", valid gzip)" : ", invalid)"))
-            : "not cached";
+        String coreEnvLabel = SharedNixStore.isCoreInstalled(app)
+            ? SharedNixStore.readSharedGcRoot(app, CoreEnvLogic.GCROOT_NAME) : "missing";
         boolean wlRunning = WaylandServer.isRunning();
         int wlSocketState = wlRunning
             ? (SessionManager.isWaylandSocketPresent(app)
@@ -579,7 +577,7 @@ public final class DiagnosticsCollector {
             .runningTerminalCount(sharedTerms)
             .runningDedicatedTerminalCount(dedicatedTerms)
             .sharedNixSizeBytes(SharedNixStore.getCachedSharedNixSize())
-            .bootstrapCacheLabel(bootstrapLabel)
+            .coreEnvLabel(coreEnvLabel)
             .instances(instSummaries);
 
         /* Recent bounded logs */
