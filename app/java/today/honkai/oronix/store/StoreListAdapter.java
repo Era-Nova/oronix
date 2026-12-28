@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.NixStoreLogic;
+import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.widget.UiKit;
 
 /**

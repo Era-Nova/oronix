@@ -1,4 +1,4 @@
-package today.honkai.oronix.store;
+package today.honkai.oronix.core;
 
 import android.content.Context;
 import java.util.List;
@@ -6,7 +6,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
-import today.honkai.oronix.core.PrefsStore;
 
 /**
  * Isolated NixStore preferences (custom package sources, last selected store source, and
@@ -20,7 +19,7 @@ public final class StorePrefs {
 
     private StorePrefs() {}
 
-    static Set<String> getBuildWhitelist(Context ctx) {
+    public static Set<String> getBuildWhitelist(Context ctx) {
         Set<String> raw = PrefsStore.prefs(ctx).getStringSet(KEY_BUILD_WHITELIST, null);
         Set<String> out = new TreeSet<>();
         if (raw != null) {
@@ -31,7 +30,7 @@ public final class StorePrefs {
         return out;
     }
 
-    static void setBuildWhitelist(Context ctx, Set<String> items) {
+    public static void setBuildWhitelist(Context ctx, Set<String> items) {
         Set<String> clean = new TreeSet<>();
         if (items != null) {
             for (String s : items) {
@@ -66,20 +65,20 @@ public final class StorePrefs {
         if (changed) saveCustomSources(ctx, list);
     }
 
-    static String getLastStoreSource(Context ctx) {
+    public static String getLastStoreSource(Context ctx) {
         return PrefsStore.prefs(ctx).getString(KEY_LAST_STORE_SOURCE, NixStoreLogic.DEFAULT_SOURCE_ID);
     }
 
-    static void setLastStoreSource(Context ctx, String sourceId) {
+    public static void setLastStoreSource(Context ctx, String sourceId) {
         String sid = NixStoreLogic.isValidSourceId(sourceId) ? sourceId : NixStoreLogic.DEFAULT_SOURCE_ID;
         PrefsStore.prefs(ctx).edit().putString(KEY_LAST_STORE_SOURCE, sid).apply();
     }
 
-    static long getFeaturedLastCheckMs(Context ctx) {
+    public static long getFeaturedLastCheckMs(Context ctx) {
         return PrefsStore.prefs(ctx).getLong(KEY_FEATURED_LAST_CHECK_MS, 0L);
     }
 
-    static void setFeaturedLastCheckMs(Context ctx, long ms) {
+    public static void setFeaturedLastCheckMs(Context ctx, long ms) {
         PrefsStore.prefs(ctx).edit().putLong(KEY_FEATURED_LAST_CHECK_MS, Math.max(0L, ms)).apply();
     }
 

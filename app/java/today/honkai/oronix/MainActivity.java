@@ -59,7 +59,7 @@ import today.honkai.oronix.platform.UpdateHubStore;
 import today.honkai.oronix.portal.PortalBridge;
 import today.honkai.oronix.store.NixGcHelper;
 import today.honkai.oronix.store.SourcesActivity;
-import today.honkai.oronix.store.StorePrefs;
+import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.template.ConfigSyncStore;
 import today.honkai.oronix.template.TemplateLogic;
 import today.honkai.oronix.template.TemplateStore;

@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import today.honkai.oronix.core.NixStoreLogic;
 
 /** Standalone host unit test for pure-JVM StoreFeaturedLogic (no Android/JUnit dependencies). */
 public final class StoreFeaturedLogicTest {

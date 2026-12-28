@@ -5,7 +5,7 @@
 
 ## Ownership and runtime layout
 
-- `distro/` provisions instances and projects guest config. `store/` manages package profiles, sources, updates and GC. `template/` owns presets and reviewed imports.
+- `distro/` provisions instances, projects guest config and runs per-instance Nix profile and source operations (`NixStoreRepo`). `core/` holds their pure command and source logic (`NixStoreLogic`, `StorePrefs`). `store/` is only the package store screens and featured catalog. `template/` owns presets and reviewed imports.
 - Before provisioning cross-check `Os.uname().machine`, `Build.SUPPORTED_64_BIT_ABIS` and packaged `libjanux.so` ELF64 `e_machine`. Reject translated or x86_64 emulators and missing libraries. Verify the `oronix-seed` SHA-256 even on cache hits. The seed's Nix substitutes `core` from the packages channel into GC root `oronix/core` and is then deleted. `syncCoreLinks` links core `bin/*` into `/usr/bin` on each launch.
 - Share `<filesDir>/nix` at `/nix`. Isolate `<filesDir>/instances/<id>`, `/nix/var/nix/profiles/oronix/<safeId>/profile` and `/nix/var/nix/gcroots/oronix/<safeId>/{runtime,opengl-driver,fonts-conf,config}`.
 - Core and bases come from the packages channel `Era-Nova/oronix-channel-packages` (`ChannelLogic`, `ChannelStore`). Fetch the unsigned pointer, realise the root trusting only the channel key, require `ca` null and `seq` at least the current root and the APK floor `Spec.minSeq`, then `nix-env --set` `/nix/var/nix/profiles/oronix/channels/packages`.
@@ -58,7 +58,7 @@ make test-java
 # Focused domain test runs (core, distro, store, template)
 for cls in core.ChannelLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
            core.GuestConfigLogicTest core.TarGzLogicTest distro.AppCompatLogicTest \
-           distro.DesktopEntryLogicTest store.NixStoreLogicTest store.StoreFeaturedLogicTest \
+           distro.DesktopEntryLogicTest core.NixStoreLogicTest store.StoreFeaturedLogicTest \
            template.ConfigBundleLogicTest template.TemplateLogicTest template.TemplateSourceLogicTest; do
   java -cp build/test-classes "today.honkai.oronix.$cls"
 done

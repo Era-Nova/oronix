@@ -15,7 +15,7 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.input.KeybindingLogic;
-import today.honkai.oronix.store.NixStoreLogic;
+import today.honkai.oronix.core.NixStoreLogic;
 
 /** Standalone pure-JVM unit test for ConfigBundleLogic (schema v1, security, sync URLs, TemplateSpec). */
 public final class ConfigBundleLogicTest {

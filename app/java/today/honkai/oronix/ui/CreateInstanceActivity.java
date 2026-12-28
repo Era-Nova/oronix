@@ -28,7 +28,7 @@ import today.honkai.oronix.gpu.GuestGpuStore;
 import today.honkai.oronix.gpu.TurnipLogic;
 import today.honkai.oronix.gpu.TurnipRepo;
 import today.honkai.oronix.gpu.TurnipStore;
-import today.honkai.oronix.store.NixStoreRepo;
+import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.template.BuiltinTemplates;
 import today.honkai.oronix.template.TemplateApplyHelper;
 import today.honkai.oronix.template.TemplateLogic;

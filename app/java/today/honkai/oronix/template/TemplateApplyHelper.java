@@ -35,8 +35,8 @@ import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.platform.GuestCommandRunner;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
-import today.honkai.oronix.store.NixStoreLogic;
-import today.honkai.oronix.store.NixStoreRepo;
+import today.honkai.oronix.core.NixStoreLogic;
+import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.widget.UiKit;
 
 /**

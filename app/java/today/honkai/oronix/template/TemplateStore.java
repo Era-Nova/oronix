@@ -22,8 +22,8 @@ import today.honkai.oronix.display.ViewportLayoutLogic;
 import today.honkai.oronix.distro.DesktopEntryLogic;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.input.ImePolicyLogic;
-import today.honkai.oronix.store.NixStoreLogic;
-import today.honkai.oronix.store.NixStoreRepo;
+import today.honkai.oronix.core.NixStoreLogic;
+import today.honkai.oronix.distro.NixStoreRepo;
 
 /**
  * Official presets catalog cache (<filesDir>/presets-index.json) and isolated custom third-party

@@ -16,7 +16,7 @@ import java.util.Set;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.JsonStream;
 import today.honkai.oronix.core.MirrorLogic;
-import today.honkai.oronix.store.NixStoreLogic;
+import today.honkai.oronix.core.NixStoreLogic;
 
 /**
  * Pure-JVM custom template source model, URL normalization/SSRF validation,

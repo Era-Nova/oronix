@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import today.honkai.oronix.I18n;
-import today.honkai.oronix.store.NixStoreLogic;
+import today.honkai.oronix.core.NixStoreLogic;
 
 /** Standalone host unit test for TemplateSourceLogic (pure JVM, zero Android/org.json deps). */
 public final class TemplateSourceLogicTest {

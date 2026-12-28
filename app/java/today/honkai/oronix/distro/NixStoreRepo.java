@@ -1,4 +1,4 @@
-package today.honkai.oronix.store;
+package today.honkai.oronix.distro;
 
 import android.content.Context;
 import android.system.Os;
@@ -30,22 +30,17 @@ import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
+import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.core.PosixFs;
+import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.core.VerifiedFetch;
-import today.honkai.oronix.distro.AppCatalog;
-import today.honkai.oronix.distro.DistroPrefs;
-import today.honkai.oronix.distro.FlakeAssetSync;
-import today.honkai.oronix.distro.GithubFlakeFetcher;
-import today.honkai.oronix.distro.Instance;
-import today.honkai.oronix.distro.InstanceProvisioner;
-import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.GuestCommandRunner;
 
 /** Android-side Nix store operations wired over SharedNixStore, GuestCommandRunner, GuestPathResolver, and NixStoreLogic. */
 public final class NixStoreRepo {
-    static final int AVAIL_NONE = 0;
-    static final int AVAIL_LOCAL = 1;
-    static final int AVAIL_REMOTE = 2;
+    public static final int AVAIL_NONE = 0;
+    public static final int AVAIL_LOCAL = 1;
+    public static final int AVAIL_REMOTE = 2;
 
     private static final int MAX_CMD_BYTES = 4 * 1024 * 1024;
     private static final int MAX_PROFILE_GENS_SCAN = 30;
@@ -59,7 +54,7 @@ public final class NixStoreRepo {
         return new File(storeDir(ctx), "sources.json");
     }
 
-    static File indexFile(Context ctx, String sourceId, String rev, String system) {
+    public static File indexFile(Context ctx, String sourceId, String rev, String system) {
         if (rev == null || rev.isEmpty() || system == null || system.isEmpty()) return null;
         return new File(storeDir(ctx), NixStoreLogic.indexFileName(sourceId, rev, system));
     }
@@ -80,7 +75,7 @@ public final class NixStoreRepo {
         return out;
     }
 
-    static NixStoreLogic.SourceSpec findSource(Context ctx, String sourceId) {
+    public static NixStoreLogic.SourceSpec findSource(Context ctx, String sourceId) {
         if (sourceId != null && !sourceId.isEmpty()) {
             for (NixStoreLogic.SourceSpec s : allSources(ctx)) {
                 if (s.id.equals(sourceId)) return s;
@@ -99,7 +94,7 @@ public final class NixStoreRepo {
         return spec.flakeUrl;
     }
 
-    static void deleteCustomSourceState(Context ctx, String sourceId) {
+    public static void deleteCustomSourceState(Context ctx, String sourceId) {
         if (!NixStoreLogic.isValidSourceId(sourceId) || NixStoreLogic.isBuiltinSourceId(sourceId)) return;
         synchronized (STATE_LOCK) {
             File f = sourcesFile(ctx);
@@ -131,7 +126,7 @@ public final class NixStoreRepo {
         }
     }
 
-    static boolean isSourceStorePresent(Context ctx, NixStoreLogic.SourceState st) {
+    public static boolean isSourceStorePresent(Context ctx, NixStoreLogic.SourceState st) {
         if (st == null || !NixStoreLogic.isValidStorePath(st.storePath)) return false;
         return isStorePathDir(ctx, st.storePath);
     }
@@ -142,13 +137,13 @@ public final class NixStoreRepo {
         return new File(SharedNixStore.sharedNixDir(ctx), sub).isDirectory();
     }
 
-    static boolean isLocalStorePathPresent(Context ctx, String storePath) {
+    public static boolean isLocalStorePathPresent(Context ctx, String storePath) {
         String sub = MirrorLogic.mapGuestNixSubpath(storePath);
         if (sub == null || sub.isEmpty()) return false;
         return new File(SharedNixStore.sharedNixDir(ctx), sub).exists();
     }
 
-    static int sourceRevAvailability(Context ctx, NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceRev rev) {
+    public static int sourceRevAvailability(Context ctx, NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceRev rev) {
         if (spec == null || rev == null || rev.rev.isEmpty()) return AVAIL_NONE;
         if (isStorePathDir(ctx, rev.storePath) && NixStoreLogic.isValidNarHash(rev.narHash)) {
             if (spec.isChannel()) {
@@ -160,13 +155,13 @@ public final class NixStoreRepo {
         return (spec.isFlake() && rev.isRemoteRefetchable()) ? AVAIL_REMOTE : AVAIL_NONE;
     }
 
-    static void ensureDefaultSourcePinned(Context ctx, NixStoreLogic.SourceState st) {
+    public static void ensureDefaultSourcePinned(Context ctx, NixStoreLogic.SourceState st) {
         if (st != null && isSourceStorePresent(ctx, st)) {
             SharedNixStore.pinSharedGcRoot(ctx, NixStoreLogic.NIXPKGS_GCROOT_PREFIX + st.sourceId, st.storePath);
         }
     }
 
-    static int countIndexedPackages(Context ctx, NixStoreLogic.SourceState st) {
+    public static int countIndexedPackages(Context ctx, NixStoreLogic.SourceState st) {
         File idx = indexFile(ctx, st.sourceId, st.rev, currentSystem());
         if (idx == null || !idx.isFile() || idx.length() == 0) return -1;
         try (FileInputStream in = new FileInputStream(idx)) {
@@ -176,7 +171,7 @@ public final class NixStoreRepo {
         }
     }
 
-    static NixStoreLogic.SearchResult search(Context ctx, NixStoreLogic.SourceState st,
+    public static NixStoreLogic.SearchResult search(Context ctx, NixStoreLogic.SourceState st,
                                              String query, int limit) throws IOException {
         File idx = indexFile(ctx, st.sourceId, st.rev, currentSystem());
         if (idx == null || !idx.isFile()) return new NixStoreLogic.SearchResult(Collections.emptyList(), 0);
@@ -185,14 +180,14 @@ public final class NixStoreRepo {
         }
     }
 
-    static final class RefreshResult {
-        final NixStoreLogic.SourceState source;
-        final int packageCount;
+    public static final class RefreshResult {
+        public final NixStoreLogic.SourceState source;
+        public final int packageCount;
         final boolean reusedStore;
-        final String previousRev;
-        final boolean revChanged;
+        public final String previousRev;
+        public final boolean revChanged;
 
-        RefreshResult(NixStoreLogic.SourceState source, int packageCount, boolean reusedStore,
+        public RefreshResult(NixStoreLogic.SourceState source, int packageCount, boolean reusedStore,
                       String previousRev, boolean revChanged) {
             this.source = source;
             this.packageCount = packageCount;
@@ -202,14 +197,14 @@ public final class NixStoreRepo {
         }
     }
 
-    static final class UpdateInfo {
-        final NixStoreLogic.SourceSpec spec;
-        final NixStoreLogic.SourceState state;
-        final NixStoreLogic.PkgRow row;
-        final boolean sameVersion;
-        final boolean isForward;
+    public static final class UpdateInfo {
+        public final NixStoreLogic.SourceSpec spec;
+        public final NixStoreLogic.SourceState state;
+        public final NixStoreLogic.PkgRow row;
+        public final boolean sameVersion;
+        public final boolean isForward;
 
-        UpdateInfo(NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceState state,
+        public UpdateInfo(NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceState state,
                    NixStoreLogic.PkgRow row, boolean sameVersion, boolean isForward) {
             this.spec = spec;
             this.state = state;
@@ -223,7 +218,7 @@ public final class NixStoreRepo {
      * Fetches git-revision, nixexprs.tar.xz (only when the rev is not already in shared /nix), and streams
      * packages.json.br through guest brotli straight into a trimmed TSV index without writing 400 MB to flash.
      */
-    static RefreshResult refreshSource(Context ctx, Instance inst, String sourceId,
+    public static RefreshResult refreshSource(Context ctx, Instance inst, String sourceId,
                                        HttpClient.CancelToken cancel, Consumer<String> onStatus) throws IOException {
         NixStoreLogic.SourceSpec spec = findSource(ctx, sourceId);
         String sid = spec.id;
@@ -367,7 +362,7 @@ public final class NixStoreRepo {
         return new RefreshResult(next, count, reused, cur.rev, !meta.rev.equals(cur.rev));
     }
 
-    static RefreshResult switchSourceToRev(Context ctx, Instance inst, String sourceId,
+    public static RefreshResult switchSourceToRev(Context ctx, Instance inst, String sourceId,
                                            NixStoreLogic.SourceRev target,
                                            HttpClient.CancelToken cancel, Consumer<String> onStatus) throws IOException {
         NixStoreLogic.SourceSpec spec = findSource(ctx, sourceId);
@@ -886,7 +881,7 @@ public final class NixStoreRepo {
         }
     }
 
-    static NixStoreLogic.InstalledPkg restoreLocalPackage(Context ctx, Instance inst,
+    public static NixStoreLogic.InstalledPkg restoreLocalPackage(Context ctx, Instance inst,
                                                           NixStoreLogic.InstalledPkg current,
                                                           NixStoreLogic.PkgVersion target,
                                                           HttpClient.CancelToken cancel,
@@ -894,7 +889,7 @@ public final class NixStoreRepo {
         return restoreLocalPackage(ctx, inst, current, target, null, cancel, onStatus);
     }
 
-    static NixStoreLogic.InstalledPkg restoreLocalPackage(Context ctx, Instance inst,
+    public static NixStoreLogic.InstalledPkg restoreLocalPackage(Context ctx, Instance inst,
                                                           NixStoreLogic.InstalledPkg current,
                                                           NixStoreLogic.PkgVersion target,
                                                           Integer profilePriority,
@@ -1106,7 +1101,7 @@ public final class NixStoreRepo {
         writeInstalled(inst, next);
     }
 
-    static Map<String, UpdateInfo> loadInstalledUpdates(Context ctx, List<NixStoreLogic.InstalledPkg> installed) {
+    public static Map<String, UpdateInfo> loadInstalledUpdates(Context ctx, List<NixStoreLogic.InstalledPkg> installed) {
         Map<String, UpdateInfo> out = new HashMap<>();
         String system = currentSystem();
         if (installed == null || installed.isEmpty() || system == null) return out;
@@ -1143,7 +1138,7 @@ public final class NixStoreRepo {
         return out;
     }
 
-    static NixStoreLogic.UpdateSummary summarizeUpdates(List<NixStoreLogic.InstalledPkg> installed,
+    public static NixStoreLogic.UpdateSummary summarizeUpdates(List<NixStoreLogic.InstalledPkg> installed,
                                                         Map<String, UpdateInfo> updates) {
         if (installed == null || installed.isEmpty() || updates == null || updates.isEmpty()) {
             return NixStoreLogic.classifyUpdates(Collections.emptyList());
@@ -1159,7 +1154,7 @@ public final class NixStoreRepo {
         return NixStoreLogic.classifyUpdates(candidates);
     }
 
-    static Map<String, List<NixStoreLogic.PkgVersion>> loadProfileHistory(Context ctx, Instance inst,
+    public static Map<String, List<NixStoreLogic.PkgVersion>> loadProfileHistory(Context ctx, Instance inst,
                                                                           List<NixStoreLogic.InstalledPkg> installed) {
         Map<String, List<NixStoreLogic.PkgVersion>> fromProfiles = new HashMap<>();
         Map<String, List<NixStoreLogic.PkgVersion>> out = new HashMap<>();
@@ -1212,7 +1207,7 @@ public final class NixStoreRepo {
         return out;
     }
 
-    static void removePackage(Context ctx, Instance inst, NixStoreLogic.InstalledPkg pkg,
+    public static void removePackage(Context ctx, Instance inst, NixStoreLogic.InstalledPkg pkg,
                               HttpClient.CancelToken cancel, Consumer<String> onStatus) throws IOException {
         SharedNixStore.ensureSharedNix(ctx);
         String safeId = SharedNixStore.safeNixId(inst.id);

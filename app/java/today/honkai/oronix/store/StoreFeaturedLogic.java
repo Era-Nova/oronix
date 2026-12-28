@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import today.honkai.oronix.core.NixStoreLogic;
 
 /**
  * Pure-JVM curated Store featured catalog model, strict JSON parser, and system/category/search filters

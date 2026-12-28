@@ -16,7 +16,7 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.display.ViewportLayoutLogic;
-import today.honkai.oronix.store.NixStoreLogic;
+import today.honkai.oronix.core.NixStoreLogic;
 
 /** Standalone host unit test for Official Presets Catalog (TemplateLogic & BuiltinTemplates). */
 public final class TemplateLogicTest {

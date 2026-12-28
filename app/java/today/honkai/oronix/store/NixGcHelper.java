@@ -13,6 +13,7 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.ReliabilityLogic;
 import today.honkai.oronix.platform.ReliabilityMonitor;

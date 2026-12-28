@@ -1,4 +1,4 @@
-package today.honkai.oronix.store;
+package today.honkai.oronix.core;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;

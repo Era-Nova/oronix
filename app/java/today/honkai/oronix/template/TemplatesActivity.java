@@ -27,7 +27,7 @@ import today.honkai.oronix.distro.AppCompatStore;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.platform.UpdateHubStore;
-import today.honkai.oronix.store.NixStoreRepo;
+import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.store.SourcesActivity;
 import today.honkai.oronix.ui.AsyncActionRunner;
 import today.honkai.oronix.ui.CreateInstanceActivity;

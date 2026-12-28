@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PosixFs;
+import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.core.VerifiedFetch;
 import today.honkai.oronix.ui.AsyncActionRunner;
 

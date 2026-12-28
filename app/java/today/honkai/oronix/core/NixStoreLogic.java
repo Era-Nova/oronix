@@ -1,4 +1,4 @@
-package today.honkai.oronix.store;
+package today.honkai.oronix.core;
 
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
@@ -23,10 +23,6 @@ import java.util.Set;
 import java.util.function.IntConsumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
-import today.honkai.oronix.core.GuestScriptAssets;
-import today.honkai.oronix.core.MirrorCatalogLogic;
-import today.honkai.oronix.core.MirrorLogic;
-import today.honkai.oronix.core.NixCommonLogic;
 
 /** Pure Java Nix store logic: source locks, streaming packages.json trimmer, TSV search, and CLI parsers. */
 public final class NixStoreLogic {
@@ -68,13 +64,13 @@ public final class NixStoreLogic {
     static final String SOURCE_TYPE_CHANNEL = "channel";
     public static final String SOURCE_TYPE_FLAKE = "flake";
     /* Keep in sync with app/assets/nix/flake.lock (verified by NixStoreLogicTest). */
-    static final String DEFAULT_REV = "39b5f66b5e5b20ccd09f8bb68dfb44126068fe94";
-    static final String DEFAULT_NAR_HASH = "sha256-vrZ57D6py3H5lm1PIVOoIsn2MKetRMkXCz/YKuyb19A=";
-    static final String DEFAULT_STORE_PATH = "/nix/store/vgmdc5mrvn9byp027m0pyj4rixgciw5r-source";
-    static final int MAX_SOURCE_HISTORY = 10;
+    public static final String DEFAULT_REV = "39b5f66b5e5b20ccd09f8bb68dfb44126068fe94";
+    public static final String DEFAULT_NAR_HASH = "sha256-vrZ57D6py3H5lm1PIVOoIsn2MKetRMkXCz/YKuyb19A=";
+    public static final String DEFAULT_STORE_PATH = "/nix/store/vgmdc5mrvn9byp027m0pyj4rixgciw5r-source";
+    public static final int MAX_SOURCE_HISTORY = 10;
     static final int MAX_PKG_HISTORY = 5;
 
-    static final String NIXPKGS_GCROOT_PREFIX = NixCommonLogic.NIXPKGS_GCROOT_PREFIX;
+    public static final String NIXPKGS_GCROOT_PREFIX = NixCommonLogic.NIXPKGS_GCROOT_PREFIX;
     static final String STORE_PATH_MARKER = "ORONIX_STORE_PATH=";
     public static final int DEFAULT_PROFILE_PRIORITY = NixCommonLogic.DEFAULT_PROFILE_PRIORITY;
 
@@ -110,17 +106,17 @@ public final class NixStoreLogic {
             this.builtin = builtin;
         }
 
-        boolean isChannel() { return SOURCE_TYPE_CHANNEL.equals(type); }
+        public boolean isChannel() { return SOURCE_TYPE_CHANNEL.equals(type); }
         public boolean isFlake() { return SOURCE_TYPE_FLAKE.equals(type); }
 
-        boolean indexConfigChanged(SourceSpec other) {
+        public boolean indexConfigChanged(SourceSpec other) {
             if (other == null) return true;
             return !flakeUrl.equals(other.flakeUrl)
                 || !indexUrl.equals(other.indexUrl)
                 || !attrStripPrefix.equals(other.attrStripPrefix);
         }
 
-        static SourceSpec nixosUnstable() {
+        public static SourceSpec nixosUnstable() {
             return new SourceSpec(DEFAULT_SOURCE_ID, DEFAULT_SOURCE_ID, SOURCE_TYPE_CHANNEL, "", "", "", "", true);
         }
 
@@ -154,7 +150,7 @@ public final class NixStoreLogic {
         return Collections.unmodifiableList(out);
     }
 
-    static boolean isBuiltinOronixPackagesSource(SourceSpec spec) {
+    public static boolean isBuiltinOronixPackagesSource(SourceSpec spec) {
         return spec != null && spec.builtin && spec.isFlake()
             && ORONIX_PACKAGES_SOURCE_ID.equals(spec.id)
             && NixCommonLogic.isOfficialOronixPackagesFlakeUrl(spec.flakeUrl);
@@ -226,14 +222,14 @@ public final class NixStoreLogic {
     }
 
     /** Returns the non-FHS base attr for nixpkgs *-fhs / *-fhsenv wrappers, or "" otherwise. */
-    static String fhsBaseAttr(String attr) {
+    public static String fhsBaseAttr(String attr) {
         if (attr == null) return "";
         if (attr.endsWith("-fhs") && attr.length() > 4) return attr.substring(0, attr.length() - 4);
         if (attr.endsWith("-fhsenv") && attr.length() > 7) return attr.substring(0, attr.length() - 7);
         return "";
     }
 
-    static int countSourcesUsingCache(List<SourceSpec> sources, String cacheId, String excludeSourceId) {
+    public static int countSourcesUsingCache(List<SourceSpec> sources, String cacheId, String excludeSourceId) {
         if (sources == null || cacheId == null || cacheId.isEmpty()) return 0;
         int n = 0;
         for (SourceSpec s : sources) {
@@ -242,18 +238,18 @@ public final class NixStoreLogic {
         return n;
     }
 
-    static final class FlakeMeta {
-        final String rev;
-        final String narHash;
-        final String storePath;
-        final String lockedUrl;
-        final List<String> inputStorePaths;
+    public static final class FlakeMeta {
+        public final String rev;
+        public final String narHash;
+        public final String storePath;
+        public final String lockedUrl;
+        public final List<String> inputStorePaths;
 
-        FlakeMeta(String rev, String narHash, String storePath, String lockedUrl) {
+        public FlakeMeta(String rev, String narHash, String storePath, String lockedUrl) {
             this(rev, narHash, storePath, lockedUrl, Collections.emptyList());
         }
 
-        FlakeMeta(String rev, String narHash, String storePath, String lockedUrl, List<String> inputStorePaths) {
+        public FlakeMeta(String rev, String narHash, String storePath, String lockedUrl, List<String> inputStorePaths) {
             this.rev = rev != null ? rev : "";
             this.narHash = narHash != null ? narHash : "";
             this.storePath = storePath != null ? storePath : "";
@@ -264,14 +260,14 @@ public final class NixStoreLogic {
         }
     }
 
-    static final class SourceRev {
-        final String rev;
-        final String narHash;
-        final String storePath;
-        final String lockedUrl;
-        final long updatedAtMs;
+    public static final class SourceRev {
+        public final String rev;
+        public final String narHash;
+        public final String storePath;
+        public final String lockedUrl;
+        public final long updatedAtMs;
 
-        SourceRev(String rev, String narHash, String storePath, String lockedUrl, long updatedAtMs) {
+        public SourceRev(String rev, String narHash, String storePath, String lockedUrl, long updatedAtMs) {
             this.rev = rev != null ? rev : "";
             this.narHash = narHash != null ? narHash : "";
             this.storePath = storePath != null ? storePath : "";
@@ -279,29 +275,29 @@ public final class NixStoreLogic {
             this.updatedAtMs = updatedAtMs;
         }
 
-        String shortRev() { return NixStoreLogic.shortRev(rev); }
+        public String shortRev() { return NixStoreLogic.shortRev(rev); }
 
-        boolean isRemoteRefetchable() { return !lockedUrl.isEmpty() && !lockedUrl.startsWith("path:"); }
+        public boolean isRemoteRefetchable() { return !lockedUrl.isEmpty() && !lockedUrl.startsWith("path:"); }
 
-        String localFlakeRef() {
+        public String localFlakeRef() {
             return NixCommonLogic.buildLocalFlakeRef(storePath, narHash);
         }
     }
 
     public static final class SourceState {
-        final String sourceId;
-        final String rev;
-        final String narHash;
-        final String storePath;
-        final String lockedUrl;
-        final long updatedAtMs;
-        final List<SourceRev> history;
+        public final String sourceId;
+        public final String rev;
+        public final String narHash;
+        public final String storePath;
+        public final String lockedUrl;
+        public final long updatedAtMs;
+        public final List<SourceRev> history;
 
-        SourceState(String sourceId, String rev, String narHash, String storePath, long updatedAtMs) {
+        public SourceState(String sourceId, String rev, String narHash, String storePath, long updatedAtMs) {
             this(sourceId, rev, narHash, storePath, "", updatedAtMs, Collections.emptyList());
         }
 
-        SourceState(String sourceId, String rev, String narHash, String storePath,
+        public SourceState(String sourceId, String rev, String narHash, String storePath,
                     String lockedUrl, long updatedAtMs, List<SourceRev> history) {
             this.sourceId = sourceId != null ? sourceId : "";
             this.rev = rev != null ? rev : "";
@@ -312,11 +308,11 @@ public final class NixStoreLogic {
             this.history = history != null ? Collections.unmodifiableList(new ArrayList<>(history)) : Collections.emptyList();
         }
 
-        SourceRev toRev() {
+        public SourceRev toRev() {
             return new SourceRev(rev, narHash, storePath, lockedUrl, updatedAtMs);
         }
 
-        int historyIndexOf(String targetRev) {
+        public int historyIndexOf(String targetRev) {
             if (targetRev == null || targetRev.isEmpty()) return -1;
             for (int i = 0; i < history.size(); i++) {
                 if (targetRev.equals(history.get(i).rev)) return i;
@@ -324,12 +320,12 @@ public final class NixStoreLogic {
             return -1;
         }
 
-        SourceRev findHistory(String targetRev) {
+        public SourceRev findHistory(String targetRev) {
             int idx = historyIndexOf(targetRev);
             return idx >= 0 ? history.get(idx) : null;
         }
 
-        static SourceState defaultFor(String sourceId) {
+        public static SourceState defaultFor(String sourceId) {
             String sid = isValidSourceId(sourceId) ? sourceId : DEFAULT_SOURCE_ID;
             if (DEFAULT_SOURCE_ID.equals(sid)) {
                 return new SourceState(sid, DEFAULT_REV, DEFAULT_NAR_HASH, DEFAULT_STORE_PATH, 0L);
@@ -337,12 +333,12 @@ public final class NixStoreLogic {
             return new SourceState(sid, "", "", "", 0L);
         }
 
-        String shortRev() {
+        public String shortRev() {
             return NixStoreLogic.shortRev(rev);
         }
 
         /** Prefer local path+narHash so Nix never queries GitHub or re-hashes the whole nixpkgs tree. */
-        String flakeRef(boolean storePathExists) {
+        public String flakeRef(boolean storePathExists) {
             if (!isValidNarHash(narHash)) return "";
             if (storePathExists) {
                 String local = NixCommonLogic.buildLocalFlakeRef(storePath, narHash);
@@ -356,7 +352,7 @@ public final class NixStoreLogic {
     }
 
     /** Advances or switches a source state, keeping up to MAX_SOURCE_HISTORY unique prior revisions newest-first. */
-    static SourceState pushSourceRev(SourceState cur, SourceRev next) {
+    public static SourceState pushSourceRev(SourceState cur, SourceRev next) {
         String sid = cur != null ? cur.sourceId : DEFAULT_SOURCE_ID;
         List<SourceRev> hist = new ArrayList<>();
         HashSet<String> seen = new HashSet<>();
@@ -381,14 +377,14 @@ public final class NixStoreLogic {
         return new SourceState(sid, r, nh, sp, lu, ts, hist);
     }
 
-    static final class PkgRow {
-        final String attr;
-        final String pname;
-        final String version;
-        final boolean unfree;
-        final String description;
+    public static final class PkgRow {
+        public final String attr;
+        public final String pname;
+        public final String version;
+        public final boolean unfree;
+        public final String description;
 
-        PkgRow(String attr, String pname, String version, boolean unfree, String description) {
+        public PkgRow(String attr, String pname, String version, boolean unfree, String description) {
             this.attr = attr;
             this.pname = pname;
             this.version = version;
@@ -397,11 +393,11 @@ public final class NixStoreLogic {
         }
     }
 
-    static final class SearchResult {
-        final List<PkgRow> rows;
-        final int totalMatches;
+    public static final class SearchResult {
+        public final List<PkgRow> rows;
+        public final int totalMatches;
 
-        SearchResult(List<PkgRow> rows, int totalMatches) {
+        public SearchResult(List<PkgRow> rows, int totalMatches) {
             this.rows = rows;
             this.totalMatches = totalMatches;
         }
@@ -415,7 +411,7 @@ public final class NixStoreLogic {
         public final boolean unfreeBlocked;
         public final String error;
         public final boolean usedFallback;
-        final int exitCode;
+        public final int exitCode;
         public final int declaredBuildCount;
         public final boolean truncated;
 
@@ -438,7 +434,7 @@ public final class NixStoreLogic {
             return error.isEmpty() && !unfreeBlocked && !truncated && toBuild.isEmpty();
         }
 
-        boolean isOnlyOronixGlueBuilds() {
+        public boolean isOnlyOronixGlueBuilds() {
             return error.isEmpty() && !unfreeBlocked && !truncated
                 && NixStoreLogic.isOnlyOronixGlueBuilds(toBuild);
         }
@@ -448,24 +444,24 @@ public final class NixStoreLogic {
         }
     }
 
-    static final class PrefetchResult {
-        final String storePath;
-        final String narHash;
+    public static final class PrefetchResult {
+        public final String storePath;
+        public final String narHash;
 
-        PrefetchResult(String storePath, String narHash) {
+        public PrefetchResult(String storePath, String narHash) {
             this.storePath = storePath;
             this.narHash = narHash;
         }
     }
 
-    static final class ProfileElem {
-        final String key;
-        final String attrPath;
-        final String url;
-        final List<String> storePaths;
-        final int priority;
+    public static final class ProfileElem {
+        public final String key;
+        public final String attrPath;
+        public final String url;
+        public final List<String> storePaths;
+        public final int priority;
 
-        ProfileElem(String key, String attrPath, String url, List<String> storePaths, int priority) {
+        public ProfileElem(String key, String attrPath, String url, List<String> storePaths, int priority) {
             this.key = key;
             this.attrPath = attrPath != null ? attrPath : "";
             this.url = url != null ? url.trim() : "";
@@ -477,24 +473,24 @@ public final class NixStoreLogic {
             return storePaths.isEmpty() ? "" : storePaths.get(0);
         }
 
-        String primaryStorePath() {
+        public String primaryStorePath() {
             String p = pickPrimaryStorePath(storePaths);
             return !p.isEmpty() ? p : firstStorePath();
         }
     }
 
-    static final class PkgVersion {
-        final String sourceId;
-        final String attr;
-        final String rev;
-        final String sourceRef;
-        final String lockedUrl;
-        final String storePath;
-        final String version;
-        final boolean unfree;
-        final long installedAtMs;
+    public static final class PkgVersion {
+        public final String sourceId;
+        public final String attr;
+        public final String rev;
+        public final String sourceRef;
+        public final String lockedUrl;
+        public final String storePath;
+        public final String version;
+        public final boolean unfree;
+        public final long installedAtMs;
 
-        PkgVersion(String sourceId, String attr, String rev, String sourceRef, String lockedUrl,
+        public PkgVersion(String sourceId, String attr, String rev, String sourceRef, String lockedUrl,
                    String storePath, String version, boolean unfree, long installedAtMs) {
             this.sourceId = sourceId != null ? sourceId : "";
             this.attr = attr != null ? attr : "";
@@ -507,16 +503,16 @@ public final class NixStoreLogic {
             this.installedAtMs = installedAtMs;
         }
 
-        String displayVersion() {
+        public String displayVersion() {
             return !version.isEmpty() ? version : storePathDisplayName(storePath);
         }
 
-        boolean isRemoteRefetchable() {
+        public boolean isRemoteRefetchable() {
             return !lockedUrl.isEmpty() && !lockedUrl.startsWith("path:") && isValidAttr(attr);
         }
 
         /** Returns the /nix/store/... path embedded in an immutable path: sourceRef, or "". */
-        String immutableSourceStorePath() {
+        public String immutableSourceStorePath() {
             return extractImmutableSourceStorePath(sourceRef);
         }
     }
@@ -532,11 +528,11 @@ public final class NixStoreLogic {
     public static final class InstalledPkg {
         public final String sourceId;
         public final String attr;
-        final String rev;
-        final String storePath;
-        final List<String> desktopKeys;
+        public final String rev;
+        public final String storePath;
+        public final List<String> desktopKeys;
         public final String profileKey;
-        final String version;
+        public final String version;
         final String sourceRef;
         final String lockedUrl;
         public final boolean unfree;
@@ -569,7 +565,7 @@ public final class NixStoreLogic {
             return !sourceId.isEmpty();
         }
 
-        String displayTitle() {
+        public String displayTitle() {
             return !attr.isEmpty() ? attr : profileKey;
         }
 
@@ -578,12 +574,12 @@ public final class NixStoreLogic {
         }
 
         /** Returns the /nix/store/... path embedded in an immutable path: sourceRef, or "". */
-        String immutableSourceStorePath() {
+        public String immutableSourceStorePath() {
             return extractImmutableSourceStorePath(sourceRef);
         }
     }
 
-    static List<PkgVersion> pushPkgHistory(InstalledPkg prev, String newStorePath, long replacedAtMs) {
+    public static List<PkgVersion> pushPkgHistory(InstalledPkg prev, String newStorePath, long replacedAtMs) {
         if (prev == null) return Collections.emptyList();
         List<PkgVersion> out = new ArrayList<>();
         HashSet<String> seen = new HashSet<>();
@@ -598,7 +594,7 @@ public final class NixStoreLogic {
         return out;
     }
 
-    static List<PkgVersion> mergePkgHistory(InstalledPkg pkg, List<PkgVersion> fromProfiles, int limit) {
+    public static List<PkgVersion> mergePkgHistory(InstalledPkg pkg, List<PkgVersion> fromProfiles, int limit) {
         List<PkgVersion> out = new ArrayList<>();
         HashSet<String> seen = new HashSet<>();
         if (pkg != null && !pkg.storePath.isEmpty()) seen.add(pkg.storePath);
@@ -618,7 +614,7 @@ public final class NixStoreLogic {
         return out;
     }
 
-    static boolean shouldSkipRevDiffUpdate(InstalledPkg pkg, SourceSpec spec, SourceState state) {
+    public static boolean shouldSkipRevDiffUpdate(InstalledPkg pkg, SourceSpec spec, SourceState state) {
         if (pkg == null || state == null) return true;
         if (state.rev.isEmpty() || state.rev.equals(pkg.rev)) return true;
         String srcSp = pkg.immutableSourceStorePath();
@@ -628,7 +624,7 @@ public final class NixStoreLogic {
         return false;
     }
 
-    static boolean isSameVersion(InstalledPkg pkg, PkgRow row) {
+    public static boolean isSameVersion(InstalledPkg pkg, PkgRow row) {
         if (pkg == null || row == null) return false;
         if (!pkg.version.isEmpty()) return pkg.version.equals(row.version);
         if (row.version.isEmpty()) return false;
@@ -717,7 +713,7 @@ public final class NixStoreLogic {
      * Parses Nix dry-run download size text such as "0.46 MiB download, 1.52 MiB unpacked" into bytes,
      * returning -1 if empty or unparseable.
      */
-    static long parseFetchDownloadBytes(String fetchSummary) {
+    public static long parseFetchDownloadBytes(String fetchSummary) {
         if (fetchSummary == null) return -1L;
         String s = fetchSummary.trim();
         if (s.isEmpty()) return -1L;
@@ -745,7 +741,7 @@ public final class NixStoreLogic {
         return Math.round(bytes);
     }
 
-    static String formatBinaryBytes(long bytes) {
+    public static String formatBinaryBytes(long bytes) {
         if (bytes <= 0L) return "0 B";
         if (bytes < 1024L) return bytes + " B";
         double kib = bytes / 1024.0;
@@ -770,7 +766,7 @@ public final class NixStoreLogic {
         return attrPath;
     }
 
-    static String stripSystemAttrPrefix(String attrPath, String system) {
+    public static String stripSystemAttrPrefix(String attrPath, String system) {
         if (attrPath == null || attrPath.isEmpty()) return "";
         if (system != null && !system.isEmpty()) {
             String p = "packages." + system + ".";
@@ -803,13 +799,13 @@ public final class NixStoreLogic {
         return NixCommonLogic.isValidRev(s);
     }
 
-    static String parseGitRevision(String raw) {
+    public static String parseGitRevision(String raw) {
         if (raw == null) return "";
         String s = raw.trim().toLowerCase(Locale.ROOT);
         return isValidRev(s) ? s : "";
     }
 
-    static boolean isValidNarHash(String s) {
+    public static boolean isValidNarHash(String s) {
         return NixCommonLogic.isValidNarHash(s);
     }
 
@@ -831,7 +827,7 @@ public final class NixStoreLogic {
         return true;
     }
 
-    static String shortRev(String rev) {
+    public static String shortRev(String rev) {
         if (rev == null || rev.isEmpty()) return I18n.t(S.nix_rev_unpinned);
         return rev.length() > 8 ? rev.substring(0, 8) : rev;
     }
@@ -844,7 +840,7 @@ public final class NixStoreLogic {
         return NixCommonLogic.normalizeFlakeUrl(raw);
     }
 
-    static String sanitizeSourceId(String raw) {
+    public static String sanitizeSourceId(String raw) {
         if (raw == null) return "";
         String lower = raw.trim().toLowerCase(Locale.ROOT);
         StringBuilder sb = new StringBuilder();
@@ -875,29 +871,29 @@ public final class NixStoreLogic {
         return sb.length() > 0 ? sb.toString() : "latest";
     }
 
-    static String indexFileName(String sourceId, String rev, String system) {
+    public static String indexFileName(String sourceId, String rev, String system) {
         String sid = isValidSourceId(sourceId) ? sourceId : DEFAULT_SOURCE_ID;
         return "index-" + sid + "-" + sanitizeRevTag(rev) + "-" + system + ".tsv";
     }
 
-    static String indexFilePrefix(String sourceId) {
+    public static String indexFilePrefix(String sourceId) {
         String sid = isValidSourceId(sourceId) ? sourceId : DEFAULT_SOURCE_ID;
         return "index-" + sid + "-";
     }
 
-    static String storePathDisplayName(String path) {
+    public static String storePathDisplayName(String path) {
         if (path == null) return "";
         String s = path.startsWith("/nix/store/") ? path.substring(11) : path;
         if (s.length() > 33 && s.charAt(32) == '-') s = s.substring(33);
         return s;
     }
 
-    static String drvDisplayName(String drvPath) {
+    public static String drvDisplayName(String drvPath) {
         String s = storePathDisplayName(drvPath);
         return s.endsWith(".drv") ? s.substring(0, s.length() - 4) : s;
     }
 
-    static String stripAnsi(String raw) {
+    public static String stripAnsi(String raw) {
         return NixCommonLogic.stripAnsi(raw);
     }
 
@@ -925,7 +921,7 @@ public final class NixStoreLogic {
      * Streams nixpkgs's ~400 MB packages.json directly into a compact TSV (attr, pname, version, unfree, description)
      * using constant memory.
      */
-    static int trimPackagesJson(InputStream in, OutputStream out, String targetSystem,
+    public static int trimPackagesJson(InputStream in, OutputStream out, String targetSystem,
                                 IntConsumer onProgress) throws IOException {
         return trimPackagesJson(in, out, targetSystem, "", false, onProgress);
     }
@@ -934,7 +930,7 @@ public final class NixStoreLogic {
      * Streams nixpkgs's packages.json ({"packages":{...}}), NUR's flat packages.json ({"nur.repos...":{...}}),
      * or `nix search --json` output ({"packages.<sys>.<attr>":{...}}) into a compact TSV using constant memory.
      */
-    static int trimPackagesJson(InputStream in, OutputStream out, String targetSystem,
+    public static int trimPackagesJson(InputStream in, OutputStream out, String targetSystem,
                                 String attrStripPrefix, boolean allowFlatRoot,
                                 IntConsumer onProgress) throws IOException {
         if (targetSystem == null || targetSystem.isEmpty()) throw new IOException("missing targetSystem");
@@ -1302,7 +1298,7 @@ public final class NixStoreLogic {
         return new PkgRow(attr, pname, version, unfree, desc);
     }
 
-    static int countLines(InputStream in) throws IOException {
+    public static int countLines(InputStream in) throws IOException {
         byte[] buf = new byte[65536];
         int count = 0;
         int n;
@@ -1312,7 +1308,7 @@ public final class NixStoreLogic {
         return count;
     }
 
-    static Map<String, PkgRow> lookupAttrsInIndex(InputStream in, java.util.Set<String> attrs) throws IOException {
+    public static Map<String, PkgRow> lookupAttrsInIndex(InputStream in, java.util.Set<String> attrs) throws IOException {
         Map<String, PkgRow> out = new HashMap<>();
         if (in == null || attrs == null || attrs.isEmpty()) return out;
         BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 65536);
@@ -1331,7 +1327,7 @@ public final class NixStoreLogic {
         return out;
     }
 
-    static SearchResult searchIndex(InputStream in, String rawQuery, int limit) throws IOException {
+    public static SearchResult searchIndex(InputStream in, String rawQuery, int limit) throws IOException {
         int cap = Math.max(1, limit);
         String q = rawQuery != null ? rawQuery.trim().toLowerCase(Locale.ROOT) : "";
         if (q.isEmpty()) return new SearchResult(Collections.emptyList(), 0);
@@ -1408,11 +1404,11 @@ public final class NixStoreLogic {
 
     /* ======================== COMMAND BUILDERS & OUTPUT PARSERS ======================== */
 
-    static String buildPrefetchTarballCmd(String guestTarPath, String name) {
+    public static String buildPrefetchTarballCmd(String guestTarPath, String name) {
         return NixCommonLogic.buildPrefetchTarballCmd(guestTarPath, name);
     }
 
-    static String buildFlakeMetadataCmd(String flakeUrl) {
+    public static String buildFlakeMetadataCmd(String flakeUrl) {
         if (flakeUrl == null || flakeUrl.isEmpty()) throw new IllegalArgumentException("empty flakeUrl");
         /* --refresh bypasses Nix's default 1-hour tarball-ttl so updated remote commits appear immediately.
          * Relax connect/stall timeouts above nix.conf's 5s domestic-cache default for GitHub/codeload redirects. */
@@ -1436,7 +1432,7 @@ public final class NixStoreLogic {
             flakeUrl));
     }
 
-    static String buildFlakeSearchCmd(String flakeRef, String guestOutPath) {
+    public static String buildFlakeSearchCmd(String flakeRef, String guestOutPath) {
         if (flakeRef == null || flakeRef.isEmpty()) throw new IllegalArgumentException("empty flakeRef");
         if (guestOutPath == null || guestOutPath.isEmpty()) throw new IllegalArgumentException("empty guestOutPath");
         return GuestScriptAssets.buildExecCmd("nix-query.sh",
@@ -1448,7 +1444,7 @@ public final class NixStoreLogic {
         return NixCommonLogic.buildPrefetchStorePathsCmd(storePaths, substitutersOrNull);
     }
 
-    static String buildDryRunCmd(String flakeRef, String attr, String substitutersOrNull, boolean allowUnfree) {
+    public static String buildDryRunCmd(String flakeRef, String attr, String substitutersOrNull, boolean allowUnfree) {
         if (flakeRef == null || flakeRef.isEmpty()) throw new IllegalArgumentException("empty flakeRef");
         if (!isValidAttr(attr)) throw new IllegalArgumentException("invalid attr: " + attr);
         return GuestScriptAssets.buildExecCmd("nix-query.sh", Arrays.asList(
@@ -1463,7 +1459,7 @@ public final class NixStoreLogic {
      * Nix evaluation/attribute/platform/broken error that cannot be resolved by trying fallback substituters.
      * Transient HTTP/network/missing-narinfo/missing-nar errors return false so Stage 2 fallback runs.
      */
-    static boolean isFatalOrEvalProbeError(DryRunPlan plan) {
+    public static boolean isFatalOrEvalProbeError(DryRunPlan plan) {
         if (plan == null || plan.error.isEmpty()) return false;
         if (plan.exitCode > 128) return true;
         String lower = plan.error.toLowerCase(Locale.ROOT);
@@ -1487,7 +1483,7 @@ public final class NixStoreLogic {
      * Builds/fetches first (so a failed fetch never drops the old version), then installs the flake target
      * offline so multi-output packages (e.g. out + man) stay grouped in a single manifest element.
      */
-    static String buildInstallCmd(String safeId, String flakeRef, String attr,
+    public static String buildInstallCmd(String safeId, String flakeRef, String attr,
                                   boolean allowLocalBuild, boolean allowUnfree,
                                   String substitutersOrNull, boolean allowFallback,
                                   String replaceProfileKey, String existingStorePath) {
@@ -1502,7 +1498,7 @@ public final class NixStoreLogic {
      *   the verified local glue derivation with {@code --max-jobs 1 --offline}.
      * - NEVER combines {@code --max-jobs 1} with {@code --option fallback true}.
      */
-    static String buildInstallCmd(String safeId, String flakeRef, String attr,
+    public static String buildInstallCmd(String safeId, String flakeRef, String attr,
                                   boolean allowLocalBuild, boolean localGlueOffline,
                                   List<String> preFetchPaths, boolean allowUnfree,
                                   String substitutersOrNull, boolean allowFallback,
@@ -1511,7 +1507,7 @@ public final class NixStoreLogic {
             allowUnfree, substitutersOrNull, allowFallback, replaceProfileKey, existingStorePath, null);
     }
 
-    static String buildInstallCmd(String safeId, String flakeRef, String attr,
+    public static String buildInstallCmd(String safeId, String flakeRef, String attr,
                                   boolean allowLocalBuild, boolean localGlueOffline,
                                   List<String> preFetchPaths, boolean allowUnfree,
                                   String substitutersOrNull, boolean allowFallback,
@@ -1558,12 +1554,12 @@ public final class NixStoreLogic {
         return GuestScriptAssets.buildExecCmd("nix-profile-op.sh", args);
     }
 
-    static String buildRestoreFlakeCmd(String safeId, String flakeRef, String attr,
+    public static String buildRestoreFlakeCmd(String safeId, String flakeRef, String attr,
                                        boolean allowUnfree, String replaceProfileKey) {
         return buildRestoreFlakeCmd(safeId, flakeRef, attr, allowUnfree, replaceProfileKey, null);
     }
 
-    static String buildRestoreFlakeCmd(String safeId, String flakeRef, String attr,
+    public static String buildRestoreFlakeCmd(String safeId, String flakeRef, String attr,
                                        boolean allowUnfree, String replaceProfileKey,
                                        Integer profilePriority) {
         if (flakeRef == null || flakeRef.isEmpty()) throw new IllegalArgumentException("empty flakeRef");
@@ -1586,11 +1582,11 @@ public final class NixStoreLogic {
         return GuestScriptAssets.buildExecCmd("nix-profile-op.sh", args);
     }
 
-    static String buildInstallStorePathCmd(String safeId, String storePath, String replaceProfileKey) {
+    public static String buildInstallStorePathCmd(String safeId, String storePath, String replaceProfileKey) {
         return buildInstallStorePathCmd(safeId, storePath, replaceProfileKey, null);
     }
 
-    static String buildInstallStorePathCmd(String safeId, String storePath, String replaceProfileKey,
+    public static String buildInstallStorePathCmd(String safeId, String storePath, String replaceProfileKey,
                                            Integer profilePriority) {
         if (!isValidStorePath(storePath)) throw new IllegalArgumentException("invalid storePath");
         List<String> args = new ArrayList<>();
@@ -1610,7 +1606,7 @@ public final class NixStoreLogic {
         return GuestScriptAssets.buildExecCmd("nix-profile-op.sh", args);
     }
 
-    static String buildRemoveCmd(String safeId, String profileKey) {
+    public static String buildRemoveCmd(String safeId, String profileKey) {
         if (profileKey == null || profileKey.isEmpty() || profileKey.indexOf('\n') >= 0 || profileKey.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("invalid profileKey");
         }
@@ -1631,7 +1627,7 @@ public final class NixStoreLogic {
         return val > 0 ? val : -1;
     }
 
-    static DryRunPlan parseDryRun(int exitCode, String rawOutput, boolean usedFallback) {
+    public static DryRunPlan parseDryRun(int exitCode, String rawOutput, boolean usedFallback) {
         String clean = stripAnsi(rawOutput);
         List<String> toBuild = new ArrayList<>();
         List<String> toFetch = new ArrayList<>();
@@ -1723,7 +1719,7 @@ public final class NixStoreLogic {
             declaredBuildCount, truncated);
     }
 
-    static List<String> extractStorePathMarkers(String rawOutput) {
+    public static List<String> extractStorePathMarkers(String rawOutput) {
         String clean = stripAnsi(rawOutput);
         List<String> out = new ArrayList<>();
         for (String line : clean.split("\n", -1)) {
@@ -1736,7 +1732,7 @@ public final class NixStoreLogic {
         return out;
     }
 
-    static String pickPrimaryStorePath(List<String> paths) {
+    public static String pickPrimaryStorePath(List<String> paths) {
         if (paths == null || paths.isEmpty()) return "";
         for (String p : paths) {
             if (!isValidStorePath(p)) continue;
@@ -1765,13 +1761,13 @@ public final class NixStoreLogic {
     }
 
     /** Extracts hash and storePath from nix store prefetch-file --json (ignoring stderr warning lines). */
-    static PrefetchResult parsePrefetchJson(String rawOutput) throws IOException {
+    public static PrefetchResult parsePrefetchJson(String rawOutput) throws IOException {
         NixCommonLogic.PrefetchResult pr = NixCommonLogic.parsePrefetchJson(rawOutput);
         return new PrefetchResult(pr.storePath, pr.narHash);
     }
 
     /** Parses nix flake metadata --json (ignoring stderr warning lines before the JSON object). */
-    static FlakeMeta parseFlakeMetadataJson(String rawOutput) throws IOException {
+    public static FlakeMeta parseFlakeMetadataJson(String rawOutput) throws IOException {
         String clean = stripAnsi(rawOutput);
         int start = clean.startsWith("{") ? 0 : clean.indexOf("\n{");
         if (start >= 0 && clean.charAt(start) == '\n') start++;
@@ -1815,7 +1811,7 @@ public final class NixStoreLogic {
             isValidStorePath(path) ? path : "", lockedUrl, inputStorePaths);
     }
 
-    static List<String> parseFlakeLockInputStorePaths(String json) {
+    public static List<String> parseFlakeLockInputStorePaths(String json) {
         return NixCommonLogic.parseFlakeLockInputStorePaths(json);
     }
 
@@ -1876,7 +1872,7 @@ public final class NixStoreLogic {
 
     /* ======================== JSON STATE (SOURCES / MANIFEST / INSTALLED) ======================== */
 
-    static Map<String, SourceState> parseSourcesJson(String json) {
+    public static Map<String, SourceState> parseSourcesJson(String json) {
         Map<String, SourceState> out = new LinkedHashMap<>();
         if (json == null || json.trim().isEmpty()) return out;
         try {
@@ -1920,7 +1916,7 @@ public final class NixStoreLogic {
         return out;
     }
 
-    static String serializeSourcesJson(Map<String, SourceState> map) {
+    public static String serializeSourcesJson(Map<String, SourceState> map) {
         StringBuilder sb = new StringBuilder("{\n");
         boolean first = true;
         if (map != null) {
@@ -1974,7 +1970,7 @@ public final class NixStoreLogic {
     }
 
     /** Parses Nix 2.23 profile manifest.json (version 3) elements map without spawning nix. */
-    static Map<String, ProfileElem> parseManifestJson(String json) {
+    public static Map<String, ProfileElem> parseManifestJson(String json) {
         Map<String, ProfileElem> out = new LinkedHashMap<>();
         if (json == null || json.trim().isEmpty()) return out;
         try {
@@ -2034,7 +2030,7 @@ public final class NixStoreLogic {
         return out;
     }
 
-    static List<InstalledPkg> parseInstalledJson(String json) {
+    public static List<InstalledPkg> parseInstalledJson(String json) {
         List<InstalledPkg> out = new ArrayList<>();
         if (json == null || json.trim().isEmpty()) return out;
         try {
@@ -2091,7 +2087,7 @@ public final class NixStoreLogic {
         return out;
     }
 
-    static String serializeInstalledJson(List<InstalledPkg> list) {
+    public static String serializeInstalledJson(List<InstalledPkg> list) {
         StringBuilder sb = new StringBuilder("[\n");
         boolean first = true;
         if (list != null) {
@@ -2162,7 +2158,7 @@ public final class NixStoreLogic {
     }
 
     /** Reconciles installed.json against the live profile manifest so CLI additions/removals stay accurate. */
-    static List<InstalledPkg> mergeInstalled(List<InstalledPkg> saved, Map<String, ProfileElem> manifest) {
+    public static List<InstalledPkg> mergeInstalled(List<InstalledPkg> saved, Map<String, ProfileElem> manifest) {
         Map<String, ProfileElem> live = manifest != null ? manifest : Collections.emptyMap();
         Map<String, String> byStorePath = new HashMap<>();
         for (ProfileElem e : live.values()) {
@@ -2200,7 +2196,7 @@ public final class NixStoreLogic {
     }
 
     /** Matches a parsed {@link NixCommonLogic.ProfileConflict} back to the live profile manifest element. */
-    static ProfileElem findConflictingElem(NixCommonLogic.ProfileConflict conflict, Map<String, ProfileElem> manifest) {
+    public static ProfileElem findConflictingElem(NixCommonLogic.ProfileConflict conflict, Map<String, ProfileElem> manifest) {
         if (conflict == null || manifest == null || manifest.isEmpty()) return null;
         if (!conflict.existingProfileKey.isEmpty()) {
             ProfileElem byKey = manifest.get(conflict.existingProfileKey);
@@ -2223,7 +2219,7 @@ public final class NixStoreLogic {
      * live profile manifest (excluding {@code excludeProfileKey} when replacing an existing package),
      * avoiding cascading collisions when multiple priorities are already in use.
      */
-    static int[] computeCoexistPriorities(NixCommonLogic.ProfileConflict conflict,
+    public static int[] computeCoexistPriorities(NixCommonLogic.ProfileConflict conflict,
                                           Map<String, ProfileElem> manifest,
                                           String excludeProfileKey) {
         int baseNew = conflict != null ? conflict.prioritizeNewPriority : (DEFAULT_PROFILE_PRIORITY - 1);

@@ -23,7 +23,7 @@ import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.display.ViewportLayoutLogic;
 import today.honkai.oronix.distro.DesktopEntryLogic;
 import today.honkai.oronix.input.ImePolicyLogic;
-import today.honkai.oronix.store.NixStoreLogic;
+import today.honkai.oronix.core.NixStoreLogic;
 
 /** Pure-JVM official presets catalog model, JSON parser, and package/cache filtering helpers (zero Android deps). */
 public final class TemplateLogic {
