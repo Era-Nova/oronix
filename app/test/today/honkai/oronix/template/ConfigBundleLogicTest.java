@@ -581,12 +581,9 @@ public final class ConfigBundleLogicTest {
     }
 
     private static void testCrossStageIntegration() throws Exception {
-        /* 1. Custom template sources serialize/parse cleanly & surface as sensitive network items */
+        /* 1. Instance packages from built-in, custom flake and channel sources round-trip */
         ConfigBundleLogic.ConfigBundle b = new ConfigBundleLogic.ConfigBundle();
         b.kind = ConfigBundleLogic.KIND_BACKUP;
-        b.globalSettings.customTemplateSources.add(
-            new TemplateSourceLogic.TemplateSourceSpec(
-                "community-hub", "Community Hub", "https://example.com/templates/index.json"));
         ConfigBundleLogic.InstanceBundle ib = new ConfigBundleLogic.InstanceBundle();
         ib.name = "CustomPkgBox";
         ib.packages.add(new TemplateLogic.TemplatePkg("nixos-unstable", "box64", false));
@@ -596,17 +593,6 @@ public final class ConfigBundleLogicTest {
 
         String json = ConfigBundleLogic.serialize(b);
         ConfigBundleLogic.ConfigBundle parsed = ConfigBundleLogic.parseJson(json, false);
-        check(parsed.globalSettings.customTemplateSources.size() == 1,
-            "customTemplateSources round-tripped");
-        TemplateSourceLogic.TemplateSourceSpec ts = parsed.globalSettings.customTemplateSources.get(0);
-        check("community-hub".equals(ts.id) && "https://example.com/templates/index.json".equals(ts.url),
-            "customTemplateSources fields preserved");
-        ConfigBundleLogic.ImportRiskReport risk = ConfigBundleLogic.inspectRisks(parsed);
-        boolean foundTplRisk = false;
-        for (String s : risk.networkAndSources) {
-            if (s.contains("template source") && s.contains("community-hub")) foundTplRisk = true;
-        }
-        check(foundTplRisk, "customTemplateSources listed in sensitive networkAndSources report");
 
         /* 2. toTemplateSpec keeps official=false and gates custom Nix sources */
         ConfigBundleLogic.ImportOptions optsOff = new ConfigBundleLogic.ImportOptions();

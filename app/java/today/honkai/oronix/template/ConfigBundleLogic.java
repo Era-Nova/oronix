@@ -416,7 +416,6 @@ public final class ConfigBundleLogic {
         public final List<MirrorLogic.MirrorSpec> customMirrors = new ArrayList<>();
         public final List<MirrorLogic.ExtraCacheSpec> extraCaches = new ArrayList<>();
         public final List<NixStoreLogic.SourceSpec> customSources = new ArrayList<>();
-        public final List<TemplateSourceLogic.TemplateSourceSpec> customTemplateSources = new ArrayList<>();
 
         public void setScalar(String jsonKey, Object value) {
             ScalarField f = requireScalarField(jsonKey);
@@ -481,7 +480,7 @@ public final class ConfigBundleLogic {
             if (hasSensitiveScalarInRange(SECTION_START[SEC_NETWORK], SECTION_END[SEC_NETWORK])) {
                 return true;
             }
-            if (!customMirrors.isEmpty() || !customSources.isEmpty() || !customTemplateSources.isEmpty()) {
+            if (!customMirrors.isEmpty() || !customSources.isEmpty()) {
                 return true;
             }
             for (MirrorLogic.ExtraCacheSpec c : extraCaches) {
@@ -786,22 +785,6 @@ public final class ConfigBundleLogic {
                 if (!s.indexUrl.isEmpty()) w.fieldStr("indexUrl", s.indexUrl);
                 if (!s.attrStripPrefix.isEmpty()) w.fieldStr("attrStripPrefix", s.attrStripPrefix);
                 if (!s.cacheId.isEmpty()) w.fieldStr("cacheId", s.cacheId);
-                w.endObj();
-            }
-            w.endArr();
-        }
-        if (!gs.customTemplateSources.isEmpty()) {
-            w.key("customTemplateSources");
-            w.beginArr();
-            int cnt = 0;
-            for (TemplateSourceLogic.TemplateSourceSpec ts : gs.customTemplateSources) {
-                if (ts == null || !ts.isValidCustom()) continue;
-                if (cnt++ >= TemplateSourceLogic.MAX_CUSTOM_SOURCES) break;
-                w.arrElem();
-                w.beginObj();
-                w.fieldStr("id", ts.id);
-                w.fieldStr("name", ts.name);
-                w.fieldStr("url", ts.url);
                 w.endObj();
             }
             w.endArr();
@@ -1156,8 +1139,6 @@ public final class ConfigBundleLogic {
                 readExtraCaches(js, gs.extraCaches);
             } else if ("customSources".equals(k) && js.peekNonWs() == '[') {
                 readCustomSources(js, gs.customSources);
-            } else if ("customTemplateSources".equals(k) && js.peekNonWs() == '[') {
-                readCustomTemplateSources(js, gs.customTemplateSources);
             } else {
                 ScalarField f = SCALAR_BY_KEY.get(k);
                 if (f != null && f.section == SEC_NETWORK) {
@@ -1263,34 +1244,6 @@ public final class ConfigBundleLogic {
                     NixStoreLogic.SourceSpec sp = new NixStoreLogic.SourceSpec(
                         id, name, NixStoreLogic.SOURCE_TYPE_FLAKE, flakeUrl, indexUrl, strip, cacheId, false);
                     if (!sp.flakeUrl.isEmpty()) out.add(sp);
-                }
-            } else {
-                js.skipValue(0);
-            }
-            if (!js.tryConsume(',')) { js.expect(']'); break; }
-        }
-    }
-
-    private static void readCustomTemplateSources(JsonStream js, List<TemplateSourceLogic.TemplateSourceSpec> out) throws IOException {
-        js.expect('[');
-        Set<String> seenIds = new HashSet<>();
-        Set<String> seenUrls = new HashSet<>();
-        while (!js.tryConsume(']')) {
-            if (js.peekNonWs() == '{' && out.size() < TemplateSourceLogic.MAX_CUSTOM_SOURCES) {
-                js.expect('{');
-                String id = "", name = "", url = "";
-                while (!js.tryConsume('}')) {
-                    String k = js.readString();
-                    js.expect(':');
-                    if ("id".equals(k) && js.peekNonWs() == '"') id = js.readString().trim();
-                    else if ("name".equals(k) && js.peekNonWs() == '"') name = js.readString();
-                    else if ("url".equals(k) && js.peekNonWs() == '"') url = js.readString();
-                    else js.skipValue(0);
-                    if (!js.tryConsume(',')) { js.expect('}'); break; }
-                }
-                TemplateSourceLogic.TemplateSourceSpec ts = new TemplateSourceLogic.TemplateSourceSpec(id, name, url);
-                if (ts.isValidCustom() && seenIds.add(ts.id) && seenUrls.add(ts.url)) {
-                    out.add(ts);
                 }
             } else {
                 js.skipValue(0);
@@ -1478,10 +1431,6 @@ public final class ConfigBundleLogic {
             for (NixStoreLogic.SourceSpec s : gs.customSources) {
                 if (s == null || s.builtin) continue;
                 netAndSources.add("[Global] source " + s.name + " (" + s.id + "): " + s.flakeUrl);
-            }
-            for (TemplateSourceLogic.TemplateSourceSpec ts : gs.customTemplateSources) {
-                if (ts == null || !ts.isValidCustom()) continue;
-                netAndSources.add("[Global] template source " + ts.name + " (" + ts.id + "): " + ts.url);
             }
 
             String binds = gs.getString("binds");

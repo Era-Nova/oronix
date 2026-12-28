@@ -42,7 +42,7 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 
 ## Presets and migration
 
-- Cap custom catalogs at 16, cache per source under `<filesDir>/template-sources` and namespace IDs as `<sourceId>:<rawId>`. Require HTTPS, reject userinfo and SSRF. Reserve defaults and quick start for official sources.
+- A custom flake source may export `oronixTemplates.<system>` in the `templates.nix` format, its `packages` naming the flake's own packages. Refreshing or switching the source evaluates it (`nix-query.sh flake-templates`) into `<filesDir>/store/templates-<sourceId>.json`. IDs are namespaced `<sourceId>:<templateId>`. Reserve defaults and quick start for official templates.
 - Official presets come from the packages channel's `templates.json`: a list of channel package attributes, each installed by store path as its own profile element under `channel:packages`, plus settings and `builtin:` launchers.
 - An installed `oronix-preset-*` bundle shows as a Store update that splits it into its template's packages in one profile generation (`ChannelLogic.bundledPresetTemplate`, `NixStoreRepo.splitBundle`).
 - Third-party presets never build locally and require review with custom apps, extra env and arguments unchecked. Defer app customization until the install succeeds to prevent broken launchers. Migrate `vkcube-wayland` to `vkcube --wsi wayland` only in existing instance data.
@@ -63,7 +63,7 @@ make test-java
 for cls in core.ChannelLogicTest core.NixpkgsIndexLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
            core.GuestConfigLogicTest core.TarGzLogicTest distro.AppCompatLogicTest \
            distro.DesktopEntryLogicTest core.NixStoreLogicTest core.StoreCatalogLogicTest \
-           template.ConfigBundleLogicTest template.TemplateLogicTest template.TemplateSourceLogicTest; do
+           template.ConfigBundleLogicTest template.TemplateLogicTest; do
   java -cp build/test-classes "today.honkai.oronix.$cls"
 done
 ```

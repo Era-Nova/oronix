@@ -486,6 +486,12 @@ public final class NixStoreLogicTest {
         check(("exec /bin/sh '/etc/oronix/scripts/nix-query.sh' 'flake-search'"
                 + " 'path:/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-source' '/tmp/s.json'\n").equals(searchCmd),
             "buildFlakeSearchCmd delegates to nix-query.sh: " + searchCmd);
+        String templatesCmd = NixStoreLogic.buildFlakeTemplatesCmd(
+            "path:/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-source", "aarch64-linux", "/tmp/t.json");
+        check(("exec /bin/sh '/etc/oronix/scripts/nix-query.sh' 'flake-templates'"
+                + " 'path:/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-source' 'aarch64-linux' '/tmp/t.json'\n")
+                .equals(templatesCmd),
+            "buildFlakeTemplatesCmd delegates to nix-query.sh: " + templatesCmd);
         NixStoreLogic.FlakeMeta fmLocal = NixStoreLogic.parseFlakeMetadataJson(
             "{\"path\":\"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-source\","
             + "\"locked\":{\"narHash\":\"sha256-HdEanAha7Eka0V3X9gimwgH+rRwNQfgO/2MKego1Xoc=\",\"lastModified\":1797402201}}\n");

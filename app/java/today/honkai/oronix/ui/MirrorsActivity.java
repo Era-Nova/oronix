@@ -29,7 +29,6 @@ import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.store.SourcesActivity;
 import today.honkai.oronix.core.StorePrefs;
-import today.honkai.oronix.template.TemplateStore;
 import today.honkai.oronix.widget.FormBuilder;
 import today.honkai.oronix.widget.UiKit;
 
@@ -96,9 +95,7 @@ public final class MirrorsActivity extends OronixActivity {
         String netSub = I18n.t(S.main_set_network_sub,
             proxy.isEmpty() ? I18n.t(S.common_follow_system) : proxy,
             PrefsStore.githubMirrorSummaryLabel(this, proxy));
-        String sourcesSub = I18n.t(S.mirror_related_sources_sub,
-            NixStoreRepo.allSources(this).size(),
-            TemplateStore.listCustomSources(this).size());
+        String sourcesSub = I18n.t(S.mirror_related_sources_sub, NixStoreRepo.allSources(this).size());
 
         form.section(I18n.t(S.mirror_catalog_sec), 4, card -> {
                 LinearLayout refreshBtn = UiKit.compactTonalButton(this, I18n.t(S.common_refresh), 0,

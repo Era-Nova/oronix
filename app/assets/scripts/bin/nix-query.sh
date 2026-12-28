@@ -5,7 +5,7 @@ set -f
 export NIX_REMOTE= SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 if [ "$#" -lt 1 ]; then
-  echo 'Usage: nix-query.sh <prefetch-tarball|prefetch-store-paths|flake-metadata|flake-search|dry-run> [args...]' >&2
+  echo 'Usage: nix-query.sh <prefetch-tarball|prefetch-store-paths|flake-metadata|flake-search|flake-templates|dry-run> [args...]' >&2
   exit 2
 fi
 
@@ -97,6 +97,16 @@ case "$OP" in
     fi
     export NIXPKGS_ALLOW_UNFREE=1
     exec nix search --json --no-write-lock-file --option flake-registry '' "$1" '^' > "$2"
+    ;;
+
+  flake-templates)
+    if [ "$#" -ne 3 ] || [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ]; then
+      echo 'Usage: nix-query.sh flake-templates <flake_ref> <system> <guest_out_path>' >&2
+      exit 2
+    fi
+    export ORONIX_FLAKE_REF="$1" ORONIX_SYSTEM="$2"
+    exec nix eval --json --impure --no-write-lock-file --option flake-registry '' --expr \
+      '(builtins.getFlake (builtins.getEnv "ORONIX_FLAKE_REF")).oronixTemplates.${builtins.getEnv "ORONIX_SYSTEM"} or { }' > "$3"
     ;;
 
   dry-run)

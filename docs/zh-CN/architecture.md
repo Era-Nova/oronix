@@ -95,7 +95,7 @@ Oronix 内置零外部依赖的纯 C Wayland 合成器（`libwlbridge.so`），�
 
 ### 统一源管理、扩展与组件中心及三级更新引擎
 
-Oronix 将软件源与模板源（`SourcesActivity`）、主镜像与额外二进制缓存（`MirrorsActivity`）、统一宿主与客体 GPU 驱动页（`TurnipActivity` + `GpuCatalogLogic.planOneTapGpu` + `GuestGpuStore`）以及伴生扩展与核心组件更新（`ComponentsActivity` + `UpdateHubStore`）纳入统一的 **三级更新策略**（`ComponentHubLogic`）：
+Oronix 将软件源（`SourcesActivity`）、主镜像与额外二进制缓存（`MirrorsActivity`）、统一宿主与客体 GPU 驱动页（`TurnipActivity` + `GpuCatalogLogic.planOneTapGpu` + `GuestGpuStore`）以及伴生扩展与核心组件更新（`ComponentsActivity` + `UpdateHubStore`）纳入统一的 **三级更新策略**（`ComponentHubLogic`）：
 
 - **第一级（`SILENT_DATA` 静默数据）**：经共享 `EcdsaP256Logic` 验签的 `Era-Nova/oronix-mirrors` `catalog/v1/index.json` + `.sig`（配套内置离线 `app/assets/mirrors/mirrors-seed.json`）与经 ECDSA P-256（`k1`/`k2`）签名的 `Era-Nova/oronix-gpu` `catalog/v2/index.json` + `.sig`（配套内置离线 `app/assets/gpu/rules-seed.json` 与 `catalogSeq` 防回滚）在被动节流检查期间通过条件 HTTP `ETag` 静默更新（12 小时冷却、默认仅 Wi-Fi/不计费网络、零界面打扰）。
 - **第二级（`NOTIFY_BINARY` 仅检查与提醒）**：主程序（`oronix`）、同签名伴生 APK（`keybridge`、`usbbridge`、`api`，优先单跳直读各仓 `release-meta/release-manifest.json` 并平滑回退 `updates-v1.json`）、宿主/客体 GPU 驱动（`gpu_driver`）与 Nix 托管底座（`managed_base`，比对实例底座 GC root 与最新的 packages 频道根目录）仅在后台拉取元数据，绝不自动下载二进制；**仅对已安装且未跳过版本的组件**在首页展示可关闭的弱提示横幅与设置标签小圆点。

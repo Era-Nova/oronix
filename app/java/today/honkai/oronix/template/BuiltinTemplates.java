@@ -28,8 +28,8 @@ public final class BuiltinTemplates {
         spec.description = I18n.t(S.tpl_builtin_minimal_desc);
         spec.author = OFFICIAL_AUTHOR;
         spec.official = true;
-        spec.sourceId = TemplateSourceLogic.OFFICIAL_SOURCE_ID;
-        spec.sourceName = TemplateSourceLogic.OFFICIAL_SOURCE_NAME;
+        spec.sourceId = TemplateLogic.OFFICIAL_SOURCE_ID;
+        spec.sourceName = TemplateLogic.OFFICIAL_SOURCE_NAME;
         return spec;
     }
 

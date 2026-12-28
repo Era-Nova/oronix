@@ -56,7 +56,7 @@ app/java/today/honkai/oronix/portal/PortalNotificationLogic.java
 app/java/today/honkai/oronix/template/BuiltinTemplates.java
 app/java/today/honkai/oronix/template/ConfigBundleLogic.java
 app/java/today/honkai/oronix/template/TemplateLogic.java
-app/java/today/honkai/oronix/template/TemplateSourceLogic.java
+app/java/today/honkai/oronix/template/TemplateRiskLogic.java
 app/java/today/honkai/oronix/ui/SettingsSearchLogic.java
 app/java/today/honkai/oronix/usb/UsbBridgeLogic.java
 app/java/today/honkai/oronix/usb/UsbServerLogic.java

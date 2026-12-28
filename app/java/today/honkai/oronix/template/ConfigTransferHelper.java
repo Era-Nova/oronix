@@ -162,7 +162,6 @@ public final class ConfigTransferHelper {
         b.globalSettings.customMirrors.addAll(PrefsStore.getCustomMirrors(app));
         b.globalSettings.extraCaches.addAll(PrefsStore.getExtraCaches(app));
         b.globalSettings.customSources.addAll(StorePrefs.getCustomSources(app));
-        b.globalSettings.customTemplateSources.addAll(TemplateStore.listCustomSources(app));
 
         /* 3. Instances */
         for (Instance inst : InstanceStore.list(app)) {
@@ -974,7 +973,6 @@ public final class ConfigTransferHelper {
             if (!gs.customMirrors.isEmpty()) mergeCustomMirrors(app, gs.customMirrors);
             mergeExtraCaches(app, gs.extraCaches, false, true);
             if (!gs.customSources.isEmpty()) mergeCustomSources(app, gs.customSources);
-            if (!gs.customTemplateSources.isEmpty()) TemplateStore.mergeCustomSources(app, gs.customTemplateSources);
         }
         /* 3. Network & Mirrors — Safe SECOND */
         if (doNetSafe) {

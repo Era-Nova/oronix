@@ -218,7 +218,7 @@ public final class TemplateApplyHelper {
             addReviewTextBlock(act, p, body, I18n.t(S.tapply_tp_sec_base_settings), safeDesc, p.textSecondary);
         }
 
-        TemplateSourceLogic.PresetRiskSummary risk = TemplateSourceLogic.inspectRisks(template);
+        TemplateRiskLogic.PresetRiskSummary risk = TemplateRiskLogic.inspectRisks(template);
 
         if (risk.hasStrippedDangerousEnvKeys()) {
             String blockedText = I18n.t(S.tapply_tp_blocked_env_notice,
@@ -244,7 +244,7 @@ public final class TemplateApplyHelper {
         if (risk.hasCustomApps()) {
             StringBuilder caSb = new StringBuilder();
             for (int i = 0; i < risk.customApps.size(); i++) {
-                TemplateSourceLogic.CustomAppRisk ca = risk.customApps.get(i);
+                TemplateRiskLogic.CustomAppRisk ca = risk.customApps.get(i);
                 if (i > 0) caSb.append('\n');
                 caSb.append("• ").append(ca.name);
                 if (ca.terminal) caSb.append(" [terminal]");
@@ -359,7 +359,7 @@ public final class TemplateApplyHelper {
                                               Consumer<Boolean> done) {
         Context app = act.getApplicationContext();
         List<MirrorLogic.ExtraCacheSpec> disabled = TemplateLogic.collectDisabledLinkedCaches(
-            template, NixStoreRepo.currentSystem(), NixStoreRepo.allSources(app), PrefsStore.getExtraCaches(app));
+            template, NixStoreRepo.allSources(app), PrefsStore.getExtraCaches(app));
         if (disabled.isEmpty()) {
             stepAfterCacheCheck(act, p, inst, template, isNewInstance, done);
             return;
@@ -620,9 +620,6 @@ public final class TemplateApplyHelper {
                                        boolean isNewInstance, boolean settingsApplied,
                                        Consumer<Boolean> done) {
         Context app = act.getApplicationContext();
-        TemplateLogic.SystemFilterResult sysRes = TemplateLogic.filterPackagesForSystem(
-            template.packages, NixStoreRepo.currentSystem());
-
         HttpClient.CancelToken cancel = new HttpClient.CancelToken();
         UiKit.ProgressDialog pd = UiKit.styledProgressDialog(act, p, I18n.t(S.tapply_preflight_title),
             I18n.t(S.tapply_preflight_checking), cancel::cancel);
@@ -630,7 +627,7 @@ public final class TemplateApplyHelper {
         Thread worker = new Thread(() -> {
             try {
                 Set<String> installedAttrs = TemplateLogic.collectInstalledAttrs(NixStoreRepo.listInstalled(app, inst));
-                TemplateLogic.MissingFilterResult missRes = TemplateLogic.selectMissingPackages(sysRes.supported, installedAttrs);
+                TemplateLogic.MissingFilterResult missRes = TemplateLogic.selectMissingPackages(template.packages, installedAttrs);
 
                 if (missRes.missing.isEmpty()) {
                     boolean canApplyBase = template.hasBaseInstanceSettings();
@@ -646,10 +643,7 @@ public final class TemplateApplyHelper {
                         if (!isNewInstance && (canApplyBase || canApplyApps)) {
                             confirmAndApplySettingsOnly(act, p, inst, template, canApplyBase, canApplyApps, done);
                         } else {
-                            int skipN = sysRes.skippedUnsupported.size();
-                            String msg = skipN == 0 ? I18n.t(S.tapply_all_installed)
-                                : I18n.p(S.tapply_all_installed_skipped_one, S.tapply_all_installed_skipped_other, skipN, skipN);
-                            Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
+                            Toast.makeText(act, I18n.t(S.tapply_all_installed), Toast.LENGTH_LONG).show();
                             done.accept(applied);
                         }
                     });
@@ -744,7 +738,7 @@ public final class TemplateApplyHelper {
                     pd.dismiss();
                     if (act.isFinishing() || act.isDestroyed()) return;
                     showPreflightDialog(act, p, inst, template, items,
-                        missRes.alreadyInstalled, sysRes.skippedUnsupported, isNewInstance, settingsApplied, done);
+                        missRes.alreadyInstalled, isNewInstance, settingsApplied, done);
                 });
             } catch (HttpClient.CancelledException ignored) {
                 act.runOnUiThread(() -> {
@@ -798,7 +792,6 @@ public final class TemplateApplyHelper {
     private static void showPreflightDialog(Activity act, UiKit.Palette p, Instance inst,
                                             TemplateLogic.TemplateSpec template, List<PreflightItem> items,
                                             List<TemplateLogic.TemplatePkg> alreadyInstalled,
-                                            List<TemplateLogic.TemplatePkg> archSkipped,
                                             boolean isNewInstance, boolean settingsApplied,
                                             Consumer<Boolean> done) {
         int readyCnt = 0, unfreeCnt = 0, skipCnt = 0;
@@ -821,7 +814,6 @@ public final class TemplateApplyHelper {
         meta.append('\n').append(I18n.t(S.tapply_meta_ready, readyCnt));
         if (unfreeCnt > 0) meta.append(I18n.t(S.tapply_meta_unfree, unfreeCnt));
         if (!alreadyInstalled.isEmpty()) meta.append(I18n.t(S.tapply_meta_installed, alreadyInstalled.size()));
-        if (!archSkipped.isEmpty()) meta.append(I18n.t(S.tapply_meta_arch, archSkipped.size()));
         if (skipCnt > 0) meta.append(I18n.t(S.tapply_meta_skip, skipCnt));
         TextView metaTv = UiKit.text(act, meta.toString(), 13f, p.textSecondary, UiKit.SANS);
         metaTv.setLineSpacing(dp(act, 2), 1f);
@@ -864,18 +856,6 @@ public final class TemplateApplyHelper {
             listCard.addView(row);
         }
         body.addView(listCard, UiKit.lpMatchWrap(act, 10, 0));
-
-        if (!archSkipped.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < archSkipped.size(); i++) {
-                if (i > 0) sb.append(", ");
-                sb.append(archSkipped.get(i).attr);
-            }
-            TextView archTv = UiKit.text(act, I18n.t(S.tapply_arch_skipped_list, NixStoreRepo.currentSystem(), sb.toString()),
-                12f, p.textTertiary, UiKit.SANS);
-            archTv.setPadding(dp(act, 2), dp(act, 8), dp(act, 2), 0);
-            body.addView(archTv);
-        }
 
         final CheckBox unfreeCb;
         if (unfreeCnt > 0) {
@@ -960,7 +940,6 @@ public final class TemplateApplyHelper {
             List<PreflightItem> toInstall = new ArrayList<>();
             List<String> skipped = new ArrayList<>();
             for (TemplateLogic.TemplatePkg a : alreadyInstalled) skipped.add(I18n.t(S.tapply_skip_installed, a.attr));
-            for (TemplateLogic.TemplatePkg a : archSkipped) skipped.add(I18n.t(S.tapply_skip_arch, a.attr));
             for (PreflightItem it : items) {
                 if (it.status == STATUS_READY) toInstall.add(it);
                 else if (it.status == STATUS_UNFREE) {

@@ -2,8 +2,6 @@ package today.honkai.oronix.store;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
@@ -13,13 +11,11 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.R;
 import today.honkai.oronix.S;
@@ -32,10 +28,7 @@ import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.distro.SharedNixStore;
-import today.honkai.oronix.platform.UpdateHubStore;
-import today.honkai.oronix.template.TemplateSourceLogic;
 import today.honkai.oronix.template.TemplateStore;
-import today.honkai.oronix.template.TemplatesActivity;
 import today.honkai.oronix.ui.AsyncActionRunner;
 import today.honkai.oronix.widget.FormBuilder;
 import today.honkai.oronix.ui.MirrorsActivity;
@@ -45,31 +38,26 @@ import today.honkai.oronix.ui.SettingsSectionActivity;
 import today.honkai.oronix.widget.UiKit;
 
 /**
- * Unified Package & Template Sources page:
+ * Package sources page:
  * 1. Built-in Nix Package Sources
- * 2. Custom Nix Flake Sources (with linked global binary caches)
- * 3. Template & Preset Sources (Official + up to 16 custom third-party catalogs)
- * 4. Download Acceleration cross-links (Primary Mirror & Binary Caches, Proxy & GitHub Acceleration)
+ * 2. Custom Nix Flake Sources (with linked global binary caches and the templates they export)
+ * 3. Download Acceleration cross-links (Primary Mirror & Binary Caches, Proxy & GitHub Acceleration)
  */
 public final class SourcesActivity extends OronixActivity {
     private static final String CACHE_NEW_KEY = "__new__";
     private static final String ADD_FLAKE_KEY = "flake";
-    private static final String ADD_TEMPLATE_KEY = "template";
     private static final String ADD_SUGGESTED_KEY = "suggested";
-    private static final Runnable NOOP = () -> {};
 
     private static final class LoadResult {
         final Map<String, NixStoreLogic.SourceState> states;
         final Map<String, Integer> counts;
         final Map<String, Integer> tplCounts;
-        final Map<String, Long> tplUpdatedMs;
 
         LoadResult(Map<String, NixStoreLogic.SourceState> states, Map<String, Integer> counts,
-                   Map<String, Integer> tplCounts, Map<String, Long> tplUpdatedMs) {
+                   Map<String, Integer> tplCounts) {
             this.states = states;
             this.counts = counts;
             this.tplCounts = tplCounts;
-            this.tplUpdatedMs = tplUpdatedMs;
         }
     }
 
@@ -77,7 +65,6 @@ public final class SourcesActivity extends OronixActivity {
         int total;
         int updated;
         int failed;
-        boolean skippedNixNoInstance;
         boolean cancelled;
         final StringBuilder summary = new StringBuilder();
 
@@ -91,8 +78,6 @@ public final class SourcesActivity extends OronixActivity {
     private Map<String, NixStoreLogic.SourceState> states = new HashMap<>();
     private Map<String, Integer> counts = new HashMap<>();
     private Map<String, Integer> tplCounts = new HashMap<>();
-    private Map<String, Long> tplUpdatedMs = new HashMap<>();
-    private boolean tplMetaLoaded;
 
     @Override
     protected boolean tracksWaylandForeground() {
@@ -110,7 +95,7 @@ public final class SourcesActivity extends OronixActivity {
         initSubPage(I18n.t(S.source_title), null, true);
 
         ImageView refreshAll = UiKit.iconButton(this, p, R.drawable.ic_refresh, p.textPrimary, I18n.t(S.source_refresh_all_cd));
-        refreshAll.setOnClickListener(v -> refreshBatchSources(true, true));
+        refreshAll.setOnClickListener(v -> refreshAllSources());
         page.rightActions.addView(refreshAll);
 
         ImageView add = UiKit.iconButton(this, p, R.drawable.ic_add, p.textPrimary, I18n.t(S.source_add_custom_cd));
@@ -132,31 +117,24 @@ public final class SourcesActivity extends OronixActivity {
         AsyncActionRunner.runAsync(this, () -> {
             Map<String, NixStoreLogic.SourceState> nextStates = new HashMap<>();
             Map<String, Integer> nextCounts = new HashMap<>();
+            Map<String, Integer> nextTplCounts = new HashMap<>();
             for (NixStoreLogic.SourceSpec s : NixStoreRepo.allSources(app)) {
                 NixStoreLogic.SourceState st = NixStoreRepo.loadSource(app, s.id);
                 nextStates.put(s.id, st);
                 nextCounts.put(s.id, NixStoreRepo.countIndexedPackages(app, st));
+                nextTplCounts.put(s.id, TemplateStore.listFlakePresets(app, s).size());
             }
-            Map<String, Integer> nextTplCounts = new HashMap<>();
-            Map<String, Long> nextTplUpdated = new HashMap<>();
-            for (TemplateSourceLogic.TemplateSourceSpec src : TemplateStore.listCustomSources(app)) {
-                nextTplCounts.put(src.id, TemplatesActivity.templateSourcePresetCount(app, src));
-                nextTplUpdated.put(src.id, TemplatesActivity.templateSourceLastUpdatedAtMs(app, src.id));
-            }
-            return new LoadResult(nextStates, nextCounts, nextTplCounts, nextTplUpdated);
+            return new LoadResult(nextStates, nextCounts, nextTplCounts);
         }, res -> {
             if (gen != loadGen.get()) return;
             states = res.states;
             counts = res.counts;
             tplCounts = res.tplCounts;
-            tplUpdatedMs = res.tplUpdatedMs;
-            tplMetaLoaded = true;
             render();
         }, null);
     }
 
     private void showAddSourceChooser() {
-        int customTplCount = TemplateStore.listCustomSources(this).size();
         NixStoreLogic.SourceSpec suggested = NixStoreLogic.QRZBING_NUR_SUGGESTION;
         boolean suggestedAdded = false;
         for (NixStoreLogic.SourceSpec s : StorePrefs.getCustomSources(this)) {
@@ -167,12 +145,9 @@ public final class SourcesActivity extends OronixActivity {
         if (!suggestedAdded) {
             b.addOption(ADD_SUGGESTED_KEY, suggested.name, I18n.t(S.source_suggest_qrzbing_sub));
         }
-        b.addOption(ADD_TEMPLATE_KEY, I18n.t(S.tpl_src_add_title),
-                I18n.t(S.tpl_src_sec_custom_n, customTplCount, TemplateSourceLogic.MAX_CUSTOM_SOURCES))
-            .onSelect(opt -> {
+        b.onSelect(opt -> {
                 if (ADD_FLAKE_KEY.equals(opt.key)) showSourceDialog(null, null);
                 else if (ADD_SUGGESTED_KEY.equals(opt.key)) showSourceDialog(null, suggested);
-                else if (ADD_TEMPLATE_KEY.equals(opt.key)) showAddTemplateSourceDialog();
             })
             .show();
     }
@@ -186,7 +161,6 @@ public final class SourcesActivity extends OronixActivity {
         List<NixStoreLogic.SourceSpec> custom = StorePrefs.getCustomSources(this);
         List<MirrorLogic.ExtraCacheSpec> extras = PrefsStore.getExtraCaches(this);
         List<NixStoreLogic.SourceSpec> builtins = NixStoreLogic.builtinSources();
-        List<TemplateSourceLogic.TemplateSourceSpec> customTemplateSources = TemplateStore.listCustomSources(this);
 
         int enabledCaches = 0;
         for (MirrorLogic.ExtraCacheSpec c : extras) if (c.enabled && !c.url.isEmpty()) enabledCaches++;
@@ -202,7 +176,7 @@ public final class SourcesActivity extends OronixActivity {
 
         /* 1. Built-in Nix Package Sources (+ one-tap update all Nix sources) */
         addSectionHeaderWithAction(I18n.t(S.source_sec_builtin), I18n.t(S.source_refresh_all_nix_btn),
-            () -> refreshBatchSources(true, false));
+            this::refreshAllSources);
         FormBuilder.CardBuilder builtinCard = fb.addCard(0);
         for (NixStoreLogic.SourceSpec b : builtins) {
             builtinCard.row(b.name, formatNixSourceSubtitle(b, extras, true),
@@ -220,25 +194,7 @@ public final class SourcesActivity extends OronixActivity {
         }
         customCard.nav(I18n.t(S.source_add_flake), null, () -> showSourceDialog(null, null));
 
-        /* 3. Template & Preset Sources (+ one-tap update all template sources) */
-        addSectionHeaderWithAction(I18n.t(S.source_sec_template_sources), I18n.t(S.source_refresh_all_tpl_btn),
-            () -> refreshBatchSources(false, true));
-        FormBuilder.CardBuilder tplCard = fb.addCard(0);
-        for (TemplateSourceLogic.TemplateSourceSpec src : customTemplateSources) {
-            tplCard.custom(buildTemplateSourceRow(src));
-        }
-        if (customTemplateSources.size() < TemplateSourceLogic.MAX_CUSTOM_SOURCES) {
-            String addTplSub = customTemplateSources.isEmpty()
-                ? null
-                : I18n.t(S.tpl_src_sec_custom_n, customTemplateSources.size(), TemplateSourceLogic.MAX_CUSTOM_SOURCES);
-            tplCard.nav(I18n.t(S.tpl_src_add_title), addTplSub, this::showAddTemplateSourceDialog);
-        } else {
-            tplCard.info(
-                I18n.t(S.tpl_src_sec_custom_n, customTemplateSources.size(), TemplateSourceLogic.MAX_CUSTOM_SOURCES),
-                I18n.t(S.tpl_src_err_max_sources, TemplateSourceLogic.MAX_CUSTOM_SOURCES));
-        }
-
-        /* 4. Download Acceleration */
+        /* 3. Download Acceleration */
         fb.addSectionCard(I18n.t(S.source_sec_download_accel))
             .nav(I18n.t(S.mirror_title), cacheSub,
                 () -> startActivity(new Intent(this, MirrorsActivity.class)))
@@ -290,6 +246,10 @@ public final class SourcesActivity extends OronixActivity {
         if (cache != null) {
             sb.append('\n').append(I18n.t(S.source_cache_line, cache.displayName()));
             if (!cache.enabled) sb.append(I18n.t(S.source_cache_disabled_suffix));
+        }
+        Integer tpl = tplCounts.get(spec.id);
+        if (tpl != null && tpl > 0) {
+            sb.append('\n').append(I18n.p(S.source_templates_one, S.source_templates_other, tpl, tpl));
         }
         return sb.toString();
     }
@@ -387,72 +347,41 @@ public final class SourcesActivity extends OronixActivity {
             e -> showRefreshErrorDialog(opTitle, StoreUi.errorMessage(e)));
     }
 
-    private void refreshBatchSources(boolean includeNix, boolean includeTemplates) {
+    private void refreshAllSources() {
         Context app = getApplicationContext();
-        String title = includeNix && includeTemplates
-            ? I18n.t(S.source_refresh_all_title)
-            : (includeNix ? I18n.t(S.source_refresh_all_nix_title) : I18n.t(S.source_refresh_all_tpl_title));
+        String title = I18n.t(S.source_refresh_all_title);
         AsyncActionRunner.runWithProgress(this, p, title, I18n.t(S.common_preparing), true, title,
             (cancel, progress) -> {
-                List<NixStoreLogic.SourceSpec> nixSources = includeNix ? NixStoreRepo.allSources(app) : null;
-                List<TemplateSourceLogic.TemplateSourceSpec> tplSources = includeTemplates ? TemplateStore.listCustomSources(app) : null;
-                Instance helper = includeNix ? pickHelperNixInstance(app) : null;
-                if (includeNix && !includeTemplates && helper == null) {
-                    throw new IOException(I18n.t(S.source_refresh_no_nix_instance));
-                }
+                List<NixStoreLogic.SourceSpec> nixSources = NixStoreRepo.allSources(app);
+                Instance helper = pickHelperNixInstance(app);
+                if (helper == null) throw new IOException(I18n.t(S.source_refresh_no_nix_instance));
 
                 BatchRefreshResult out = new BatchRefreshResult();
-                out.skippedNixNoInstance = includeNix && helper == null;
-                if (out.skippedNixNoInstance) out.appendLine(I18n.t(S.source_refresh_skipped_no_nix));
-
-                int totalSteps = Math.max(1,
-                    ((nixSources != null && helper != null) ? nixSources.size() : 0)
-                    + (tplSources != null ? tplSources.size() : 0));
+                int totalSteps = nixSources.size();
                 int step = 0;
-
-                if (nixSources != null && helper != null) {
-                    for (NixStoreLogic.SourceSpec s : nixSources) {
-                        if (isCancelled(cancel)) { out.cancelled = true; break; }
-                        final int curStep = ++step;
-                        progress.onStage(I18n.t(S.source_refresh_step, curStep, totalSteps, s.name), 0);
-                        try {
-                            NixStoreRepo.RefreshResult r = NixStoreRepo.refreshSource(app, helper, s.id, cancel,
-                                line -> progress.onStage(
-                                    I18n.t(S.source_refresh_step_detail, curStep, totalSteps, s.name, line), 0));
-                            out.total++;
-                            if (r.revChanged) out.updated++;
-                            out.appendLine(I18n.t(
-                                r.revChanged ? S.source_refresh_row_updated_nix : S.source_refresh_row_latest_nix,
-                                s.name, r.source.shortRev(), r.packageCount));
-                        } catch (Throwable e) {
-                            if (recordBatchError(out, cancel, s.name, e)) break;
-                        }
+                for (NixStoreLogic.SourceSpec s : nixSources) {
+                    if (isCancelled(cancel)) { out.cancelled = true; break; }
+                    final int curStep = ++step;
+                    progress.onStage(I18n.t(S.source_refresh_step, curStep, totalSteps, s.name), 0);
+                    try {
+                        NixStoreRepo.RefreshResult r = NixStoreRepo.refreshSource(app, helper, s.id, cancel,
+                            line -> progress.onStage(
+                                I18n.t(S.source_refresh_step_detail, curStep, totalSteps, s.name, line), 0));
+                        out.total++;
+                        if (r.revChanged) out.updated++;
+                        out.appendLine(I18n.t(
+                            r.revChanged ? S.source_refresh_row_updated_nix : S.source_refresh_row_latest_nix,
+                            s.name, r.source.shortRev(), r.packageCount));
+                    } catch (Throwable e) {
+                        if (recordBatchError(out, cancel, s.name, e)) break;
                     }
-                }
-
-                if (tplSources != null && !out.cancelled) {
-                    for (TemplateSourceLogic.TemplateSourceSpec src : tplSources) {
-                        if (isCancelled(cancel)) { out.cancelled = true; break; }
-                        progress.onStage(I18n.t(S.source_refresh_step, ++step, totalSteps, src.name), 0);
-                        try {
-                            TemplateStore.RefreshResult r = TemplatesActivity.refreshTemplateSource(app, src, cancel);
-                            out.total++;
-                            if (!r.notModified) out.updated++;
-                            out.appendLine(!r.notModified
-                                ? I18n.t(S.source_refresh_row_updated_tpl, src.name, r.count)
-                                : I18n.t(S.source_refresh_row_latest_tpl, src.name));
-                        } catch (Throwable e) {
-                            if (recordBatchError(out, cancel, src.name, e)) break;
-                        }
-                    }
-                    UpdateHubStore.refreshSnapshotAsync(app);
                 }
                 return out;
             },
             res -> {
                 reloadStatusesAsync();
                 if (res == null || res.cancelled) return;
-                if (res.failed == 0 && !res.skippedNixNoInstance) {
+                if (res.failed == 0) {
                     if (res.updated == 0) {
                         Toast.makeText(this, I18n.t(S.source_refresh_all_up_to_date, res.total), Toast.LENGTH_SHORT).show();
                     } else {
@@ -728,163 +657,6 @@ public final class SourcesActivity extends OronixActivity {
             render();
         });
         sd.show();
-    }
-
-    /* ======================== TEMPLATE / PRESET SOURCES ======================== */
-
-    private String formatTemplateMeta(String id) {
-        if (!tplMetaLoaded || !tplUpdatedMs.containsKey(id)) {
-            return I18n.t(S.common_preparing);
-        }
-        int cnt = tplCounts.containsKey(id) ? tplCounts.get(id) : 0;
-        long upd = tplUpdatedMs.get(id);
-        if (upd <= 0L) return I18n.t(S.tpl_src_not_cached);
-        return I18n.p(S.tpl_src_preset_count_one, S.tpl_src_preset_count_other, cnt, cnt)
-            + " · " + I18n.t(S.tpl_src_updated_at, StoreUi.formatShortTime(upd));
-    }
-
-    private View buildTemplateSourceRow(TemplateSourceLogic.TemplateSourceSpec src) {
-        LinearLayout row = UiKit.buttonRow(this);
-        row.setPadding(dp(18), dp(12), dp(12), dp(12));
-        row.setBackground(UiKit.rippleRound(this, Color.TRANSPARENT, p.surfacePressed, 0));
-        row.setClickable(true);
-        row.setFocusable(true);
-
-        LinearLayout texts = StoreUi.vBox(this);
-        LinearLayout head = UiKit.buttonRow(this);
-        head.addView(UiKit.text(this, src.name, 15f, p.textPrimary, UiKit.SANS_MED), StoreUi.lpWeight1(this, 0, 6));
-        head.addView(UiKit.pill(this, I18n.t(S.tpl_badge_third_party),
-            p.dark ? 0xFF3B2A12 : 0xFFFEF3C7, p.dark ? 0xFFFBBF24 : 0xFFB45309, 0, 19, 10f, 999f));
-        texts.addView(head, UiKit.lpMatchWrap(this, 0, 0));
-
-        TextView urlTv = UiKit.text(this, src.url, 11.5f, p.textSecondary, Typeface.MONOSPACE);
-        urlTv.setPadding(0, dp(3), 0, 0);
-        texts.addView(urlTv);
-
-        TextView metaTv = UiKit.text(this, formatTemplateMeta(src.id), 12f, p.textTertiary, UiKit.SANS);
-        metaTv.setPadding(0, dp(2), 0, 0);
-        texts.addView(metaTv);
-
-        row.addView(texts, StoreUi.lpWeight1(this, 0, 8));
-
-        Runnable onRefresh = () -> refreshSingleTemplateSource(src);
-        View.OnClickListener openMenu = anchor -> {
-            PopupMenu pm = new PopupMenu(this, anchor);
-            pm.getMenu().add(0, 1, 0, I18n.t(S.tpl_src_act_refresh));
-            pm.getMenu().add(0, 2, 1, I18n.t(S.common_delete));
-            pm.setOnMenuItemClickListener(item -> {
-                if (item.getItemId() == 1) onRefresh.run();
-                else if (item.getItemId() == 2) confirmDeleteTemplateSource(src);
-                return true;
-            });
-            pm.show();
-        };
-        LinearLayout trailing = makeTrailingActions(onRefresh, openMenu);
-        View dots = trailing.getChildAt(1);
-        row.setOnClickListener(v -> openMenu.onClick(dots));
-        row.addView(trailing);
-        return row;
-    }
-
-    private void showAddTemplateSourceDialog() {
-        if (TemplateStore.listCustomSources(this).size() >= TemplateSourceLogic.MAX_CUSTOM_SOURCES) {
-            Toast.makeText(this, I18n.t(S.tpl_src_err_max_sources, TemplateSourceLogic.MAX_CUSTOM_SOURCES),
-                Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        LinearLayout box = StoreUi.vBox(this);
-        UiKit.InputField nameField = addField(box, S.tpl_src_field_name, S.tpl_src_field_name_hint, "", 0, false, false);
-        UiKit.InputField urlField = addField(box, S.tpl_src_field_url, S.tpl_src_field_url_hint, "", 10, true, true);
-
-        TextView note = UiKit.text(this, I18n.t(S.tpl_src_add_security_note), 12f, p.textTertiary, UiKit.SANS);
-        note.setLineSpacing(dp(2), 1f);
-        note.setPadding(dp(2), dp(10), dp(2), 0);
-        box.addView(note);
-
-        UiKit.StyledDialog sd = StoreUi.scrollDialog(this, p, I18n.t(S.tpl_src_add_title), box, 0.58f);
-        sd.addSecondaryAction(p, I18n.t(S.common_cancel), sd::dismiss);
-        sd.addPrimaryAction(p, I18n.t(S.tpl_src_add_fetch_btn), () -> {
-            String rawUrl = urlField.getText();
-            String normUrl = TemplateSourceLogic.normalizeCatalogUrl(rawUrl);
-            if (normUrl.isEmpty()) { urlField.setError(I18n.t(S.tpl_src_err_url_invalid)); return; }
-            List<TemplateSourceLogic.TemplateSourceSpec> existing = TemplateStore.listCustomSources(this);
-            if (existing.size() >= TemplateSourceLogic.MAX_CUSTOM_SOURCES) {
-                urlField.setError(I18n.t(S.tpl_src_err_max_sources, TemplateSourceLogic.MAX_CUSTOM_SOURCES));
-                return;
-            }
-            for (TemplateSourceLogic.TemplateSourceSpec s : existing) {
-                if (normUrl.equals(s.url)) { urlField.setError(I18n.t(S.tpl_src_err_duplicate_url)); return; }
-            }
-            String rawName = nameField.getTrimmed();
-            sd.dismiss();
-
-            Context app = getApplicationContext();
-            runTemplateOp(S.tpl_src_adding_title, I18n.t(S.tpl_src_adding_msg, normUrl), S.tpl_src_add_failed,
-                (cancel, progress) -> {
-                    TemplatesActivity.AddedTemplateSourceResult added =
-                        TemplatesActivity.fetchAndAddTemplateSource(app, rawName, rawUrl, cancel);
-                    UpdateHubStore.refreshSnapshotAsync(app);
-                    return added;
-                },
-                added -> {
-                    tplCounts.put(added.source.id, added.refresh.count);
-                    tplUpdatedMs.put(added.source.id, added.refresh.updatedAtMs);
-                    render();
-                    reloadStatusesAsync();
-                    Toast.makeText(this, I18n.p(S.tpl_src_added_toast_one, S.tpl_src_added_toast_other,
-                        added.refresh.count, added.source.name, added.refresh.count), Toast.LENGTH_LONG).show();
-                });
-        });
-        sd.show();
-    }
-
-    private void refreshSingleTemplateSource(TemplateSourceLogic.TemplateSourceSpec src) {
-        Context app = getApplicationContext();
-        runTemplateOp(S.tpl_refreshing_title, I18n.t(S.tpl_refreshing_source, src.name), S.tpl_refresh_failed,
-            (cancel, progress) -> {
-                TemplateStore.RefreshResult res = TemplatesActivity.refreshTemplateSource(app, src, cancel);
-                UpdateHubStore.refreshSnapshotAsync(app);
-                return res;
-            },
-            res -> {
-                if (!res.notModified) {
-                    tplCounts.put(src.id, res.count);
-                    if (res.updatedAtMs > 0L) tplUpdatedMs.put(src.id, res.updatedAtMs);
-                }
-                render();
-                reloadStatusesAsync();
-                Toast.makeText(this, res.notModified
-                    ? I18n.t(S.tpl_src_refresh_up_to_date, src.name)
-                    : I18n.p(S.tpl_src_refresh_updated_one, S.tpl_src_refresh_updated_other,
-                        res.count, src.name, res.count), Toast.LENGTH_SHORT).show();
-            });
-    }
-
-    private <T> void runTemplateOp(int titleId, String initialMsg, int failTitleId,
-                                   AsyncActionRunner.ProgressTask<T> task, Consumer<T> onSuccess) {
-        String failTitle = I18n.t(failTitleId);
-        AsyncActionRunner.runWithProgress(this, p, I18n.t(titleId), initialMsg, true, failTitle,
-            task, onSuccess, NOOP,
-            e -> UiKit.styledConfirmDialog(this, p, failTitle, StoreUi.errorMessage(e), I18n.t(S.common_ok), false, null));
-    }
-
-    private void confirmDeleteTemplateSource(TemplateSourceLogic.TemplateSourceSpec src) {
-        UiKit.styledConfirmDialog(this, p, I18n.t(S.tpl_src_del_title, src.name),
-            I18n.t(S.tpl_src_del_msg, src.url), I18n.t(S.common_delete), true, () -> {
-                Context app = getApplicationContext();
-                AsyncActionRunner.runAsync(this, () -> {
-                    TemplatesActivity.removeTemplateSource(app, src.id);
-                    UpdateHubStore.refreshSnapshotAsync(app);
-                    return Boolean.TRUE;
-                }, ok -> {
-                    tplCounts.remove(src.id);
-                    tplUpdatedMs.remove(src.id);
-                    render();
-                    reloadStatusesAsync();
-                    Toast.makeText(this, I18n.t(S.tpl_src_deleted_toast, src.name), Toast.LENGTH_SHORT).show();
-                }, null);
-            });
     }
 
     private static String uniqueSourceId(List<NixStoreLogic.SourceSpec> list, String name) {

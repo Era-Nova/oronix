@@ -546,23 +546,11 @@ public final class CreateInstanceActivity extends OronixActivity {
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         titleLp.setMarginEnd(dp(8));
         titleRow.addView(titleTv, titleLp);
-        String currentSys = NixStoreRepo.currentSystem();
-        boolean arm64Only = spec.systems.size() == 1 && "aarch64-linux".equals(spec.systems.get(0));
         if (!spec.official) {
             int amberBg = p.dark ? 0xFF3B2A12 : 0xFFFEF3C7;
             int amberFg = p.dark ? 0xFFFBBF24 : 0xFFB45309;
             titleRow.addView(UiKit.pill(this, I18n.t(S.tpl_badge_third_party),
                 amberBg, amberFg, 0, 20, 10.5f, 999f));
-            if (!spec.supportsSystem(currentSys)) {
-                titleRow.addView(UiKit.pill(this, I18n.t(S.tpl_badge_unsupported_arch),
-                    p.dangerSoft, p.danger, 0, 20, 10.5f, 999f), UiKit.lpWrap(this, 4, 0, 0, 0));
-            }
-        } else if (!spec.supportsSystem(currentSys)) {
-            titleRow.addView(UiKit.pill(this, I18n.t(S.tpl_badge_unsupported_arch),
-                p.dangerSoft, p.danger, 0, 20, 10.5f, 999f));
-        } else if (arm64Only) {
-            titleRow.addView(UiKit.pill(this, I18n.t(S.tpl_badge_arm64_only),
-                p.surfaceMuted, p.textSecondary, 0, 20, 10.5f, 999f));
         } else if (TemplateLogic.PRESET_ID_STARTER.equals(spec.id)) {
             titleRow.addView(UiKit.pill(this, I18n.t(S.tpl_badge_recommended),
                 selected ? p.accentPressed : p.accentSoft, p.accentText, 0, 20, 10.5f, 999f));

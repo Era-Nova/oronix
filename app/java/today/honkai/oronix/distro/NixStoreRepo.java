@@ -63,6 +63,11 @@ public final class NixStoreRepo {
         return new File(storeDir(ctx), NixStoreLogic.indexFileName(sourceId, rev, system));
     }
 
+    /** The current revision's {@code oronixTemplates.<system>} of a flake source, as JSON. */
+    public static File templatesFile(Context ctx, String sourceId) {
+        return new File(storeDir(ctx), "templates-" + sourceId + ".json");
+    }
+
     private static File installedFile(Instance inst) {
         return new File(inst.rootfsDir(), "etc/oronix/installed.json");
     }
@@ -108,6 +113,7 @@ public final class NixStoreRepo {
             }
         }
         pruneOldIndexes(storeDir(ctx), sourceId, "");
+        templatesFile(ctx, sourceId).delete();
         SharedNixStore.unpinSharedGcRoot(ctx, NixStoreLogic.NIXPKGS_GCROOT_PREFIX + sourceId);
     }
 
@@ -395,6 +401,7 @@ public final class NixStoreRepo {
             count = buildFlakeIndex(ctx, inst, spec, resolveFlakeRef(ctx, spec, next),
                 meta.inputStorePaths, idxFile, system, cancel, onStatus);
         }
+        writeFlakeTemplates(ctx, inst, spec, resolveFlakeRef(ctx, spec, next), system, cancel, onStatus);
         saveSource(ctx, next);
         pruneOrphanedIndexesFor(ctx, next);
         return new RefreshResult(next, count, reused, cur.rev, !meta.rev.equals(cur.rev));
@@ -458,6 +465,7 @@ public final class NixStoreRepo {
         } else {
             throw new IOException(I18n.t(S.repo_err_history_index_missing));
         }
+        if (spec.isFlake()) writeFlakeTemplates(ctx, inst, spec, resolveFlakeRef(ctx, spec, next), system, cancel, onStatus);
         saveSource(ctx, next);
         if (spec.isChannel()) NixpkgsIndexStore.unpin(ctx, spec.id);
         pruneOrphanedIndexesFor(ctx, next);
@@ -546,6 +554,38 @@ public final class NixStoreRepo {
         File lockFile = new File(new File(SharedNixStore.sharedNixDir(ctx), sub), "flake.lock");
         if (!lockFile.isFile()) return Collections.emptyList();
         return NixStoreLogic.parseFlakeLockInputStorePaths(readTextOrEmpty(lockFile));
+    }
+
+    private static void writeFlakeTemplates(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,
+                                            String flakeRef, String system,
+                                            HttpClient.CancelToken cancel, Consumer<String> onStatus) throws IOException {
+        File tmpDir = new File(inst.rootfsDir(), "tmp");
+        tmpDir.mkdirs();
+        File tmpJson = new File(tmpDir, "oronix-templates-" + System.nanoTime() + ".json");
+        try {
+            synchronized (SharedNixStore.NIX_LOCK) {
+                SharedNixStore.enterNixLock();
+                try {
+                    if (cancel != null) cancel.check();
+                    status(onStatus, I18n.t(S.repo_stage_eval_templates, spec.name));
+                    GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, inst.rootfsDir(),
+                        inst.effectiveProxy(ctx),
+                        NixStoreLogic.buildFlakeTemplatesCmd(flakeRef, system, "/tmp/" + tmpJson.getName()),
+                        MAX_CMD_BYTES, cancel, onStatus);
+                    if (r.exitCode != 0) {
+                        throw GuestCommandRunner.guestCommandFailed(ctx, "nix", inst.id, r,
+                            I18n.t(S.repo_err_eval_templates, NixStoreLogic.extractError(r.exitCode, r.output)));
+                    }
+                } finally {
+                    SharedNixStore.exitNixLock();
+                }
+            }
+            File dst = templatesFile(ctx, spec.id);
+            dst.getParentFile().mkdirs();
+            PosixFs.writePrivateBytesAtomic(dst, Files.readAllBytes(tmpJson.toPath()), 0600);
+        } finally {
+            tmpJson.delete();
+        }
     }
 
     private static int buildFlakeIndex(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,

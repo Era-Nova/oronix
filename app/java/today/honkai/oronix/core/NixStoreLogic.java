@@ -1333,6 +1333,12 @@ public final class NixStoreLogic {
             Arrays.asList("flake-search", flakeRef, guestOutPath));
     }
 
+    /** Evaluates a flake's {@code oronixTemplates.<system>} as JSON, or {@code {}} when the flake has none. */
+    public static String buildFlakeTemplatesCmd(String flakeRef, String system, String guestOutPath) {
+        return GuestScriptAssets.buildExecCmd("nix-query.sh",
+            Arrays.asList("flake-templates", flakeRef, system, guestOutPath));
+    }
+
     /** Opportunistically substitutes locked flake inputs before `nix search` (whose readOnlyMode disables substitution). */
     static String buildPrefetchStorePathsCmd(List<String> storePaths, String substitutersOrNull) {
         return NixCommonLogic.buildPrefetchStorePathsCmd(storePaths, substitutersOrNull);

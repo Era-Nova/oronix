@@ -18,14 +18,12 @@ import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.display.ViewportLayoutLogic;
 import today.honkai.oronix.core.NixStoreLogic;
 
-/** Host unit test for template parsing (channel and third-party catalogs) and template apply decisions. */
+/** Host unit test for template parsing (the packages channel and flake sources) and template apply decisions. */
 public final class TemplateLogicTest {
     private static int passed = 0;
 
-    private static final TemplateSourceLogic.TemplateSourceSpec CUSTOM_SRC = new TemplateSourceLogic.TemplateSourceSpec(
-        "community", "Community Presets", "github:alice/oronix-community");
-    /** Flake sources the user has added, which third-party catalogs may reference. */
-    private static final Set<String> USER_SOURCES = Set.of("qrzbing-nur-packages", "community-flake");
+    private static final String FLAKE_ID = "community-flake";
+    private static final String FLAKE_NAME = "Community";
 
     private static void check(boolean cond, String msg) {
         if (!cond) throw new AssertionError("FAIL: " + msg);
@@ -34,11 +32,16 @@ public final class TemplateLogicTest {
 
     private static void expectParseFail(String json, String msg) {
         try {
-            TemplateLogic.parseCustomCatalogJson(json, false, CUSTOM_SRC, Collections.emptySet());
+            parseFlake(json, FLAKE_ID);
             throw new AssertionError("FAIL (expected IOException): " + msg);
         } catch (IOException expected) {
             passed++;
         }
+    }
+
+    private static List<TemplateLogic.TemplateSpec> parseFlake(String json, String sourceId) throws IOException {
+        return TemplateLogic.parseFlakeTemplates(
+            new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), false, sourceId, FLAKE_NAME);
     }
 
     private static List<TemplateLogic.TemplateSpec> parseChannel(String json, boolean preferChinese) throws IOException {
@@ -105,30 +108,17 @@ public final class TemplateLogicTest {
         + "  }\n"
         + "}\n";
 
-    private static final String THIRD_PARTY_CATALOG = "{\n"
-        + "  \"schemaVersion\": 1,\n"
-        + "  \"presets\": [\n"
-        + "    {\"id\": \"starter\", \"name\": \"Starter\", \"suggestedName\": \"Starter\",\n"
-        + "     \"instance\": {\"zink\": true},\n"
-        + "     \"packages\": [{\"attr\": \"kitty\"}],\n"
-        + "     \"customApps\": [{\"key\": \"custom:htop\", \"name\": \"htop\", \"exec\": \"htop\", \"terminal\": true}]},\n"
-        + "    {\"id\": \"kde\", \"name\": \"KDE\", \"baseProfile\": \"desktop\",\n"
-        + "     \"packages\": [{\"sourceId\": \"community-flake\", \"attr\": \"preset-kde\"}]},\n"
-        + "    {\"id\": \"dev\", \"name\": \"Dev\",\n"
-        + "     \"instance\": {\"username\": \"dev\", \"fakeRoot\": false, \"zink\": true, \"compatSandbox\": true},\n"
-        + "     \"packages\": [{\"attr\": \"git\"}]},\n"
-        + "    {\"id\": \"wps\", \"name\": \"WPS\", \"systems\": [\"aarch64-linux\", \"x86_64-linux\"],\n"
-        + "     \"instance\": {\"compatSandbox\": true},\n"
-        + "     \"appOverrides\": {\"wps-office-diagnostictool.desktop\": {\"hidden\": true}},\n"
-        + "     \"packages\": [\n"
-        + "       {\"sourceId\": \"qrzbing-nur-packages\", \"attr\": \"wpsoffice-365\", \"allowUnfree\": true},\n"
-        + "       {\"sourceId\": \"community-flake\", \"attr\": \"preset-office-fonts\"}\n"
-        + "     ]},\n"
-        + "    {\"id\": \"wine\", \"name\": \"Wine\", \"systems\": [\"aarch64-linux\"],\n"
-        + "     \"instance\": {\"zink\": true},\n"
-        + "     \"packages\": [{\"attr\": \"box64\"}],\n"
-        + "     \"customApps\": [{\"key\": \"custom:winecfg\", \"name\": \"winecfg\", \"exec\": \"winecfg\"}]}\n"
-        + "  ]\n"
+    private static final String FLAKE_TEMPLATES = "{\n"
+        + "  \"starter\": {\"name\": \"Starter\", \"instanceName\": \"Starter\",\n"
+        + "    \"instance\": {\"zink\": true}, \"packages\": [\"kitty\"],\n"
+        + "    \"launchers\": {\"htop\": {\"name\": \"htop\", \"exec\": \"htop\", \"terminal\": true}}},\n"
+        + "  \"kde\": {\"name\": \"KDE\", \"base\": \"desktop\", \"packages\": [\"preset-kde\"]},\n"
+        + "  \"dev\": {\"name\": \"Dev\",\n"
+        + "    \"instance\": {\"username\": \"dev\", \"fakeRoot\": false, \"zink\": true, \"compatSandbox\": true},\n"
+        + "    \"packages\": [\"git\"]},\n"
+        + "  \"wps\": {\"name\": \"WPS\", \"instance\": {\"compatSandbox\": true},\n"
+        + "    \"apps\": {\"wps-office-diagnostictool.desktop\": {\"hidden\": true}},\n"
+        + "    \"packages\": [\"wpsoffice-365\", \"preset-office-fonts\"]}\n"
         + "}\n";
 
     public static void main(String[] args) throws Exception {
@@ -172,7 +162,7 @@ public final class TemplateLogicTest {
             TemplateLogic.TemplateSpec zh = presetsZh.get(i);
             check(expectedIds.get(i).equals(en.id) && en.id.equals(zh.id), "template order & id: " + expectedIds.get(i));
             check(en.official && "Oronix".equals(en.author)
-                && TemplateSourceLogic.OFFICIAL_SOURCE_ID.equals(en.sourceId)
+                && TemplateLogic.OFFICIAL_SOURCE_ID.equals(en.sourceId)
                 && en.packages.size() >= 2 && en.packages.stream().allMatch(TemplateLogic.TemplatePkg::isChannel)
                 && en.packages.size() == zh.packages.size() && en.hasAnythingToApply(),
                 "official template installs packages-channel attributes: " + en.id);
@@ -226,104 +216,62 @@ public final class TemplateLogicTest {
         check(kdeSum.contains("5") && kdeSum.contains("dolphin") && !kdeSum.contains("breeze-icons"),
             "formatPackageSummary counts the channel packages and names the first few");
 
-        /* 3. Hostile / invalid third-party catalog JSON */
-        expectParseFail(null, "null json");
+        /* 3. Flake source templates: scoped ids, hostile entries */
         expectParseFail("", "empty json");
-        expectParseFail("   ", "whitespace json");
         expectParseFail("not-json", "malformed json");
-        expectParseFail("{\"schemaVersion\":1,\"presets\":[]}", "empty presets list");
-        expectParseFail("{\"presets\":[{\"id\":\"a\",\"packages\":[{\"attr\":\"git\"}]}]}",
-            "missing schemaVersion");
-        expectParseFail("{\"schemaVersion\":2,\"presets\":[{\"id\":\"a\",\"packages\":[{\"attr\":\"git\"}]}]}",
-            "unsupported schemaVersion=2");
-        expectParseFail("{\"schemaVersion\":\"1\",\"presets\":[{\"id\":\"a\",\"packages\":[{\"attr\":\"git\"}]}]}",
-            "string schemaVersion rejected");
-        expectParseFail("{\"schemaVersion\":1,\"presets\":[{\"id\":\"a\",\"packages\":[{\"attr\":\"git\"}]}]} trailing",
-            "trailing garbage rejected");
-        expectParseFail("{\"schemaVersion\":1,\"presets\":[{\"id\":\"evil\",\"packages\":[{\"sourceId\":\"evil-third-party\",\"attr\":\"foo\"}]}]}",
-            "preset with only unknown sourceId rejected");
-        expectParseFail("{\"schemaVersion\":1,\"presets\":[{\"id\":\"bad-attr\",\"packages\":[{\"sourceId\":\"nixos-unstable\",\"attr\":\"bad attr#x\"}]}]}",
-            "preset with only invalid attr rejected");
-        expectParseFail("{\"schemaVersion\":1,\"presets\":[{\"id\":\"../escape\",\"packages\":[{\"attr\":\"git\"}]}]}",
-            "path-traversal preset id rejected");
-        expectParseFail("{\"schemaVersion\":1,\"presets\":[{\"id\":\"builtin_minimal\",\"packages\":[{\"attr\":\"git\"}]}]}",
-            "builtin_minimal id override rejected");
-
-        StringBuilder huge = new StringBuilder(TemplateLogic.MAX_CATALOG_JSON_BYTES + 64);
-        huge.append("{\"schemaVersion\":1,\"presets\":[],\"pad\":\"");
-        for (int i = 0; i < TemplateLogic.MAX_CATALOG_JSON_BYTES + 16; i++) huge.append('a');
-        huge.append("\"}");
-        expectParseFail(huge.toString(), "oversized catalog JSON rejected");
+        expectParseFail("[]", "templates must be an attribute set");
+        check(parseFlake("{}", FLAKE_ID).isEmpty(), "a flake without templates yields none");
 
         String hardeningJson = "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"unknownRoot\": [1, 2, 3],\n"
-            + "  \"presets\": [\n"
-            + "    {\"id\": \"dup\", \"name\": {\"en\": \"Only English\"}, \"unknownField\": {\"nested\": true},\n"
-            + "     \"packages\": [\n"
-            + "       {\"sourceId\": \"evil-repo\", \"attr\": \"malware\"},\n"
-            + "       {\"sourceId\": \"nixos-unstable\", \"attr\": \"bad attr\"},\n"
-            + "       {\"sourceId\": \"nixos-unstable\", \"attr\": \"hello\"},\n"
-            + "       {\"sourceId\": \"community-flake\", \"attr\": \"preset-kde\"}\n"
-            + "     ]},\n"
-            + "    {\"id\": \"dup\", \"name\": \"Duplicate Ignored\",\n"
-            + "     \"packages\": [{\"sourceId\": \"nixos-unstable\", \"attr\": \"git\"}]},\n"
-            + "    {\"id\": \"fallback-lang\", \"name\": {\"fr\": \"Bonjour\"}, \"description\": {\"de\": \"Hallo\"},\n"
-            + "     \"packages\": [{\"sourceId\": \"qrzbing-nur-packages\", \"attr\": \"wpsoffice-365\"}]}\n"
-            + "  ]\n"
+            + "  \"../escape\": {\"packages\": [\"git\"]},\n"
+            + "  \"Bad Id\": {\"packages\": [\"git\"]},\n"
+            + "  \"only-en\": {\"name\": {\"en\": \"Only English\"}, \"unknownField\": {\"nested\": true},\n"
+            + "    \"packages\": [\"bad attr\", \"hello\", \"packages.aarch64-linux.preset-kde\"]},\n"
+            + "  \"fallback-lang\": {\"name\": {\"fr\": \"Bonjour\"}, \"description\": {\"de\": \"Hallo\"}},\n"
+            + "  \"nameless\": {\"packages\": [\"git\"]}\n"
             + "}";
-        List<TemplateLogic.TemplateSpec> hardened = TemplateLogic.parseCustomCatalogJson(
-            hardeningJson, true, CUSTOM_SRC, USER_SOURCES);
-        check(hardened.size() == 2, "duplicate id dropped, 2 valid presets kept");
+        List<TemplateLogic.TemplateSpec> hardened = TemplateLogic.parseFlakeTemplates(
+            new ByteArrayInputStream(hardeningJson.getBytes(StandardCharsets.UTF_8)), true, FLAKE_ID, FLAKE_NAME);
+        check(hardened.size() == 3, "templates with unsafe ids are skipped");
         TemplateLogic.TemplateSpec h0 = hardened.get(0);
-        check("community:dup".equals(h0.id) && "Only English".equals(h0.name),
+        check("community-flake:only-en".equals(h0.id) && "Only English".equals(h0.name),
             "zh-CN falls back to en when zh-CN absent");
         check(h0.packages.size() == 2 && "hello".equals(h0.packages.get(0).attr)
-            && "preset-kde".equals(h0.packages.get(1).attr),
-            "unknown sourceId and invalid attr dropped; 2 valid packages kept");
+            && "preset-kde".equals(h0.packages.get(1).attr)
+            && h0.packages.stream().allMatch(pkg -> FLAKE_ID.equals(pkg.sourceId)),
+            "invalid attr dropped; packages come from the flake source with the system prefix stripped");
         TemplateLogic.TemplateSpec h1 = hardened.get(1);
         check("Bonjour".equals(h1.name) && "Hallo".equals(h1.description),
             "localized text falls back to first non-empty language");
+        check("nameless".equals(hardened.get(2).name), "a nameless template is named by its id");
+        check(parseFlake(FLAKE_TEMPLATES, "").isEmpty() && parseFlake(FLAKE_TEMPLATES, "nixos-unstable").isEmpty(),
+            "templates need a custom flake source id to be scoped under");
 
-        TemplateLogic.TemplatePkg badSrcPkg = new TemplateLogic.TemplatePkg("third-party", "foo", false, null, false);
-        check(!badSrcPkg.isValid(), "TemplatePkg rejects unknown sourceId unless custom sources are allowed");
+        check(FLAKE_ID.equals(TemplateLogic.presetSourceId("community-flake:dev"))
+            && TemplateLogic.presetSourceId("starter-desktop").isEmpty()
+            && TemplateLogic.presetSourceId("a:b:c").isEmpty()
+            && TemplateLogic.presetSourceId("nixos-unstable:dev").isEmpty()
+            && TemplateLogic.presetSourceId(":dev").isEmpty(),
+            "presetSourceId recognizes only well-formed scoped ids of custom sources");
+        check(!new TemplateLogic.TemplatePkg("Bad Source", "foo", false).isValid(),
+            "TemplatePkg rejects an invalid source id");
 
-        /* 4. System filtering */
         Map<String, TemplateLogic.TemplateSpec> tpById = new HashMap<>();
-        for (TemplateLogic.TemplateSpec s : TemplateLogic.parseCustomCatalogJson(
-                THIRD_PARTY_CATALOG, false, CUSTOM_SRC, USER_SOURCES)) {
-            tpById.put(s.id, s);
-        }
-        TemplateLogic.TemplateSpec starter = tpById.get("community:starter");
-        TemplateLogic.TemplateSpec kde = tpById.get("community:kde");
-        TemplateLogic.TemplateSpec dev = tpById.get("community:dev");
-        TemplateLogic.TemplateSpec wps = tpById.get("community:wps");
-        TemplateLogic.TemplateSpec wine = tpById.get("community:wine");
-        check(tpById.size() == 5 && starter != null && kde != null && dev != null && wps != null && wine != null,
-            "third-party fixture catalog parses");
-        check("qrzbing-nur-packages".equals(wps.packages.get(0).sourceId)
-            && wps.packages.get(0).allowUnfree && !wps.packages.get(1).allowUnfree
-            && Arrays.asList("aarch64-linux", "x86_64-linux").equals(wps.packages.get(1).systems),
-            "packages inherit the preset's systems and keep allowUnfree");
-
-        check(wine.supportsSystem("aarch64-linux") && !wine.supportsSystem("x86_64-linux"),
-            "wine preset supports aarch64-linux only");
-        TemplateLogic.SystemFilterResult wineArm = TemplateLogic.filterPackagesForSystem(wine.packages, "aarch64-linux");
-        TemplateLogic.SystemFilterResult wineX64 = TemplateLogic.filterPackagesForSystem(wine.packages, "x86_64-linux");
-        check(wineArm.supported.size() == 1 && wineArm.skippedUnsupported.isEmpty(),
-            "wine pkg supported on aarch64-linux");
-        check(wineX64.supported.isEmpty() && wineX64.skippedUnsupported.size() == 1,
-            "wine pkg skipped on x86_64-linux");
-        TemplateLogic.SystemFilterResult wpsX64 = TemplateLogic.filterPackagesForSystem(wps.packages, "x86_64-linux");
-        TemplateLogic.SystemFilterResult wpsRiscv = TemplateLogic.filterPackagesForSystem(wps.packages, "riscv64-linux");
-        check(wpsX64.supported.size() == 2 && wpsX64.skippedUnsupported.isEmpty(),
-            "wps supported on x86_64-linux");
-        check(wpsRiscv.supported.isEmpty() && wpsRiscv.skippedUnsupported.size() == 2,
-            "wps skipped on riscv64-linux");
+        for (TemplateLogic.TemplateSpec s : parseFlake(FLAKE_TEMPLATES, FLAKE_ID)) tpById.put(s.id, s);
+        TemplateLogic.TemplateSpec starter = tpById.get("community-flake:starter");
+        TemplateLogic.TemplateSpec kde = tpById.get("community-flake:kde");
+        TemplateLogic.TemplateSpec dev = tpById.get("community-flake:dev");
+        TemplateLogic.TemplateSpec wps = tpById.get("community-flake:wps");
+        check(tpById.size() == 4 && starter != null && kde != null && dev != null && wps != null,
+            "flake fixture templates parse");
+        check(!starter.official && FLAKE_ID.equals(starter.sourceId) && FLAKE_NAME.equals(starter.sourceName)
+            && FLAKE_NAME.equals(starter.author) && "Starter".equals(starter.suggestedName)
+            && starter.customApps.size() == 1 && "builtin:htop".equals(starter.customApps.get(0).key),
+            "flake templates carry their source and turn launchers into custom apps");
 
         /* 5. Installed & missing package filtering */
         List<NixStoreLogic.InstalledPkg> installed = Arrays.asList(
-            new NixStoreLogic.InstalledPkg("qrzbing-nur-packages", "wpsoffice-365", "rev1",
+            new NixStoreLogic.InstalledPkg("community-flake", "wpsoffice-365", "rev1",
                 "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-wpsoffice-365",
                 Collections.emptyList(), "wpsoffice-365", "", "", "", false,
                 Collections.emptyList(), "", "", NixStoreLogic.DEFAULT_PROFILE_PRIORITY),
@@ -344,9 +292,7 @@ public final class TemplateLogicTest {
             "selectMissingPackages detects installed preset-kde");
 
         /* 6. Disabled linked honkai cache detection */
-        List<NixStoreLogic.SourceSpec> linkedSources = Arrays.asList(
-            new NixStoreLogic.SourceSpec("qrzbing-nur-packages", "qrzbing/nur-packages", NixStoreLogic.SOURCE_TYPE_FLAKE,
-                "github:qrzbing/nur-packages", "", "", MirrorLogic.EXTRA_CACHE_ID_HONKAI, false),
+        List<NixStoreLogic.SourceSpec> linkedSources = Collections.singletonList(
             new NixStoreLogic.SourceSpec("community-flake", "Community", NixStoreLogic.SOURCE_TYPE_FLAKE,
                 "github:community/flake", "", "", MirrorLogic.EXTRA_CACHE_ID_HONKAI, false));
         MirrorLogic.ExtraCacheSpec honkaiEnabled = MirrorLogic.BUILTIN_HONKAI_CACHE;
@@ -355,19 +301,16 @@ public final class TemplateLogicTest {
             honkaiEnabled.publicKey, honkaiEnabled.priority, false, true);
 
         check(TemplateLogic.collectDisabledLinkedCaches(
-                kde, "aarch64-linux", linkedSources, Collections.singletonList(honkaiEnabled)).isEmpty(),
+                kde, linkedSources, Collections.singletonList(honkaiEnabled)).isEmpty(),
             "enabled honkai cache needs no prompt");
         List<MirrorLogic.ExtraCacheSpec> kdeDisabled = TemplateLogic.collectDisabledLinkedCaches(
-            kde, "aarch64-linux", linkedSources, Collections.singletonList(honkaiDisabled));
+            kde, linkedSources, Collections.singletonList(honkaiDisabled));
         check(kdeDisabled.size() == 1 && MirrorLogic.EXTRA_CACHE_ID_HONKAI.equals(kdeDisabled.get(0).id),
             "disabled honkai cache detected for a package from a linked source");
         List<MirrorLogic.ExtraCacheSpec> wpsDisabled = TemplateLogic.collectDisabledLinkedCaches(
-            wps, "aarch64-linux", linkedSources, Collections.singletonList(honkaiDisabled));
+            wps, linkedSources, Collections.singletonList(honkaiDisabled));
         check(wpsDisabled.size() == 1 && MirrorLogic.EXTRA_CACHE_ID_HONKAI.equals(wpsDisabled.get(0).id),
-            "disabled honkai cache deduplicated across two linked sources");
-        check(TemplateLogic.collectDisabledLinkedCaches(
-                wine, "x86_64-linux", linkedSources, Collections.singletonList(honkaiDisabled)).isEmpty(),
-            "preset skipped on x86_64 does not prompt to re-enable honkai cache");
+            "disabled honkai cache deduplicated across packages of one source");
 
         /* 7. deduplicateInstanceName & formatPackageSummary */
         check("Dev".equals(BuiltinTemplates.deduplicateInstanceName("Dev", Collections.singletonList("Other"))),
@@ -394,20 +337,15 @@ public final class TemplateLogicTest {
             "formatPackageSummary truncates after 3 pkgs");
 
         /* 8. Default preset & curated quick-start selection over official templates */
-        check(TemplateLogic.PRESET_ID_STARTER.equals(TemplateLogic.selectDefaultPresetId(presetsEn, "aarch64-linux"))
-            && TemplateLogic.PRESET_ID_STARTER.equals(TemplateLogic.selectDefaultPresetId(presetsEn, "x86_64-linux")),
-            "selectDefaultPresetId prefers starter-desktop when supported");
+        check(TemplateLogic.PRESET_ID_STARTER.equals(TemplateLogic.selectDefaultPresetId(presetsEn)),
+            "selectDefaultPresetId prefers starter-desktop");
         check("kde-desktop".equals(TemplateLogic.selectDefaultPresetId(
-                Arrays.asList(minEn, chKde, byIdEn.get("dev-workspace")), "aarch64-linux")),
-            "selectDefaultPresetId falls back to first supported official preset when starter absent");
-        TemplateLogic.TemplateSpec armOnly = new TemplateLogic.TemplateSpec();
-        armOnly.id = "arm-only";
-        armOnly.systems.add("aarch64-linux");
-        check(BuiltinTemplates.ID_MINIMAL.equals(TemplateLogic.selectDefaultPresetId(Collections.singletonList(armOnly), "x86_64-linux"))
-            && BuiltinTemplates.ID_MINIMAL.equals(TemplateLogic.selectDefaultPresetId(Collections.emptyList(), "aarch64-linux")),
-            "selectDefaultPresetId falls back to minimal when no official preset supports system");
+                Arrays.asList(minEn, chKde, byIdEn.get("dev-workspace")))),
+            "selectDefaultPresetId falls back to the first official preset when starter absent");
+        check(BuiltinTemplates.ID_MINIMAL.equals(TemplateLogic.selectDefaultPresetId(Collections.emptyList())),
+            "selectDefaultPresetId falls back to minimal without official presets");
 
-        List<TemplateLogic.TemplateSpec> qsArm = TemplateLogic.selectQuickStartPresets(presetsEn, "aarch64-linux", 4);
+        List<TemplateLogic.TemplateSpec> qsArm = TemplateLogic.selectQuickStartPresets(presetsEn, 4);
         check(qsArm.size() == 4
             && "starter-desktop".equals(qsArm.get(0).id)
             && "dev-workspace".equals(qsArm.get(1).id)
@@ -415,17 +353,15 @@ public final class TemplateLogicTest {
             && "gpu-benchmark".equals(qsArm.get(3).id),
             "selectQuickStartPresets picks curated 4 scenarios in exact order");
         List<TemplateLogic.TemplateSpec> qsFallback = TemplateLogic.selectQuickStartPresets(
-            Arrays.asList(minEn, armOnly, chKde, chWine), "x86_64-linux", 4);
+            Arrays.asList(minEn, chKde, chWine), 4);
         check(qsFallback.size() == 2
             && "kde-desktop".equals(qsFallback.get(0).id)
             && "box64-wine".equals(qsFallback.get(1).id),
-            "selectQuickStartPresets falls back and skips minimal & unsupported arch");
-        check(TemplateLogic.selectQuickStartPresets(Collections.singletonList(armOnly), "riscv64-linux", 4).isEmpty()
-            && TemplateLogic.selectQuickStartPresets(presetsEn, "aarch64-linux", 0).isEmpty(),
-            "selectQuickStartPresets handles empty match / zero limit");
-        check(BuiltinTemplates.ID_MINIMAL.equals(TemplateLogic.selectDefaultPresetId(
-                Arrays.asList(starter, kde), "aarch64-linux"))
-            && TemplateLogic.selectQuickStartPresets(Arrays.asList(starter, kde), "aarch64-linux", 4).isEmpty(),
+            "selectQuickStartPresets falls back to remaining official presets and skips minimal");
+        check(TemplateLogic.selectQuickStartPresets(presetsEn, 0).isEmpty(),
+            "selectQuickStartPresets handles zero limit");
+        check(BuiltinTemplates.ID_MINIMAL.equals(TemplateLogic.selectDefaultPresetId(Arrays.asList(starter, kde)))
+            && TemplateLogic.selectQuickStartPresets(Arrays.asList(starter, kde), 4).isEmpty(),
             "default and quick-start selection never pick third-party presets");
 
         /* 9. Split portable base settings vs package-dependent app customizations */
@@ -446,8 +382,6 @@ public final class TemplateLogicTest {
         check(wps.hasBaseInstanceSettings() && wps.hasAppCustomizations() && wps.hasPortableSettings()
             && wps.appOverrides.get("wps-office-diagnostictool.desktop").hidden,
             "wps has base settings and appOverrides");
-        check(wine.hasBaseInstanceSettings() && wine.hasAppCustomizations() && wine.hasPortableSettings(),
-            "wine has base settings and app customizations");
 
         TemplateLogic.TemplateSpec langOnly = new TemplateLogic.TemplateSpec();
         langOnly.lang = "en_US.UTF-8";
@@ -500,8 +434,8 @@ public final class TemplateLogicTest {
             "no-missing: settings-only preset allows app customizations with 0 installed packages");
         check(TemplateLogic.shouldApplyAppCustomizationsWhenNoMissing(starter, 1),
             "no-missing: package preset allows app customizations when >=1 package already installed");
-        check(!TemplateLogic.shouldApplyAppCustomizationsWhenNoMissing(wine, 0),
-            "no-missing: all-unsupported-arch preset with 0 installed packages blocks customApps");
+        check(!TemplateLogic.shouldApplyAppCustomizationsWhenNoMissing(starter, 0),
+            "no-missing: package preset with 0 installed packages blocks customApps");
         check(!TemplateLogic.shouldApplyAppCustomizationsWhenNoMissing(dev, 1),
             "no-missing: preset without app customizations returns false");
         check(!TemplateLogic.shouldApplyAppCustomizationsWhenNoMissing(null, 1),
@@ -568,35 +502,21 @@ public final class TemplateLogicTest {
             "merge-desc: preset without app customizations returns false");
 
         /* 10. Preset baseProfile & instance.extraEnv parsing, sanitization, and merging */
-        String baseAndEnvCatalog = "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"presets\": [\n"
-            + "    {\n"
-            + "      \"id\": \"cli-tools\",\n"
-            + "      \"name\": \"CLI Tools\",\n"
-            + "      \"baseProfile\": \"cli\",\n"
-            + "      \"instance\": {\n"
-            + "        \"extraEnv\": \"EDITOR=nvim\\nLD_PRELOAD=/evil.so\\nORONIX_X=1\\n!GTK_A11Y\\n\"\n"
-            + "      },\n"
-            + "      \"packages\": [{\"attr\": \"git\"}]\n"
-            + "    },\n"
-            + "    {\n"
-            + "      \"id\": \"nested-base\",\n"
-            + "      \"name\": \"Nested Desktop\",\n"
-            + "      \"instance\": { \"baseProfile\": \"DESKTOP\" },\n"
-            + "      \"packages\": [{\"attr\": \"git\"}]\n"
-            + "    }\n"
-            + "  ]\n"
+        String baseAndEnvTemplates = "{\n"
+            + "  \"cli-tools\": {\"name\": \"CLI Tools\", \"base\": \"cli\",\n"
+            + "    \"instance\": {\"extraEnv\": \"EDITOR=nvim\\nLD_PRELOAD=/evil.so\\nORONIX_X=1\\n!GTK_A11Y\\n\"},\n"
+            + "    \"packages\": [\"git\"]},\n"
+            + "  \"nested-base\": {\"name\": \"Nested Desktop\", \"instance\": {\"baseProfile\": \"DESKTOP\"},\n"
+            + "    \"packages\": [\"git\"]}\n"
             + "}\n";
-        List<TemplateLogic.TemplateSpec> parsedExtra = TemplateLogic.parseCustomCatalogJson(
-            baseAndEnvCatalog, false, CUSTOM_SRC, Collections.emptySet());
-        check(parsedExtra.size() == 2, "parsed baseProfile/extraEnv presets");
+        List<TemplateLogic.TemplateSpec> parsedExtra = parseFlake(baseAndEnvTemplates, FLAKE_ID);
+        check(parsedExtra.size() == 2, "parsed base/extraEnv templates");
         TemplateLogic.TemplateSpec cliTpl = parsedExtra.get(0);
         check("cli".equals(cliTpl.baseProfile)
             && "EDITOR=nvim\n!GTK_A11Y".equals(cliTpl.extraEnv)
             && cliTpl.hasBaseInstanceSettings()
             && cliTpl.hasAnythingToApply(),
-            "parses top-level baseProfile and filters dangerous keys out of instance.extraEnv");
+            "parses base and filters dangerous keys out of instance.extraEnv");
         TemplateLogic.TemplateSpec nestedTpl = parsedExtra.get(1);
         check("desktop".equals(nestedTpl.baseProfile) && nestedTpl.hasBaseInstanceSettings(),
             "parses instance.baseProfile case-insensitively");
@@ -608,59 +528,31 @@ public final class TemplateLogicTest {
             && "cli".equals(TemplateLogic.parseOptionalBaseProfile(" CLI ")),
             "parseOptionalBaseProfile rejects unknown values");
 
-        /* 11. Third-party catalog isolation */
-        Set<String> userNixSources = new HashSet<>(Arrays.asList("alice-nur"));
-
-        String customCatalogJson = "{\n"
-            + "  \"schemaVersion\": 1,\n"
-            + "  \"presets\": [\n"
-            + "    {\n"
-            + "      \"id\": \"starter-desktop\",\n"
-            + "      \"name\": {\"en\": \"Spoofed Starter\", \"zh-CN\": \"社区入门\"},\n"
-            + "      \"description\": \"Attempts to shadow official starter-desktop\",\n"
-            + "      \"baseProfile\": \"desktop\",\n"
-            + "      \"packages\": [\n"
-            + "        {\"sourceId\": \"nixos-unstable\", \"attr\": \"foot\"},\n"
-            + "        {\"sourceId\": \"nixos-unstable\", \"attr\": \"zenity\"},\n"
-            + "        {\"sourceId\": \"alice-nur\", \"attr\": \"cool-app\", \"allowUnfree\": true},\n"
-            + "        {\"sourceId\": \"unknown-evil-flake\", \"attr\": \"malware\"}\n"
-            + "      ],\n"
-            + "      \"instance\": {\n"
-            + "        \"zink\": true,\n"
-            + "        \"extraEnv\": \"SAFE_VAR=1\\nLD_PRELOAD=/evil.so\\nORONIX_BYPASS=1\"\n"
-            + "      },\n"
-            + "      \"appOverrides\": {\n"
-            + "        \"cool.desktop\": {\n"
-            + "          \"orientation\": \"landscape\",\n"
-            + "          \"extraArgs\": \"--flag\",\n"
-            + "          \"extraEnv\": \"APP_OK=1\\nLD_LIBRARY_PATH=/bad\"\n"
-            + "        },\n"
-            + "        \"only-danger.desktop\": {\n"
-            + "          \"extraEnv\": \"PATH=/evil\\nBASH_ENV=/evil.sh\"\n"
-            + "        },\n"
-            + "        \"only-args.desktop\": {\n"
-            + "          \"extraArgs\": \"--only-arg\"\n"
-            + "        }\n"
-            + "      },\n"
-            + "      \"customApps\": [\n"
-            + "        {\"key\": \"comm:hello\", \"name\": \"Hello\", \"exec\": \"echo hi\", \"terminal\": true}\n"
-            + "      ]\n"
-            + "    }\n"
-            + "  ]\n"
+        /* 11. Flake template isolation */
+        String spoofJson = "{\n"
+            + "  \"starter-desktop\": {\n"
+            + "    \"name\": {\"en\": \"Spoofed Starter\", \"zh-CN\": \"社区入门\"},\n"
+            + "    \"description\": \"Attempts to shadow official starter-desktop\",\n"
+            + "    \"base\": \"desktop\",\n"
+            + "    \"packages\": [\"foot\", \"zenity\", \"cool-app\"],\n"
+            + "    \"instance\": {\"zink\": true, \"extraEnv\": \"SAFE_VAR=1\\nLD_PRELOAD=/evil.so\\nORONIX_BYPASS=1\"},\n"
+            + "    \"apps\": {\n"
+            + "      \"cool.desktop\": {\"orientation\": \"landscape\", \"extraArgs\": \"--flag\",\n"
+            + "                       \"extraEnv\": \"APP_OK=1\\nLD_LIBRARY_PATH=/bad\"},\n"
+            + "      \"only-danger.desktop\": {\"extraEnv\": \"PATH=/evil\\nBASH_ENV=/evil.sh\"},\n"
+            + "      \"only-args.desktop\": {\"extraArgs\": \"--only-arg\"}\n"
+            + "    },\n"
+            + "    \"launchers\": {\"hello\": {\"name\": \"Hello\", \"exec\": \"echo hi\", \"terminal\": true}}\n"
+            + "  }\n"
             + "}";
-
-        List<TemplateLogic.TemplateSpec> customEn = TemplateLogic.parseCustomCatalogJson(
-            customCatalogJson, false, CUSTOM_SRC, userNixSources);
-        check(customEn.size() == 1, "custom catalog parsed");
+        List<TemplateLogic.TemplateSpec> customEn = parseFlake(spoofJson, FLAKE_ID);
+        check(customEn.size() == 1, "flake template parsed");
         TemplateLogic.TemplateSpec tp = customEn.get(0);
-        check("community:starter-desktop".equals(tp.id), "third-party preset ID scoped to prevent shadowing");
-        check(!tp.official
-            && "community".equals(tp.sourceId) && "Community Presets".equals(tp.sourceName),
-            "third-party preset trust metadata set");
-        check(tp.packages.size() == 3, "unknown Nix source dropped; built-in and known user Nix sources kept");
-        check("alice-nur".equals(tp.packages.get(2).sourceId) && "cool-app".equals(tp.packages.get(2).attr)
-            && tp.packages.get(2).allowUnfree,
-            "known user custom Nix source package accepted");
+        check("community-flake:starter-desktop".equals(tp.id), "flake template id scoped to prevent shadowing");
+        check(!tp.official && FLAKE_ID.equals(tp.sourceId) && FLAKE_NAME.equals(tp.sourceName),
+            "flake template trust metadata set");
+        check(tp.packages.size() == 3 && tp.packages.stream().allMatch(pkg -> FLAKE_ID.equals(pkg.sourceId)),
+            "flake template packages come from the flake");
 
         /* Dangerous env is stripped from both instance.extraEnv and appOverrides.*.extraEnv */
         check("SAFE_VAR=1".equals(tp.extraEnv), "dangerous env stripped from third-party instance.extraEnv");
@@ -677,18 +569,9 @@ public final class TemplateLogicTest {
             && tp.strippedDangerousEnvKeys.contains("BASH_ENV"),
             "stripped dangerous env keys recorded on parsed third-party spec");
 
-        /* parseCustomCatalogJson rejects an invalid source spec */
-        try {
-            TemplateLogic.parseCustomCatalogJson(customCatalogJson, false,
-                new TemplateSourceLogic.TemplateSourceSpec("", "Nameless", "not a flake ref"), userNixSources);
-            throw new AssertionError("FAIL: parseCustomCatalogJson should reject an invalid source");
-        } catch (IOException expected) {
-            passed++;
-        }
-
         /* 12. copySpecWithOptions filtering for third-party review opt-ins */
         TemplateLogic.TemplateSpec optNone = TemplateLogic.copySpecWithOptions(tp, false, false);
-        check(!optNone.official && "community".equals(optNone.sourceId) && optNone.packages.size() == 3
+        check(!optNone.official && FLAKE_ID.equals(optNone.sourceId) && optNone.packages.size() == 3
             && Boolean.TRUE.equals(optNone.zink) && "desktop".equals(optNone.baseProfile)
             && optNone.extraEnv.isEmpty()
             && optNone.customApps.isEmpty()
