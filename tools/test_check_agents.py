@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure Python stdlib unit tests for tools/check-agents.py (Gate 8)."""
+"""Pure Python stdlib unit tests for tools/check-agents.py (check 7 of tools/check-arch.sh)."""
 
 from __future__ import annotations
 

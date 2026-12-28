@@ -5,7 +5,7 @@
 
 ## Ownership and runtime layout
 
-- `distro/` provisions instances and projects guest config. `store/` manages package profiles, sources, updates and GC. `template/` owns presets and reviewed imports. Keep common Nix, archive and HTTP policy independent of `store/` per Gate 4.
+- `distro/` provisions instances and projects guest config. `store/` manages package profiles, sources, updates and GC. `template/` owns presets and reviewed imports. Keep common Nix, archive and HTTP policy independent of `store/` per the `store/` check in `tools/check-arch.sh`.
 - Before provisioning cross-check `Os.uname().machine`, `Build.SUPPORTED_64_BIT_ABIS` and packaged `libjanux.so` ELF64 `e_machine`. Reject translated or x86_64 emulators and missing libraries. Verify Stage-0 Alpine 3.21.3 SHA-256 even on cache hits. Cap downloads at 32 MiB.
 - Share `<filesDir>/nix` at `/nix`. Isolate `<filesDir>/instances/<id>`, `/nix/var/nix/profiles/oronix/<safeId>/profile` and `/nix/var/nix/gcroots/oronix/<safeId>/{runtime,opengl-driver,fonts-conf,config}`.
 - Evaluate `github:Era-Nova/oronix-packages#legacyPackages.<system>.bases.<profile>` outputs directly. Never generate per-instance `flake.nix` or `local.nix`. Desktop supplies WSI in `/run/current-system/sw/share/nix-ld/lib`, CLI supplies unzip and both supply patchelf. Record the 40-hex revision at `/etc/oronix/base-rev` and bound reads with `O_NOFOLLOW`.
@@ -51,7 +51,7 @@ The process-wide `SharedNixStore.NIX_LOCK` couples all instances. Keep HTTP pref
 ## Verification
 
 ```bash
-# Static architecture gates (incl. Gate 4 store/ isolation) + all pure-JVM Java tests
+# Static architecture checks (incl. store/ isolation) + all pure-JVM Java tests
 make test-java
 
 # Focused domain test runs (core, distro, store, template)

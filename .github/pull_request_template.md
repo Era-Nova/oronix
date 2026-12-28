@@ -33,6 +33,6 @@ Related Issue / 关联 Issue: Closes # / Fixes # / Refs #
 ## Checklist / 提交前自检
 
 - [ ] **License / 贡献授权**: Agreed to the dual-licensing terms (`GPL-3.0-only` + commercial relicensing) in [CONTRIBUTING.md](CONTRIBUTING.md). / 已阅读并同意双协议贡献条款。
-- [ ] **Arch Gate / 架构门禁**: `./tools/check-arch.sh` passes (all 9 gates: boundaries, zero AndroidX/Accessibility/USB perms, agent docs, architecture ratchet). / 静态架构、文档与防腐棘轮门禁全部通过。
+- [ ] **Arch checks / 架构检查**: `./tools/check-arch.sh` passes (all 7 checks: package layout, anchors, `store/` boundary, pure-JVM, zero AndroidX/Accessibility/USB perms, agent docs). / 静态架构与文档检查全部通过。
 - [ ] **Build & C Rules / 构建规范**: No Gradle or bundled GPU `.so`; new pure-JVM production classes registered in `tools/pure-jvm-classes.txt`; C code `-Werror` & `_FORTIFY_SOURCE=3` clean. / 符合免 Gradle、纯 JVM 清单注册与 C 编译规范。
 - [ ] **Docs & Sync / 同步更新**: Synced `app/i18n/`, paired `docs/` & `docs/zh-CN/`, `SettingsSearchLogic` (if needed), and 2-level `CHANGELOG.md` `## Unreleased` (if user-facing). / 按需同步双语资源、文档与变更日志。

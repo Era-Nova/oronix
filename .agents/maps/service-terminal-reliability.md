@@ -6,7 +6,7 @@
 ## Boundaries and lifetime
 
 - `app/java/today/honkai/oronix/LinuxService.java` owns foreground service commands, notifications and runtime policy changes. In `app/java/today/honkai/oronix/platform/`, query `SessionManager` for instance state, `AppProcessRunner` for launch events and running apps, `TerminalSessionManager` for PTYs, `WakeLockController` for lock state and `ProcInstanceMapper` for PID attribution.
-- `app/java/today/honkai/oronix/core/` supplies configuration, persistence and shared utilities with zero reverse dependencies. Gate 3 allows only `core.*`, `I18n` and `S` within Oronix. `GuestCommandRunner` in `platform/` executes guest commands over PTY pipes and records failures.
+- `app/java/today/honkai/oronix/core/` supplies configuration, persistence and shared utilities with zero reverse dependencies. `make apk` compiles it alone with `I18n` and `S`, so it cannot reference other Oronix packages. `GuestCommandRunner` in `platform/` executes guest commands over PTY pipes and records failures.
 - `OronixApp` compares `Application.getProcessName()` with the package name. Only the main process initializes app state and handles configuration and memory callbacks. Keep script I/O and JNI loading off the cold start path.
 - Atomically sync `app/assets/scripts/bin/` into `/etc/oronix/scripts/` (0755, prune stale scripts) before guest pipe launch and during runtime config sync. Clean stale runtime and retired cache directories in the background.
 - Use the least privileged active subset of `specialUse|microphone`. Preserve notification actions `ACTION_STOP_ALL`, `ACTION_DISABLE_MIC`, `ACTION_DISABLE_USB` (disconnect both device and storage sessions), `ACTION_DISABLE_API` and `ACTION_RESTORE_AUDIO`.
@@ -52,7 +52,7 @@
 ## Verification
 
 ```bash
-# Architecture gates (incl. Gate 2 anchors & Gate 3 core/ boundary) + all pure-JVM Java tests
+# Architecture checks (incl. root anchors) + all pure-JVM Java tests
 make test-java
 
 # Focused pure-JVM tests

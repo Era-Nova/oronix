@@ -57,7 +57,7 @@ Increment `android:versionCode` once per RC and again for final. Match the tag m
 # Schema v1 release-manifest generator, URL allowlist, CHANGELOG extractor & anti-downgrade tests
 python3 -m unittest tools/test_gen_release_manifest.py -v
 
-# Static architecture gates (incl. Gate 7 Manifest Accessibility hygiene) + Update/ComponentHub tests
+# Static architecture checks (incl. Manifest Accessibility hygiene) + Update/ComponentHub tests
 make test-java
 java -cp build/test-classes today.honkai.oronix.core.UpdateManifestLogicTest
 java -cp build/test-classes today.honkai.oronix.core.ComponentHubLogicTest

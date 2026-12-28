@@ -39,7 +39,6 @@ Before coding on any **Known Debt**, cross-domain lifecycle, or repeat bug, chec
 | Stop when the change would… | Structural response |
 | :--- | :--- |
 | Cancel another layer's implicit magic (e.g., env flag undoing preload injection) | Give one layer explicit policy and test its consumers. |
-| Grow a capped God class, >8-param ctor, or >10-param method with flags/params | Extract a cohesive resource owner or parameter object. |
 | Copy a third companion bridge or extractor | Share mechanics while keeping companion permission ceilings separate. |
 | Fix a second bug in the same concurrency or lifecycle path | Model transitions and cleanup under one owner/state machine with host tests — never sleeps, retries, or flags. |
 | Add a static forwarding method to a root Manifest or JNI anchor | Call the owner directly. If that would create a package cycle, define a narrow interface in the consuming package. |
@@ -55,16 +54,15 @@ Before coding on any **Known Debt**, cross-domain lifecycle, or repeat bug, chec
 
 ## 3. True Hard Invariants (Non-Negotiable)
 
-All 9 static gates in `tools/check-arch.sh` run in `make test-java` (including JDK-free ARM64 CI):
+`make apk` compiles `core/` alone with only `I18n` and `S`, so a `core/` reference to any other Oronix package fails to compile. The 7 static checks in `tools/check-arch.sh` run in `make test-java` (including JDK-free ARM64 CI):
 
-| Gate | Requirement |
+| Check | Requirement |
 | :--- | :--- |
 | 1–2. Packages & Anchors | Match package to directory; zero internal wildcard imports; keep 6 Manifest (`OronixApp`, `MainActivity`, `ShortcutLaunchActivity`, `OronixDocumentsProvider`, `OronixClipProvider`, `LinuxService`) and 4 JNI (`WaylandServer`, `PulseServer`, `PtyBridge`, `GamepadServer`) anchors in `today.honkai.oronix`. |
-| 3–4. Boundaries | Gate 3 allows only `core.*`, `I18n` and `S` as Oronix references from `core/`. Gate 4 permits only the root, `ui/` and `template/` packages to reference `store/` from outside it. |
-| 5. Pure-JVM | Register pure-JVM production classes once in `tools/pure-jvm-classes.txt`; zero `android.*` refs in manifest classes or `app/test/`; tests auto-discover via `PureJvmTestRunner` on JDK 11+. |
-| 6–7. UI & Manifest | Zero AndroidX, `AlertDialog`, or `Spinner` in `app/java/` (`--release 11 -Xlint:deprecation`); main Manifest/APK declare zero `BIND_ACCESSIBILITY_SERVICE`/`AccessibilityService` and zero USB permissions. |
-| 8. Agent docs | `tools/check-agents.py` enforces budgets, prose density, live paths, 1:1 map index, module ownership, and `<= 12` internal source file refs per map. |
-| 9. Arch ratchet | `tools/check-arch-ratchet.py` strictly ratchets `core/` reverse deps (exempting `I18n`/`S`), package/class cycles & SCCs, SLOC (`>1200` caps), ctor (`>8`) & method (`>10`) params, and `LinuxService` facades against `tools/arch-ratchet-baseline.json` (monotonic only). |
+| 3. `store/` boundary | Only the root, `ui/` and `template/` packages may reference `store/` from outside it. |
+| 4. Pure-JVM | Register pure-JVM production classes once in `tools/pure-jvm-classes.txt`; zero `android.*` refs in manifest classes or `app/test/`; tests auto-discover via `PureJvmTestRunner` on JDK 11+. |
+| 5–6. UI & Manifest | Zero AndroidX, `AlertDialog`, or `Spinner` in `app/java/` (`--release 11 -Xlint:deprecation`); main Manifest/APK declare zero `BIND_ACCESSIBILITY_SERVICE`/`AccessibilityService` and zero USB permissions. |
+| 7. Agent docs | `tools/check-agents.py` enforces budgets, prose density, live paths, 1:1 map index, module ownership, and `<= 12` internal source file refs per map. |
 
 - **Security & redaction**: redact credentials, tokens, proxies, and private paths in every diagnostic report/upload (`DiagnosticsLogic.redact()`); keep secrets out of logs and backups.
 - **Nix & UI responsiveness**: use `--max-jobs 0` (never `--max-jobs 1` + fallback); lazy-load JNI bridges; keep I/O, `/proc`, logcat, probes, and Nix off the UI thread.
@@ -76,7 +74,7 @@ All 9 static gates in `tools/check-arch.sh` run in `make test-java` (including J
 
 ```bash
 make i18n                # Compile & validate modular i18n tables (JDK 11+)
-./tools/check-arch.sh    # All 9 static architecture, doc & ratchet gates
+./tools/check-arch.sh    # All 7 static architecture & doc checks
 make test-java           # Arch gates + scripts + all tools/test_*.py + isolated JVM suites
 make test-jni            # Host C bridge tests (Wayland, GPU shims, audio, PTY, gamepad)
 make test-janux          # Host janux build + C regression suite (or make -C janux test SUITE=fs)

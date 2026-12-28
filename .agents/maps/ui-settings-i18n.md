@@ -41,7 +41,7 @@
 # Validate EN/zh-CN key & printf parity and regenerate S.java + i18n assets
 make i18n
 
-# Static architecture gates (incl. Gate 6 zero AndroidX/AlertDialog/Spinner) + all pure-JVM Java tests
+# Static architecture checks (incl. zero AndroidX/AlertDialog/Spinner) + all pure-JVM Java tests
 make test-java
 
 # Focused i18n & settings search tests

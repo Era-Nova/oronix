@@ -37,7 +37,7 @@ The 250 ms locked-modifier `restartInput` debounce coordinates competing edits. 
 ## Verification
 
 ```bash
-# Pure-JVM input/IME/KeyBridge tests + Gate 5 (zero-Android) + Gate 7 (Manifest hygiene)
+# Pure-JVM input/IME/KeyBridge tests + zero-Android and Manifest hygiene checks
 make test-java
 
 # Native Wayland input, pointer-constraints, tablet & cursor C tests

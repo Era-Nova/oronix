@@ -32,7 +32,7 @@ LinuxService（foregroundServiceType="specialUse|microphone"）
                 └─ 客体 Linux 用户态：Stage-0 Alpine + 共享 /nix + 按实例 glibc 运行时
 ```
 
-`LinuxService` 处理前台服务命令和运行时策略。调用方直接向 `platform/` 中的会话、进程和终端管理器查询状态。X11 通过主进程启动时注册的只读接口 `X11SessionAccess` 查询会话，`api/` 则通过按端点注入的 `ApiHostPolicy`（缺省时 fail-closed）读取宿主前后台与隐私锁状态，保持零 `platform/` 依赖。第 3 项架构门禁将 `core/` 对 Oronix 内部代码的引用限定为 `core.*`、`I18n` 和 `S`。客体命令由 `platform/` 中的 `GuestCommandRunner` 执行。
+`LinuxService` 处理前台服务命令和运行时策略。调用方直接向 `platform/` 中的会话、进程和终端管理器查询状态。X11 通过主进程启动时注册的只读接口 `X11SessionAccess` 查询会话，`api/` 则通过按端点注入的 `ApiHostPolicy`（缺省时 fail-closed）读取宿主前后台与隐私锁状态，保持零 `platform/` 依赖。`make apk` 先单独编译 `core/`（只带 `I18n` 和 `S`），所以 `core/` 引用其他 Oronix 包会直接编译失败。客体命令由 `platform/` 中的 `GuestCommandRunner` 执行。
 
 ---
 
@@ -172,7 +172,7 @@ Oronix 拉取 `https://raw.githubusercontent.com/Era-Nova/oronix-packages/master
 | [`wm/oronix-wm-niri/`](../../wm/oronix-wm-niri/) | 参考外部 Linux 桌面窗口管理器（`oronix-wm-niri`），经 `/run/user/0/oronix-wm.sock` 使用 `oronix-wm-v1` 协议，作为标记 `X-Oronix-Desktop-WM=true` 的普通桌面应用按需启动 |
 | [`app/i18n/`](../../app/i18n/) | 按语种与业务模块拆分的 JSON 翻译文件（`en/`、`zh-CN/` 各含 `_meta.json` + 10 个模块文件，以及贡献指南 [`app/i18n/README.md`](../../app/i18n/README.md)） |
 | [`tools/I18nCompiler.java`](../../tools/I18nCompiler.java) | 零依赖 JDK 11 翻译编译器，校验翻译表并生成 `S.java` 与压缩的 `assets/i18n/` 字符串表 |
-| [`tools/check-arch.sh`](../../tools/check-arch.sh) | 校验 9 项约束，涵盖包目录、根包锚点、`core/` 与 `store/` 隔离、纯 JVM 边界、AndroidX 与旧版控件禁用规则、Manifest 与无障碍声明、Agent 文档（[`tools/check-agents.py`](../../tools/check-agents.py)）。第 9 项架构棘轮由 [`tools/check-arch-ratchet.py`](../../tools/check-arch-ratchet.py) 对照 [`tools/arch-ratchet-baseline.json`](../../tools/arch-ratchet-baseline.json) 检查 `core/` 依赖、循环依赖、单文件代码行数、参数数量和 `LinuxService` 静态转发方法数量是否超限 |
+| [`tools/check-arch.sh`](../../tools/check-arch.sh) | 校验 7 项约束，涵盖包目录、根包锚点、`store/` 隔离、纯 JVM 边界、AndroidX 与旧版控件禁用规则、Manifest 与无障碍声明、Agent 文档（[`tools/check-agents.py`](../../tools/check-agents.py)） |
 | [`app/assets/`](../../app/assets/) | 内置离线种子资源：[`compat/app-recipes.json`](../../app/assets/compat/app-recipes.json)（应用兼容性配方）、[`gpu/rules-seed.json`](../../app/assets/gpu/rules-seed.json)（Catalog v2 GPU 机型规则种子）、[`mirrors/mirrors-seed.json`](../../app/assets/mirrors/mirrors-seed.json)（官方镜像与一键预设目录种子）、`presets-index.json`（10 套官方预设）与 `store-featured.json`（商店精选目录） |
 | [`app/assets/term/`](../../app/assets/term/) | 离线 `xterm.js` 5.5.0 终端前端资源 |
 | [`app/test/`](../../app/test/) | 在 [`Makefile`](../../Makefile) 中登记的宿主机 C 桥接测试套件（`wl_pointer_constraints`、`wl_glock_decouple`、`wl_input_gestures`、`wl_xdg_dialog`、`wl_hud`、`wl_clipboard`、`wl_primary_selection`、`wl_cursor`、`wl_external_display`、`wl_tablet_cursor`、`wl_log`、`wl_opaque_region`、`wl_desktop_proto`、`wl_desktop_sink`、`wl_wm_ipc`、`wl_protocol_conformance`、`wlgpu_sc`、`wlgpu_vk_mode`、`zinkkopper`、`vgbm`、`pabridge_latency`、`ptybridge`、`gpbridge`）、Canonical WLCS 合规插件（`app/test/wlcs/`），以及位于 [`app/test/today/honkai/oronix/`](../../app/test/today/honkai/oronix/) 下与应用子包一一对应的纯 JVM Java 单元测试。纯 JVM 生产类仅在 [`tools/pure-jvm-classes.txt`](../../tools/pure-jvm-classes.txt) 中登记。[`PureJvmTestRunner`](../../app/test/today/honkai/oronix/PureJvmTestRunner.java) 自动发现 `*Test` 套件，在同一 JVM 中为每个套件创建独立的类加载器 |

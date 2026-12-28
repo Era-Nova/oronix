@@ -22,8 +22,8 @@
 - `libhardware.so` needs unversioned global `FUNC` exports `hw_get_module` and `call_once` without `VERDEF` or `VERDEFNUM`. Forward to `pthread_once` without `<threads.h>` to avoid the NDK 30 `__RENAME`.
 - `make test` runs Janux (host binary and `janux/test/run.sh`), JNI (cached C objects, host stubs and mocks), then Java. `make bench-janux` adds benchmarks. Register host tests in `Makefile`.
 - `make test-java` runs `tools/check-arch.sh`, guest script syntax/line-ending checks, and `python3 -m unittest discover -s tools -p 'test_*.py'` (even with `SKIP_JAVA_TESTS=1`). Register pure-JVM production classes once in `tools/pure-jvm-classes.txt`; `app/test/` `*Test` classes are auto-discovered and run in a single JVM with per-suite isolated `URLClassLoader` via `PureJvmTestRunner` (no Android or JUnit).
-- Gate 8 runs `tools/check-agents.py` (A–D: budgets, prose density, live paths, index parity, headers, ownership; E: `<= 12` unique internal source file paths per map).
-- Gate 9 runs `tools/check-arch-ratchet.py` against `tools/arch-ratchet-baseline.json` (pure Python stdlib, JDK-free: monotonic caps on `core/` reverse deps excluding `I18n`/`S`, package/class cycles & SCCs, SLOC `>1200`, ctor `>8` & method `>10` params, and `LinuxService` static facades). Run `--update-baseline` after reducing debt.
+- Check 7 runs `tools/check-agents.py` (A–D: budgets, prose density, live paths, index parity, headers, ownership; E: `<= 12` unique internal source file paths per map).
+- `make apk` compiles `core/` with `I18n` and `S` first against `android.jar` alone, then the rest against that output, so `core/` cannot reference other Oronix packages.
 
 ## CI and toolchain pitfalls
 
@@ -46,7 +46,6 @@ make test-jni
 make test-janux
 make -C janux test SUITE=robind
 python3 -m unittest discover -s tools -p 'test_*.py' -v
-python3 tools/check-arch-ratchet.py --report
 
 # Optional upstream conformance suites (zero APK impact, isolated from daily make test)
 make test-wlcs

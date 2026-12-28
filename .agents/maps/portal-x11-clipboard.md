@@ -41,7 +41,7 @@
 ## Verification
 
 ```bash
-# Architecture gates + pure-JVM tests (DbusCodec, DocumentsLogic, PortalFileChooserLogic, ClipboardLogic, DndLogic, X11WireCodec)
+# Architecture checks + pure-JVM tests (DbusCodec, DocumentsLogic, PortalFileChooserLogic, ClipboardLogic, DndLogic, X11WireCodec)
 make test-java
 
 # Targeted pure-JVM runs

@@ -46,6 +46,6 @@ Oronix 采用 **`GPL-3.0-only` 与商业双授权**。
 
 ### 提交 PR 前请自检
 
-- 运行 `make test`，确认 C（`janux`、`wlbridge`、`wlgpu_sc`、`wlgpu_vk_mode`、`zinkkopper`、`vgbm`、`pabridge`、`ptybridge`、`gpbridge`）、静态架构边界门禁（`tools/check-arch.sh`）及全部纯 JVM Java 单测通过；
+- 运行 `make test`，确认 C（`janux`、`wlbridge`、`wlgpu_sc`、`wlgpu_vk_mode`、`zinkkopper`、`vgbm`、`pabridge`、`ptybridge`、`gpbridge`）、静态架构检查（`tools/check-arch.sh`）及全部纯 JVM Java 单测通过；
 - 跨层架构总览、子包边界、工程不变量及 `.agents/maps/` 按需模块地图路由见 [AGENTS.md](AGENTS.md)；
 - 如修改或新增多语言翻译，请运行 `make i18n` 并确认 `I18nTest` 通过（详见 [app/i18n/README.md](app/i18n/README.md)）。
