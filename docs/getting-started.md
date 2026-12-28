@@ -29,15 +29,15 @@ Official presets come from the signed [`Era-Nova/oronix-channel-packages`](https
 
 | Preset | What It Includes |
 | :--- | :--- |
-| **Starter Desktop (`preset-starter`)** | All-FOSS starter bundle: Niri Desktop (`oronix-wm-niri`), Kitty GPU terminal, PDF Arranger, GNOME Text Editor, `zenity` native Linux file dialogs, `htop`/`fastfetch`, Oronix Doctor diagnostics, and a one-tap `vkcube` Vulkan test (Zink enabled). |
-| **Niri Desktop Workbench (`preset-niri`)** | Minimal horizontal scrolling Linux desktop workbench with Niri Desktop (`oronix-wm-niri`), Foot Wayland terminal, `zenity` native Linux file dialogs, `wl-clipboard`, and Zink GPU acceleration. |
+| **Starter Desktop** | All-FOSS starter bundle: Niri Desktop (`oronix-wm-niri`), Kitty GPU terminal, PDF Arranger, GNOME Text Editor, `zenity` native Linux file dialogs, `htop`/`fastfetch`, Oronix Doctor diagnostics, and a one-tap `vkcube` Vulkan test (Zink enabled). |
+| **Niri Desktop Workbench** | Minimal horizontal scrolling Linux desktop workbench with Niri Desktop (`oronix-wm-niri`), Foot Wayland terminal, `zenity` native Linux file dialogs, `wl-clipboard`, and Zink GPU acceleration. |
 | **KDE File Manager Suite** (KDE Desktop) | Dolphin file manager, `kdialog` native Linux file dialogs, default MIME associations, thumbnails/KIO plugins, and Breeze icons. |
 | **GPU Benchmark Demo** | `vkmark`, `glmark2`, `mesa-demos`, `vulkan-tools`, and Oronix Doctor with Zink enabled plus one-tap Vulkan/EGL info and 1080p benchmark launchers. |
 | **Blender + Krita Creative Suite** | Blender, Krita, and Breeze icons with Zink enabled plus landscape and manual-IME presets tailored for stylus and touch workflows. |
 | **VSCodium + Zed Dev Workspace** | VSCodium, Zed Editor, Git, `ripgrep`, `fd`, `foot` terminal, and `zenity` native file dialogs with an unprivileged `dev` user, Zink, and browser/Electron sandbox compatibility. |
 | **Local Vulkan AI (`llama-cpp-vulkan`)** | `llama.cpp` (Vulkan backend), `vulkan-tools`, and `curl` with Zink enabled plus one-tap Vulkan AI device inspector and Llama.cpp WebUI launchers. |
 | **Windows Apps (Box64 + Wine · Experimental)** | ARM64-only preset with Box64, x86_64 Wine WoW64 (Wayland driver), DXVK, an unprivileged `wine` user, Zink/Turnip acceleration, and `.exe` / `winecfg` / Explorer / DXVK helpers. Requires Qualcomm Adreno with Turnip/Zink (see [GPU Acceleration](./gpu-acceleration.md#experimental-arm64-windows-apps-box64--wine--dxvk)). |
-| **CLI Workspace (`preset-cli`)** | Lightweight terminal workspace built on the **`CLI` managed base** (no Xwayland/font/Mesa GUI overhead) with Git, `ripgrep`, `fd`, `jq`, `curl`, `htop`, `tmux`, and `neovim`. |
+| **CLI Workspace** | Lightweight terminal workspace built on the **`CLI` managed base** (no Xwayland/font/Mesa GUI overhead) with Git, `ripgrep`, `fd`, `htop`, `fastfetch`, `curl`, `tmux`, and Vim. |
 | **Minimal Default** | Pure Nix runtime base (`Desktop` or `CLI`) with no extra apps installed — add only the packages you want from the Store or terminal. |
 
 > [!TIP]

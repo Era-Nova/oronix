@@ -52,7 +52,7 @@ public final class TemplateLogicTest {
         + "    \"name\": {\"en\": \"Box64 + Wine\", \"zh-CN\": \"Box64 + Wine 预设\"},\n"
         + "    \"description\": {\"en\": \"Windows apps\", \"zh-CN\": \"Windows 应用\"},\n"
         + "    \"instanceName\": \"Windows (Box64)\",\n"
-        + "    \"package\": \"preset-box64-wine\",\n"
+        + "    \"packages\": [\"box64-wine\", \"dejavu-fonts\"],\n"
         + "    \"instance\": {\"compatSandbox\": true, \"fakeRoot\": false, \"username\": \"wine\", \"zink\": true},\n"
         + "    \"launchers\": {\n"
         + "      \"wine-cfg\": {\"exec\": \"oronix-wine winecfg\", \"name\": \"Wine Configuration\", \"terminal\": false},\n"
@@ -69,33 +69,33 @@ public final class TemplateLogicTest {
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"Creative Suite\", \"zh-CN\": \"创意套件\"},\n"
         + "    \"instanceName\": \"Creative\",\n"
-        + "    \"package\": \"preset-creative\",\n"
+        + "    \"packages\": [\"blender\", \"krita\", \"breeze-icons\"],\n"
         + "    \"instance\": {\"zink\": true}\n"
         + "  },\n"
         + "  \"dev-workspace\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"Dev Workspace\", \"zh-CN\": \"开发工作站\"},\n"
         + "    \"instanceName\": \"Dev\",\n"
-        + "    \"package\": \"preset-dev\",\n"
+        + "    \"packages\": [\"vscodium\", \"zed-editor\", \"git\", \"ripgrep\", \"fd\", \"foot\", \"zenity\"],\n"
         + "    \"instance\": {\"compatSandbox\": true, \"fakeRoot\": false, \"username\": \"dev\", \"zink\": true}\n"
         + "  },\n"
         + "  \"gpu-benchmark\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"GPU Demo\", \"zh-CN\": \"GPU 演示\"},\n"
         + "    \"instanceName\": \"GPU Demo\",\n"
-        + "    \"package\": \"preset-gpu-benchmark\"\n"
+        + "    \"packages\": [\"vkmark\", \"glmark2\", \"mesa-demos\", \"vulkan-tools\", \"gpu-tools\", \"doctor\"]\n"
         + "  },\n"
         + "  \"kde-desktop\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"KDE Desktop\", \"zh-CN\": \"KDE 桌面\"},\n"
         + "    \"instanceName\": \"KDE Desktop\",\n"
-        + "    \"package\": \"preset-kde\"\n"
+        + "    \"packages\": [\"dolphin\", \"kdialog\", \"kde-cli-tools\", \"shared-mime-info\", \"kio-extras\", \"breeze-icons\"]\n"
         + "  },\n"
         + "  \"starter-desktop\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"Starter Desktop\", \"zh-CN\": \"桌面入门套件\"},\n"
         + "    \"instanceName\": \"Starter\",\n"
-        + "    \"package\": \"preset-starter\",\n"
+        + "    \"packages\": [\"kitty\", \"fastfetch\", \"htop\", \"pdfarranger\", \"gnome-text-editor\", \"zenity\", \"vulkan-tools\", \"doctor\", \"wm-niri\"],\n"
         + "    \"instance\": {\"zink\": true},\n"
         + "    \"futureField\": [1, {\"nested\": true}],\n"
         + "    \"launchers\": {\n"
@@ -173,10 +173,9 @@ public final class TemplateLogicTest {
             check(expectedIds.get(i).equals(en.id) && en.id.equals(zh.id), "template order & id: " + expectedIds.get(i));
             check(en.official && "Oronix".equals(en.author)
                 && TemplateSourceLogic.OFFICIAL_SOURCE_ID.equals(en.sourceId)
-                && en.packages.size() == 1 && en.packages.get(0).isChannel()
-                && en.packages.get(0).attr.startsWith("preset-")
-                && en.packages.get(0).attr.equals(zh.packages.get(0).attr) && en.hasAnythingToApply(),
-                "official template installs one packages-channel attribute: " + en.id);
+                && en.packages.size() >= 2 && en.packages.stream().allMatch(TemplateLogic.TemplatePkg::isChannel)
+                && en.packages.size() == zh.packages.size() && en.hasAnythingToApply(),
+                "official template installs packages-channel attributes: " + en.id);
             check(!en.name.isEmpty() && !zh.name.isEmpty() && !en.name.equals(zh.name),
                 "bilingual name resolved: " + en.id);
             check(GuestConfigLogic.BASE_PROFILE_DESKTOP.equals(en.baseProfile), "base parsed: " + en.id);
@@ -224,8 +223,8 @@ public final class TemplateLogicTest {
 
         I18n.setLanguage(I18n.TAG_EN, Locale.US);
         String kdeSum = TemplateLogic.formatPackageSummary(chKde);
-        check(kdeSum.contains("1") && kdeSum.contains("preset-kde"),
-            "formatPackageSummary names the channel package");
+        check(kdeSum.contains("6") && kdeSum.contains("dolphin") && !kdeSum.contains("breeze-icons"),
+            "formatPackageSummary counts the channel packages and names the first few");
 
         /* 3. Hostile / invalid third-party catalog JSON */
         expectParseFail(null, "null json");

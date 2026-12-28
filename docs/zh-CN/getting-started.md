@@ -29,15 +29,15 @@ Oronix 让你无需 Termux、`proot` 或虚拟机，就能在未 Root 的 Androi
 
 | 预设 | 包含内容 |
 | :--- | :--- |
-| **桌面入门套件（`preset-starter`）** | 全开源入门套件：Niri 桌面（`oronix-wm-niri`）、Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、`zenity` 原生 Linux 文件对话框、`htop`/`fastfetch`、Oronix 系统体检，以及一键 `vkcube` Vulkan 测试入口（默认开启 Zink）。 |
-| **Niri 卷轴桌面工作台（`preset-niri`）** | 轻量横向卷轴 Linux 桌面工作台：Niri 桌面（`oronix-wm-niri`）、Foot 原生 Wayland 终端、`zenity` 文件对话框与 `wl-clipboard`（默认开启 Zink）。 |
+| **桌面入门套件** | 全开源入门套件：Niri 桌面（`oronix-wm-niri`）、Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、`zenity` 原生 Linux 文件对话框、`htop`/`fastfetch`、Oronix 系统体检，以及一键 `vkcube` Vulkan 测试入口（默认开启 Zink）。 |
+| **Niri 卷轴桌面工作台** | 轻量横向卷轴 Linux 桌面工作台：Niri 桌面（`oronix-wm-niri`）、Foot 原生 Wayland 终端、`zenity` 文件对话框与 `wl-clipboard`（默认开启 Zink）。 |
 | **KDE 文件管理完整套件**（KDE 桌面） | Dolphin 文件管理器、`kdialog` 原生 Linux 文件对话框、默认 MIME 应用关联、缩略图/KIO 扩展插件与 Breeze 图标。 |
 | **GPU 性能基准演示** | `vkmark`、`glmark2`、`mesa-demos`、`vulkan-tools` 与 Oronix 系统体检（默认开启 Zink），附带 Vulkan/EGL 信息检测与 1080p 基准测试一键启动入口。 |
 | **Blender + Krita 创意套件** | Blender、Krita 与 Breeze 图标（默认开启 Zink），并为手写笔与触控工作流预设横屏与手动唤起软键盘。 |
 | **VSCodium + Zed 开发工作站** | VSCodium、Zed 编辑器、Git、`ripgrep`、`fd`、`foot` 终端与 `zenity` 原生文件对话框，预设非特权用户 `dev`、Zink 加速与浏览器/Electron 沙盒兼容。 |
 | **本地 Vulkan AI（`llama-cpp-vulkan`）** | `llama.cpp`（Vulkan 后端）、`vulkan-tools` 与 `curl`（默认开启 Zink），附带一键 Vulkan AI 设备检测与 Llama.cpp WebUI 启动入口。 |
 | **Windows 应用 (Box64 + Wine · 实验性)** | 仅限 ARM64 的预设，包含 Box64、x86_64 Wine WoW64（Wayland 驱动）、DXVK、非特权用户 `wine`、Zink/Turnip 加速及 `.exe` / `winecfg` / 资源管理器 / DXVK 辅助工具。需配合高通 Adreno GPU 与 Turnip/Zink 使用（详见 [GPU 硬件加速](./gpu-acceleration.md#实验性-arm64-windows-应用box64--wine--dxvk)）。 |
-| **CLI 工作区（`preset-cli`）** | 基于 **`CLI` 托管底座**（无 Xwayland / 字体 / Mesa 图形开销）的轻量终端环境，包含 Git、`ripgrep`、`fd`、`jq`、`curl`、`htop`、`tmux` 与 `neovim`。 |
+| **CLI 工作区** | 基于 **`CLI` 托管底座**（无 Xwayland / 字体 / Mesa 图形开销）的轻量终端环境，包含 Git、`ripgrep`、`fd`、`htop`、`fastfetch`、`curl`、`tmux` 与 Vim。 |
 | **极简默认** | 纯净的 Nix 运行底座（`Desktop` 或 `CLI`），不含额外软件——按需从软件包商店或终端自行安装。 |
 
 > [!TIP]

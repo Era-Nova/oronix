@@ -649,8 +649,12 @@ public final class TemplateLogic {
                 spec.description = readLocalizedText(js, preferChinese);
             } else if ("instanceName".equals(k)) {
                 spec.suggestedName = js.readString();
-            } else if ("package".equals(k)) {
-                spec.packages.add(new TemplatePkg(ChannelLogic.PACKAGES.sourceId(), js.readString(), false));
+            } else if ("packages".equals(k)) {
+                js.expect('[');
+                while (!js.tryConsume(']')) {
+                    spec.packages.add(new TemplatePkg(ChannelLogic.PACKAGES.sourceId(), js.readString(), false));
+                    if (!js.tryConsume(',')) { js.expect(']'); break; }
+                }
             } else if ("instance".equals(k)) {
                 readInstanceFields(js, spec, true);
             } else if ("apps".equals(k)) {
