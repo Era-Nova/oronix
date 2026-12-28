@@ -82,7 +82,6 @@ public final class UpdateManifestLogicTest {
         check("api".equals(UpdateManifestLogic.ID_API), "ID_API");
         check("gpu_driver".equals(UpdateManifestLogic.ID_GPU_DRIVER), "ID_GPU_DRIVER");
         check("managed_base".equals(UpdateManifestLogic.ID_MANAGED_BASE), "ID_MANAGED_BASE");
-        check("app_compat".equals(UpdateManifestLogic.ID_APP_COMPAT), "ID_APP_COMPAT");
         check("mirrors_catalog".equals(UpdateManifestLogic.ID_MIRRORS_CATALOG), "ID_MIRRORS_CATALOG");
 
         check("today.honkai.oronix".equals(UpdateManifestLogic.HOST_PACKAGE), "HOST_PACKAGE");
@@ -442,7 +441,6 @@ public final class UpdateManifestLogicTest {
             { UpdateManifestLogic.ID_API, UpdateManifestLogic.API_RELEASE_META_URL, UpdateManifestLogic.API_PACKAGE },
             { UpdateManifestLogic.ID_GPU_DRIVER, "", "" },
             { UpdateManifestLogic.ID_MANAGED_BASE, "", "" },
-            { UpdateManifestLogic.ID_APP_COMPAT, "", "" },
             { "desktop", "", "" },
             { "ORONIX", "", "" },
             { "", "", "" },

@@ -40,7 +40,6 @@ public final class UpdateManifestLogic {
     public static final String ID_API = "api";
     public static final String ID_GPU_DRIVER = "gpu_driver";
     public static final String ID_MANAGED_BASE = "managed_base";
-    public static final String ID_APP_COMPAT = "app_compat";
     public static final String ID_MIRRORS_CATALOG = "mirrors_catalog";
 
     /* Companion package & protocol compatibility constants. */

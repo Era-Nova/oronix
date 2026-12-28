@@ -171,8 +171,6 @@ public final class SettingsSearchLogicTest {
             { "宿主驱动", SettingsSearchLogic.TARGET_GPU_DRIVERS },
             { "客体驱动", SettingsSearchLogic.TARGET_GPU_DRIVERS },
             { "gpu drivers", SettingsSearchLogic.TARGET_GPU_DRIVERS },
-            { "应用兼容规则", SettingsSearchLogic.TARGET_COMPONENTS },
-            { "兼容规则", SettingsSearchLogic.TARGET_COMPONENTS },
             { "基础环境", SettingsSearchLogic.TARGET_COMPONENTS },
             { "extensions", SettingsSearchLogic.TARGET_COMPONENTS },
             { "扩展", SettingsSearchLogic.TARGET_COMPONENTS },

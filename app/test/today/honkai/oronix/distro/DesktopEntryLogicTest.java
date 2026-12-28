@@ -1,6 +1,9 @@
 package today.honkai.oronix.distro;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Locale;
@@ -16,7 +19,27 @@ public final class DesktopEntryLogicTest {
         passed++;
     }
 
+    /** The packages channel compat.json the launch-script checks run against. */
+    private static final String CHANNEL_COMPAT = "{\"env\":{"
+        + "\"mscore\":{\"MU_QT_QPA_PLATFORM\":\"wayland;xcb\"},\"wordcraft\":{\"WORDCRAFT_WAYLAND\":\"1\"}},\"recipes\":{"
+        + "\"electron\":[\"code\",\"code-oss\",\"code-insiders\",\"codium\",\"vscodium\",\"cursor\",\"windsurf\",\"electron\",\"chromium\",\"google-chrome\",\"google-chrome-stable\",\"brave\",\"brave-browser\",\"obsidian\",\"discord\",\"slack\",\"element-desktop\",\"signal-desktop\",\"spotify\",\"vesktop\",\"paseo-desktop\"],"
+        + "\"firefox\":[\"firefox\",\"firefox-esr\",\"firefox-developer-edition\",\"firefox-nightly\",\"librewolf\",\"waterfox\",\"thunderbird\",\"zen\",\"zen-bin\",\"floorp\"],"
+        + "\"paseo\":[\"paseo\",\"paseo-desktop\"],"
+        + "\"vscode\":[\"code\",\"code-oss\",\"code-insiders\",\"codium\",\"vscodium\",\"cursor\",\"windsurf\"],"
+        + "\"wine\":[\"wine\",\"wine64\",\"oronix-wine\",\"winecfg\",\"wineboot\",\"wineconsole\",\"box64\",\"oronix-box64\",\"explorer.exe\",\"regedit\",\"msiexec\",\"winefile\",\"notepad\"],"
+        + "\"x11\":[\"wps\",\"et\",\"wpp\",\"wpspdf\",\"wpsoffice\",\"wps-office-wps\",\"wps-office-et\",\"wps-office-wpp\",\"wps-office-pdf\",\"wps-office-prometheus\"],"
+        + "\"zed\":[\"zed\",\"zeditor\",\"zed-editor\",\"zed-preview\",\"dev.zed.zed\",\"dev.zed.zed-preview\"]}}";
+
+    private static AppCompatLogic.Rules channelRules() {
+        try {
+            return AppCompatLogic.parse(new ByteArrayInputStream(CHANNEL_COMPAT.getBytes(StandardCharsets.UTF_8)));
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
     public static void main(String[] args) {
+        DesktopEntryLogic.setActiveRules(channelRules());
         /* 1. Multi-section .desktop must stop at [Desktop Action ...] and prefer zh_CN */
         String ff = "[Desktop Entry]\n"
             + "Type=Application\n"
@@ -764,7 +787,7 @@ public final class DesktopEntryLogicTest {
             deleteRec(tmp);
         }
 
-        /* 9. !KEY / unset KEY in AppOverride.extraEnv & appEnvDefaults precedence over generics, under user extraEnv */
+        /* 9. !KEY / unset KEY in AppOverride.extraEnv & compat env precedence over generics, under user extraEnv */
         String unsetScript = DesktopEntryLogic.buildLaunchScript(
             "demo", "demo", "", "demo.desktop", DesktopEntryLogic.RECIPE_NONE,
             "", true, true, true, "", "GDK_BACKEND=x11\n!GDK_BACKEND\nunset QT_QPA_PLATFORM\nFOO=bar\n!1BAD\n");
@@ -777,9 +800,10 @@ public final class DesktopEntryLogicTest {
             "!KEY and unset KEY emit unset and clear earlier forced-X11 line in extraEnv");
 
         try {
-            AppCompatLogic.Rules customRules = AppCompatLogic.parseJson(
-                "{\"schemaVersion\":1,\"recipes\":{},\"appEnvDefaults\":{"
-                + "\"demoapp\":{\"DEMO_DEFAULT\":\"from-recipe\",\"QT_QPA_PLATFORM\":\"xcb\"}}}");
+            AppCompatLogic.Rules customRules = AppCompatLogic.parse(new ByteArrayInputStream((
+                "{\"recipes\":{},\"env\":{"
+                + "\"demoapp\":{\"DEMO_DEFAULT\":\"from-recipe\",\"QT_QPA_PLATFORM\":\"xcb\"}}}")
+                .getBytes(StandardCharsets.UTF_8)));
             DesktopEntryLogic.setActiveRules(customRules);
 
             String defScript = DesktopEntryLogic.buildLaunchScript(
@@ -788,7 +812,7 @@ public final class DesktopEntryLogicTest {
             check(defScript.contains("[ -n \"${DEMO_DEFAULT+x}\" ] || export DEMO_DEFAULT='from-recipe'\n")
                 && defScript.contains("[ -n \"${QT_QPA_PLATFORM+x}\" ] || export QT_QPA_PLATFORM='xcb'\n")
                 && defScript.contains("unset MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER"),
-                "appEnvDefaults injects safe defaults and triggers X11 Zink strip when QT_QPA_PLATFORM=xcb");
+                "compat env injects safe defaults and triggers X11 Zink strip when QT_QPA_PLATFORM=xcb");
 
             String ovScript = DesktopEntryLogic.buildLaunchScript(
                 "demoapp", "demoapp", "", "demoapp.desktop", DesktopEntryLogic.RECIPE_NONE,
@@ -798,7 +822,7 @@ public final class DesktopEntryLogicTest {
             check(idxDef >= 0 && idxUsr > idxDef
                 && ovScript.contains("unset QT_QPA_PLATFORM\n")
                 && !ovScript.contains("unset MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER"),
-                "user extraEnv runs AFTER appEnvDefaults and !QT_QPA_PLATFORM clears appEnvDefaults X11 trigger");
+                "user extraEnv runs AFTER compat env and !QT_QPA_PLATFORM clears its X11 trigger");
 
             if (new File("/bin/sh").canExecute()) {
                 String probe = ovScript.replace("exec demoapp",
@@ -809,10 +833,10 @@ public final class DesktopEntryLogicTest {
                 Process pOv = pbOv.start();
                 String outOv = new String(pOv.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
                 check(pOv.waitFor() == 0 && "D=user-win|Q=UNSET".equals(outOv),
-                    "user extraEnv export and !KEY override appEnvDefaults at runtime: " + outOv);
+                    "user extraEnv export and !KEY override compat env at runtime: " + outOv);
             }
         } finally {
-            DesktopEntryLogic.setActiveRules(null);
+            DesktopEntryLogic.setActiveRules(channelRules());
         }
     }
 

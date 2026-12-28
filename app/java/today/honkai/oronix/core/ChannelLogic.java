@@ -22,6 +22,9 @@ public final class ChannelLogic {
     public static final String PROFILES_DIR = MirrorLogic.NIX_PROFILES_ROOT + "/channels";
     public static final String CHANNEL_JSON = "channel.json";
     public static final String OUTPUTS_JSON = "outputs.json";
+    public static final String STORE_JSON = "store.json";
+    public static final String TEMPLATES_JSON = "templates.json";
+    public static final String COMPAT_JSON = "compat.json";
     public static final String NIX_ENV = "NIX_REMOTE= NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt ";
 
     public static final class Spec {

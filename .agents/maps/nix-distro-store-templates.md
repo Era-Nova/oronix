@@ -1,4 +1,4 @@
-<!-- owns: app/java/today/honkai/oronix/distro/, app/java/today/honkai/oronix/store/, app/java/today/honkai/oronix/template/, app/assets/compat/, app/assets/mirrors/ -->
+<!-- owns: app/java/today/honkai/oronix/distro/, app/java/today/honkai/oronix/store/, app/java/today/honkai/oronix/template/, app/assets/mirrors/ -->
 <!-- tests: make test-java -->
 
 # Nix, Distro, Package Store & Templates
@@ -17,7 +17,7 @@
 Project the config GC root into `$HOME/.local/state/oronix/config` for root and normal users. Source `profile.d/*.sh`, `/etc/oronix/instance-env.sh` (`KEY=VALUE`, `!KEY`, `unset KEY`) and readable regular `${XDG_CONFIG_HOME:-$HOME/.config}/oronix/profile.sh` without a rebuild.
 
 - Preserve `GSETTINGS_BACKEND=keyfile`, `GTK_A11Y=none`, `applications.menu` and idempotent `user-dirs.dirs` with a `set -eu`-safe fallback for pre-v0.5.7 instances.
-- Apply reviewed launch recipes from `app/assets/compat/app-recipes.json` or ETag refresh, including `WORDCRAFT_WAYLAND=1`. Reject dangerous env keys such as `LD_PRELOAD`, `PATH` and `ORONIX_*` in recipes and bundles.
+- Launch recipes and per-app env come from the packages channel `compat.json` (`AppCompatStore`), reloaded when the channel root changes. Launch scripts drop dangerous env keys such as `LD_PRELOAD`, `PATH` and `ORONIX_*` from it and from bundles.
 
 ## Mirrors, credentials and archive import
 

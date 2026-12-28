@@ -28,7 +28,6 @@ import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.StorePrefs;
-import today.honkai.oronix.distro.AppCompatStore;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.distro.NixStoreRepo;
@@ -420,13 +419,11 @@ public final class SourcesActivity extends OronixActivity {
                 }
 
                 if (tplSources != null && !out.cancelled) {
-                    boolean refreshedOfficial = false;
                     for (TemplateSourceLogic.TemplateSourceSpec src : tplSources) {
                         if (isCancelled(cancel)) { out.cancelled = true; break; }
                         progress.onStage(I18n.t(S.source_refresh_step, ++step, totalSteps, src.name), 0);
                         try {
                             TemplateStore.RefreshResult r = TemplatesActivity.refreshTemplateSource(app, src, cancel);
-                            if (src.isOfficial()) refreshedOfficial = true;
                             out.total++;
                             if (!r.notModified) out.updated++;
                             out.appendLine(!r.notModified
@@ -435,9 +432,6 @@ public final class SourcesActivity extends OronixActivity {
                         } catch (Throwable e) {
                             if (recordBatchError(out, cancel, src.name, e)) break;
                         }
-                    }
-                    if (refreshedOfficial && !isCancelled(cancel)) {
-                        AppCompatStore.refreshBestEffort(app, cancel);
                     }
                     UpdateHubStore.refreshSnapshotAsync(app);
                 }
@@ -846,7 +840,6 @@ public final class SourcesActivity extends OronixActivity {
         runTemplateOp(S.tpl_refreshing_title, I18n.t(S.tpl_refreshing_source, src.name), S.tpl_refresh_failed,
             (cancel, progress) -> {
                 TemplateStore.RefreshResult res = TemplatesActivity.refreshTemplateSource(app, src, cancel);
-                if (src.isOfficial()) AppCompatStore.refreshBestEffort(app, cancel);
                 UpdateHubStore.refreshSnapshotAsync(app);
                 return res;
             },

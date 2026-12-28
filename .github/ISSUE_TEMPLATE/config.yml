@@ -8,7 +8,7 @@ contact_links:
     about: "Turnip / PanVK packs, SoC matrix & Catalog v2 rules / 驱动构建、机型兼容矩阵与匹配规则"
   - name: "📦 Bases, Presets & Recipes / 托管底座、预设与配方 (oronix-packages)"
     url: https://github.com/Era-Nova/oronix-packages
-    about: "Desktop/CLI bases, official presets & app-recipes.json / 底座、官方预设、精选商店与兼容配方"
+    about: "Desktop/CLI bases, official presets, Store & compat rules / 底座、官方预设、精选商店与兼容配方"
   - name: "🧩 Companion Repositories / 伴生插件与配套仓库"
     url: https://github.com/Era-Nova/oronix/blob/master/docs/getting-started.md#companion-repositories
     about: "KeyBridge, UsbBridge, Mirrors & NUR packages / KeyBridge、UsbBridge、镜像与 NUR 独立仓库"

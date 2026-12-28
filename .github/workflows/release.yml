@@ -349,7 +349,6 @@ jobs:
 
           BASE = "https://raw.githubusercontent.com/Era-Nova/oronix-packages/master"
           PAIRS = [
-              ("app/assets/compat/app-recipes.json", "compat/app-recipes.json"),
               ("app/assets/presets-index.json", "templates/index.json"),
               ("app/assets/store-featured.json", "store/featured.json"),
           ]

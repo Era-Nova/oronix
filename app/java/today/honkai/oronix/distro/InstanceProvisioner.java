@@ -268,11 +268,11 @@ public final class InstanceProvisioner {
         }
     }
 
-    /** Moves the packages channel to its latest root, installs the instance base from it, and refreshes compat rules. */
+    /** Moves the packages channel to its latest root, installs the instance base from it, and loads its compat rules. */
     public static void updateManagedBase(Context ctx, Instance inst, HttpClient.CancelToken cancel,
                                          InstallListener listener) throws IOException {
         installRuntimeBase(ctx, inst, cancel, listener, true);
-        AppCompatStore.refreshBestEffort(ctx, cancel);
+        AppCompatStore.ensureLoaded(ctx);
         AppLogStore.append(inst.id, AppLogStore.CAT_EVENT, "distro",
             "Managed base updated (profile=" + inst.effectiveBaseProfile() + ")");
     }
@@ -490,6 +490,8 @@ public final class InstanceProvisioner {
         Thread t = new Thread(() -> {
             new File(SharedNixStore.sharedNixDir(app), "var/nix/gcroots/oronix/base-oronix-packages").delete();
             new File(app.getFilesDir(), "base-flake-rev.txt").delete();
+            new File(app.getFilesDir(), "app-recipes.json").delete();
+            new File(app.getFilesDir(), "app-recipes.etag").delete();
             File[] instances = InstanceStore.instancesRoot(app).listFiles();
             if (instances != null) {
                 for (File rootfs : instances) new File(rootfs, "etc/oronix/base-rev").delete();

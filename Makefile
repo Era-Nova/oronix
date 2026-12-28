@@ -402,7 +402,6 @@ test:
 sync-assets:
 	@set -e; \
 	for pair in \
-		"compat/app-recipes.json:app/assets/compat/app-recipes.json" \
 		"templates/index.json:app/assets/presets-index.json" \
 		"store/featured.json:app/assets/store-featured.json"; do \
 		src="$(ORONIX_PACKAGES_DIR)/$${pair%%:*}"; \

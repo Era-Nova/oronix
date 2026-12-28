@@ -463,32 +463,6 @@ public final class ComponentHubLogic {
             "", "", "", "", "", 0L, "");
     }
 
-    /* ======================== 6. APP COMPAT RULES (TIER 1 SILENT) ======================== */
-
-    public static ComponentStatus evaluateAppCompatRules(long lastUpdatedAtMs, boolean usingCachedCopy) {
-        long ts = Math.max(0L, lastUpdatedAtMs);
-        return new ComponentStatus(
-            UpdateManifestLogic.ID_APP_COMPAT,
-            ComponentKind.DATA_RULES,
-            UpdateTier.SILENT_DATA,
-            InstallState.INSTALLED_OK,
-            true,
-            usingCachedCopy ? "cached" : "bundled",
-            0,
-            "",
-            0,
-            "",
-            false,
-            false,
-            "",
-            "",
-            "",
-            "",
-            "",
-            0L,
-            ts > 0L ? String.valueOf(ts) : "");
-    }
-
     /* ======================== 6b. MIRRORS CATALOG (TIER 1 SILENT) ======================== */
 
     public static ComponentStatus evaluateMirrorsCatalog(long catalogSeq,

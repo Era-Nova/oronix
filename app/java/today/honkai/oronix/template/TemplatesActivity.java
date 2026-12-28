@@ -23,7 +23,6 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.R;
 import today.honkai.oronix.S;
 import today.honkai.oronix.core.HttpClient;
-import today.honkai.oronix.distro.AppCompatStore;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.platform.UpdateHubStore;
@@ -382,7 +381,6 @@ public final class TemplatesActivity extends OronixActivity {
             I18n.t(S.tpl_refreshing_source, src.name), true, I18n.t(S.tpl_refresh_failed),
             (cancel, progress) -> {
                 TemplateStore.RefreshResult res = TemplateStore.refreshSource(app, src, cancel);
-                if (src.isOfficial()) AppCompatStore.refreshBestEffort(app, cancel);
                 UpdateHubStore.refreshSnapshotAsync(app);
                 return res;
             },
@@ -405,7 +403,6 @@ public final class TemplatesActivity extends OronixActivity {
                 I18n.t(S.tpl_refreshing_msg), true, I18n.t(S.tpl_refresh_failed),
                 (cancel, progress) -> {
                     TemplateStore.RefreshResult res = TemplateStore.refreshCatalog(app, cancel);
-                    AppCompatStore.refreshBestEffort(app, cancel);
                     UpdateHubStore.refreshSnapshotAsync(app);
                     return res;
                 },
@@ -424,7 +421,6 @@ public final class TemplatesActivity extends OronixActivity {
             (cancel, progress) -> {
                 TemplateStore.AllRefreshResult res = TemplateStore.refreshAllSources(app, cancel,
                     srcName -> progress.onStage(I18n.t(S.tpl_refreshing_source, srcName), 0));
-                AppCompatStore.refreshBestEffort(app, cancel);
                 UpdateHubStore.refreshSnapshotAsync(app);
                 return res;
             },

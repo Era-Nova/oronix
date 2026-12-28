@@ -37,7 +37,6 @@ import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.UpdateManifestLogic;
 import today.honkai.oronix.core.VerifiedFetch;
-import today.honkai.oronix.distro.AppCompatStore;
 import today.honkai.oronix.distro.ChannelStore;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
@@ -72,7 +71,6 @@ public final class UpdateHubStore {
     public static final String STAGE_MANIFEST = "manifest";
     public static final String STAGE_MIRRORS_CATALOG = "mirrors_catalog";
     public static final String STAGE_CHANNEL = "channel";
-    public static final String STAGE_APP_COMPAT = "app_compat";
     public static final String STAGE_GPU_CATALOG = "gpu_catalog";
     public static final String STAGE_PRESETS = "presets";
 
@@ -857,18 +855,14 @@ public final class UpdateHubStore {
         ComponentHubLogic.ComponentStatus baseStatus = ComponentHubLogic.evaluateManagedBase(
             nixInstances.size(), outdatedBaseIds.size(), installedTag, availableRoot, skipped);
 
-        /* 7. App Compat Rules (Tier 1 silent) */
-        ComponentHubLogic.ComponentStatus compatStatus = ComponentHubLogic.evaluateAppCompatRules(
-            AppCompatStore.lastUpdatedAtMs(app), AppCompatStore.isUsingCachedCopy(app));
-
-        /* 8. Mirrors & Sources Catalog (Tier 1 silent) */
+        /* 7. Mirrors & Sources Catalog (Tier 1 silent) */
         ComponentHubLogic.ComponentStatus mirrorsStatus = ComponentHubLogic.evaluateMirrorsCatalog(
             MirrorCatalogStore.activeCatalogSeq(app),
             MirrorCatalogStore.lastUpdatedAtMs(app),
             MirrorCatalogStore.isUsingVerifiedOnline(app));
 
         List<ComponentHubLogic.ComponentStatus> components = Arrays.asList(
-            selfStatus, kbStatus, usbStatus, apiStatus, gpuStatus, baseStatus, compatStatus, mirrorsStatus);
+            selfStatus, kbStatus, usbStatus, apiStatus, gpuStatus, baseStatus, mirrorsStatus);
         ComponentHubLogic.HubSummary summary = ComponentHubLogic.summarize(components, dismissedFp);
 
         HubSnapshot snap = new HubSnapshot(
@@ -951,9 +945,6 @@ public final class UpdateHubStore {
                 /* Tier 1 silent data refreshes (official ETag-validated only). */
                 try {
                     MirrorCatalogStore.refreshOfficialCatalog(app, null);
-                } catch (Throwable ignored) {}
-                try {
-                    AppCompatStore.refreshWithStatus(app, null);
                 } catch (Throwable ignored) {}
                 try {
                     if (!TurnipRepo.isCachedCatalogV2Fresh(app)) {
@@ -1064,7 +1055,7 @@ public final class UpdateHubStore {
             }
         }
 
-        /* 1. Per-component single-hop release-meta + legacy updates-v1.json fallback & base.rev. */
+        /* 1. Per-component single-hop release-meta + legacy updates-v1.json fallback. */
         if (!cancelled) {
             if (isCancelled(cancel)) {
                 cancelled = true;
@@ -1141,25 +1132,6 @@ public final class UpdateHubStore {
                     String msg = e.getMessage() != null ? e.getMessage() : "pointer fetch failed";
                     errors.put(STAGE_CHANNEL, msg);
                     failureSummaries.add("packages channel: " + msg);
-                }
-            }
-        }
-
-        /* 3. App compat rules */
-        if (!cancelled) {
-            if (isCancelled(cancel)) {
-                cancelled = true;
-            } else {
-                notifyStage(onStage, STAGE_APP_COMPAT);
-                AppCompatStore.RefreshOutcome co = AppCompatStore.refreshWithStatus(app, cancel);
-                if (isCancelled(cancel)) {
-                    cancelled = true;
-                } else if (co == AppCompatStore.RefreshOutcome.UPDATED) {
-                    anyUpdated = true;
-                } else if (co == AppCompatStore.RefreshOutcome.FAILED) {
-                    String msg = "refresh failed";
-                    errors.put(STAGE_APP_COMPAT, msg);
-                    failureSummaries.add("app-recipes.json: " + msg);
                 }
             }
         }

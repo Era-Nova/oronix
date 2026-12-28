@@ -30,7 +30,6 @@ import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.SystemSettingsIntents;
 import today.honkai.oronix.core.UpdateManifestLogic;
 import today.honkai.oronix.distro.AppCatalog;
-import today.honkai.oronix.distro.AppCompatStore;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
@@ -68,7 +67,6 @@ public final class ComponentsActivity extends OronixActivity {
             case UpdateManifestLogic.ID_API:          return I18n.t(S.setsec_comp_api_title);
             case UpdateManifestLogic.ID_GPU_DRIVER:   return I18n.t(S.main_set_gpu_drivers);
             case UpdateManifestLogic.ID_MANAGED_BASE:    return I18n.t(S.setsec_comp_base_title);
-            case UpdateManifestLogic.ID_APP_COMPAT:      return I18n.t(S.setsec_comp_compat_title);
             case UpdateManifestLogic.ID_MIRRORS_CATALOG: return I18n.t(S.mirror_catalog_sec);
             default:                                     return id;
         }
@@ -182,9 +180,6 @@ public final class ComponentsActivity extends OronixActivity {
                         break;
                     case UpdateHubStore.STAGE_CHANNEL:
                         progress.onStage(I18n.t(S.setsec_comp_check_stage_channel), 35);
-                        break;
-                    case UpdateHubStore.STAGE_APP_COMPAT:
-                        progress.onStage(I18n.t(S.setsec_comp_check_stage_compat), 45);
                         break;
                     case UpdateHubStore.STAGE_GPU_CATALOG:
                         progress.onStage(I18n.t(S.setsec_comp_check_stage_gpu), 65);
@@ -349,7 +344,6 @@ public final class ComponentsActivity extends OronixActivity {
         /* Section 2: Core Components & Rules */
         ComponentHubLogic.ComponentStatus gpuSt = snap != null ? snap.byId(UpdateManifestLogic.ID_GPU_DRIVER) : null;
         ComponentHubLogic.ComponentStatus baseSt = snap != null ? snap.byId(UpdateManifestLogic.ID_MANAGED_BASE) : null;
-        ComponentHubLogic.ComponentStatus compatSt = snap != null ? snap.byId(UpdateManifestLogic.ID_APP_COMPAT) : null;
         ComponentHubLogic.ComponentStatus selfSt = snap != null ? snap.byId(UpdateManifestLogic.ID_ORONIX) : null;
 
         form.section(I18n.t(S.setsec_comp_sec_core), card -> {
@@ -367,18 +361,7 @@ public final class ComponentsActivity extends OronixActivity {
                 basePillWithChevron(snap, baseSt),
                 () -> showBaseRuntimeDialog(snap, baseSt));
 
-            /* 3. App Compatibility Rules (Tier 1 silent + 1-tap refresh) */
-            LinearLayout refreshRulesBtn = UiKit.compactTonalButton(this,
-                I18n.t(S.setsec_comp_compat_refresh_btn), 0,
-                p.accentSoft, p.accentText, p.accentPressed);
-            refreshRulesBtn.setOnClickListener(v -> refreshAppCompatNow());
-            card.row(
-                I18n.t(S.setsec_comp_compat_title),
-                compatRowSubtitle(compatSt),
-                refreshRulesBtn,
-                this::refreshAppCompatNow);
-
-            /* 4. Oronix App */
+            /* 3. Oronix App */
             card.row(
                 I18n.t(S.setsec_comp_oronix_title),
                 oronixRowSubtitle(selfSt),
@@ -533,18 +516,6 @@ public final class ComponentsActivity extends OronixActivity {
             return I18n.t(S.setsec_comp_base_ok_sub, total, st.installedVersion);
         }
         return I18n.t(S.setsec_comp_base_ok_sub_norev, total);
-    }
-
-    private String compatRowSubtitle(ComponentHubLogic.ComponentStatus st) {
-        if (st != null && "cached".equals(st.installedVersion) && !st.detailNote.isEmpty()) {
-            try {
-                long ts = Long.parseLong(st.detailNote);
-                if (ts > 0L) {
-                    return I18n.t(S.setsec_comp_compat_updated_sub, SettingsSectionActivity.formatShortTimestamp(ts));
-                }
-            } catch (NumberFormatException ignored) {}
-        }
-        return I18n.t(S.setsec_comp_compat_bundled_sub);
     }
 
     private String oronixRowSubtitle(ComponentHubLogic.ComponentStatus st) {
@@ -950,28 +921,6 @@ public final class ComponentsActivity extends OronixActivity {
                 Toast.makeText(this, I18n.t(S.setsec_comp_base_upd_done, total), Toast.LENGTH_SHORT).show();
                 UpdateHubStore.refreshSnapshotAsync(this);
                 renderPage();
-            },
-            null, null);
-    }
-
-    private void refreshAppCompatNow() {
-        Context app = getApplicationContext();
-        AsyncActionRunner.runWithProgress(this, p,
-            I18n.t(S.setsec_comp_compat_title),
-            I18n.t(S.setsec_comp_compat_refreshing),
-            true, I18n.t(S.setsec_op_failed),
-            (cancel, progress) -> AppCompatStore.refreshWithStatus(app, cancel),
-            outcome -> {
-                int key;
-                if (outcome == AppCompatStore.RefreshOutcome.UPDATED) {
-                    key = S.setsec_comp_compat_refresh_ok;
-                } else if (outcome == AppCompatStore.RefreshOutcome.NOT_MODIFIED) {
-                    key = S.setsec_comp_compat_refresh_same;
-                } else {
-                    key = S.setsec_comp_compat_refresh_fail;
-                }
-                Toast.makeText(this, I18n.t(key), Toast.LENGTH_SHORT).show();
-                UpdateHubStore.refreshSnapshotAsync(this);
             },
             null, null);
     }

@@ -22,11 +22,18 @@ public final class ChannelStore {
         public final String root;
         public final long seq;
         public final Map<String, String> outputs;
+        private final File dir;
 
-        Channel(String root, long seq, Map<String, String> outputs) {
+        Channel(String root, long seq, Map<String, String> outputs, File dir) {
             this.root = root;
             this.seq = seq;
             this.outputs = Collections.unmodifiableMap(outputs);
+            this.dir = dir;
+        }
+
+        /** Opens one of the JSON files in the root, such as {@link ChannelLogic#STORE_JSON}. */
+        public InputStream open(String name) throws IOException {
+            return openRootFile(dir, name);
         }
 
         public String output(String attr) throws IOException {
@@ -87,18 +94,23 @@ public final class ChannelStore {
 
     Channel read(String root) throws IOException {
         File dir = hostFile(root);
-        File channelJson = new File(dir, ChannelLogic.CHANNEL_JSON);
-        if (!PosixFs.isValidRegularFile(channelJson, ChannelLogic.MAX_JSON_BYTES)) {
-            throw new IOException("Channel root lacks " + ChannelLogic.CHANNEL_JSON);
-        }
+        File channelJson = rootFile(dir, ChannelLogic.CHANNEL_JSON);
         long seq = ChannelLogic.parseChannelJson(PosixFs.readTrimmed(channelJson), spec, system);
-        File outputsJson = new File(dir, ChannelLogic.OUTPUTS_JSON);
-        if (!PosixFs.isValidRegularFile(outputsJson, ChannelLogic.MAX_JSON_BYTES)) {
-            throw new IOException("Channel root lacks " + ChannelLogic.OUTPUTS_JSON);
+        try (InputStream in = openRootFile(dir, ChannelLogic.OUTPUTS_JSON)) {
+            return new Channel(root, seq, ChannelLogic.parseOutputs(in), dir);
         }
-        try (InputStream in = new FileInputStream(outputsJson)) {
-            return new Channel(root, seq, ChannelLogic.parseOutputs(in));
+    }
+
+    private static File rootFile(File dir, String name) throws IOException {
+        File f = new File(dir, name);
+        if (!PosixFs.isValidRegularFile(f, ChannelLogic.MAX_JSON_BYTES)) {
+            throw new IOException("Channel root lacks " + name);
         }
+        return f;
+    }
+
+    private static InputStream openRootFile(File dir, String name) throws IOException {
+        return new FileInputStream(rootFile(dir, name));
     }
 
     /** Host file of a guest {@code /nix/...} path inside shared {@code /nix}. */

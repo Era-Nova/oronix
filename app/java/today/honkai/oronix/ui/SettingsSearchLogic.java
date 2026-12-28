@@ -479,10 +479,6 @@ public final class SettingsSearchLogic {
             I18n.t(S.inst_manage_update_base_sub),
             "guest base runtime bases managed base rev update 客体基础环境 基础环境 底座 更新"));
         entries.add(new Entry(
-            TARGET_COMPONENTS, grpComp, I18n.t(S.setsec_comp_compat_title),
-            "app-recipes.json",
-            "app compatibility rules recipes app-recipes.json refresh 应用兼容规则 兼容规则 兼容 配方"));
-        entries.add(new Entry(
             TARGET_COMPONENTS, grpComp, I18n.t(S.setsec_comp_oronix_title),
             I18n.t(S.setsec_about_update_title),
             "oronix app self update apk release version 主程序 更新 版本"));

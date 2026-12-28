@@ -35,16 +35,12 @@ public final class DesktopEntryLogic {
     private static final Pattern HOST_ANDROID_PATH = Pattern.compile(
         "^(?:/data/(?:user/\\d+|data|media/\\d+|local|misc|app)(?:/|$)|/storage(?:/|$)|/(?:mnt/)?sdcard(?:/|$)|/mnt/user(?:/|$)|/(?:apex|vendor|system)(?:/|$))"
         + "|(?:/data/(?:user/\\d+|data|media/\\d+)/|/storage/emulated/\\d+/|/storage/[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}/|(?:/mnt)?/sdcard/)");
-    private static volatile AppCompatLogic.Rules activeRules = AppCompatLogic.defaultRules();
+    private static volatile AppCompatLogic.Rules activeRules = AppCompatLogic.EMPTY;
 
     private DesktopEntryLogic() {}
 
-    public static AppCompatLogic.Rules getActiveRules() {
-        return activeRules;
-    }
-
     public static void setActiveRules(AppCompatLogic.Rules rules) {
-        activeRules = rules != null ? rules : AppCompatLogic.defaultRules();
+        activeRules = rules;
     }
 
     static class ParsedEntry {
@@ -291,18 +287,18 @@ public final class DesktopEntryLogic {
             key != null ? key.toLowerCase(Locale.US).replace(".desktop", "") : ""
         };
         for (String c : cands) {
-            if (!c.isEmpty() && rules.paseoApps.contains(c)) return true;
+            if (!c.isEmpty() && rules.has(AppCompatLogic.PASEO, c)) return true;
         }
         return false;
     }
 
     private static int matchAppSet(AppCompatLogic.Rules rules, String c) {
         if (c == null || c.isEmpty()) return RECIPE_NONE;
-        if (rules.firefoxApps.contains(c)) return RECIPE_FIREFOX;
-        if (rules.electronApps.contains(c)) return RECIPE_ELECTRON;
-        if (rules.zedApps.contains(c)) return RECIPE_ZED;
-        if (rules.x11Apps.contains(c)) return RECIPE_X11;
-        if (rules.wineApps.contains(c) || (c.length() > 4 && c.endsWith(".exe"))) return RECIPE_WINE;
+        if (rules.has(AppCompatLogic.FIREFOX, c)) return RECIPE_FIREFOX;
+        if (rules.has(AppCompatLogic.ELECTRON, c)) return RECIPE_ELECTRON;
+        if (rules.has(AppCompatLogic.ZED, c)) return RECIPE_ZED;
+        if (rules.has(AppCompatLogic.X11, c)) return RECIPE_X11;
+        if (rules.has(AppCompatLogic.WINE, c) || (c.length() > 4 && c.endsWith(".exe"))) return RECIPE_WINE;
         return RECIPE_NONE;
     }
 
@@ -513,17 +509,17 @@ public final class DesktopEntryLogic {
                                     boolean compatGlycin, boolean compatSandbox,
                                     String extraArgs, String extraEnv, boolean experimentalVgbm) {
         AppCompatLogic.Rules rules = activeRules;
-        Map<String, String> appDefaults = rules.resolveAppEnvDefaults(execBase, key);
+        Map<String, String> appDefaults = rules.envFor(execBase, key);
         StringBuilder sb = new StringBuilder();
         sb.append(buildPathFallbackSnippet());
-        /* Safe per-app defaults from compat/app-recipes.json run BEFORE generic fallbacks and user extraEnv,
+        /* Per-app defaults from the channel's compat.json run BEFORE generic fallbacks and user extraEnv,
          * preserving instance-level env vars via ${KEY+x} while letting recipe X11 and per-app extraEnv win. */
         if (!appDefaults.isEmpty()) {
             for (Map.Entry<String, String> e : appDefaults.entrySet()) {
                 String k = e.getKey();
                 String v = e.getValue();
                 if (!GuestConfigLogic.isValidEnvKey(k) || GuestConfigLogic.isDangerousEnvKey(k)
-                        || v == null || v.indexOf('\0') >= 0 || v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0) {
+                        || v.indexOf('\0') >= 0 || v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0) {
                     continue;
                 }
                 sb.append("[ -n \"${").append(k).append("+x}\" ] || export ")
@@ -615,7 +611,7 @@ public final class DesktopEntryLogic {
             if (compatSandbox && !containsFlag(execClean, "--no-sandbox") && !containsFlag(extraArgs, "--no-sandbox")) {
                 recipeArgs.append(" --no-sandbox");
             }
-            if (fakeRoot && execBase != null && rules.vscodeApps.contains(execBase.toLowerCase(Locale.US))
+            if (fakeRoot && execBase != null && rules.has(AppCompatLogic.VSCODE, execBase.toLowerCase(Locale.US))
                 && !containsFlag(execClean, "--user-data-dir") && !containsFlag(extraArgs, "--user-data-dir")) {
                 recipeArgs.append(" --user-data-dir=/root/.config/Code");
             }
