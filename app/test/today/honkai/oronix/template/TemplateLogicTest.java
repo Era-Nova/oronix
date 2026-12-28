@@ -89,7 +89,7 @@ public final class TemplateLogicTest {
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"KDE Desktop\", \"zh-CN\": \"KDE 桌面\"},\n"
         + "    \"instanceName\": \"KDE Desktop\",\n"
-        + "    \"packages\": [\"dolphin\", \"kdialog\", \"kde-cli-tools\", \"shared-mime-info\", \"kio-extras\", \"breeze-icons\"]\n"
+        + "    \"packages\": [\"dolphin\", \"kdialog\", \"kde-cli-tools\", \"kio-extras\", \"breeze-icons\"]\n"
         + "  },\n"
         + "  \"starter-desktop\": {\n"
         + "    \"base\": \"desktop\",\n"
@@ -223,7 +223,7 @@ public final class TemplateLogicTest {
 
         I18n.setLanguage(I18n.TAG_EN, Locale.US);
         String kdeSum = TemplateLogic.formatPackageSummary(chKde);
-        check(kdeSum.contains("6") && kdeSum.contains("dolphin") && !kdeSum.contains("breeze-icons"),
+        check(kdeSum.contains("5") && kdeSum.contains("dolphin") && !kdeSum.contains("breeze-icons"),
             "formatPackageSummary counts the channel packages and names the first few");
 
         /* 3. Hostile / invalid third-party catalog JSON */
