@@ -50,6 +50,7 @@ import today.honkai.oronix.distro.GuestFsSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.AppProcessRunner;
 import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.platform.SessionManager;
@@ -331,7 +332,7 @@ public final class TurnipActivity extends OronixActivity {
 
         for (Instance inst : allInstances) {
             if (inst == null) continue;
-            boolean hasNix = new File(inst.rootfsDir(), "usr/bin/nix").exists();
+            boolean hasNix = SharedNixStore.hasNix(app, inst.rootfsDir());
             if (hasNix && (ls.patchelfHelperInst == null
                     || (focusInstanceId != null && focusInstanceId.equals(inst.id)))) {
                 ls.patchelfHelperInst = inst;

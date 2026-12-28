@@ -53,6 +53,11 @@ public final class SharedNixStore {
         return dir;
     }
 
+    /** Whether {@code rootfs} has a Nix command, following its guest symlinks into the store it uses. */
+    public static boolean hasNix(Context ctx, File rootfs) {
+        return GuestPathResolver.guestIsFile(rootfs, usesSharedNix(rootfs) ? sharedNixDir(ctx) : null, "/usr/bin/nix");
+    }
+
     static boolean usesSharedNix(File rootfs) {
         return rootfs == null || !new File(rootfs, "nix/var/nix/db").isDirectory();
     }
@@ -224,7 +229,7 @@ public final class SharedNixStore {
                 for (Instance i : all) {
                     syncInstanceNixLinks(ctx, i);
                     File rf = i.rootfsDir();
-                    if (runner == null && usesSharedNix(rf) && new File(rf, "usr/bin/nix").exists()) {
+                    if (runner == null && usesSharedNix(rf) && hasNix(ctx, rf)) {
                         runner = i;
                     }
                 }

@@ -670,7 +670,7 @@ public final class UpdateHubStore {
         List<Instance> allInstances = InstanceStore.list(app);
         List<Instance> nixInstances = new ArrayList<>();
         for (Instance inst : allInstances) {
-            if (inst != null && new File(inst.rootfsDir(), "usr/bin/nix").exists()) {
+            if (inst != null && SharedNixStore.hasNix(app, inst.rootfsDir())) {
                 nixInstances.add(inst);
             }
         }

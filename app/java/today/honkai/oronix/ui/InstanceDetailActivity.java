@@ -41,6 +41,7 @@ import today.honkai.oronix.distro.FlakeAssetSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.gpu.GpuCatalogLogic;
 import today.honkai.oronix.gpu.GpuDeviceProbe;
 import today.honkai.oronix.gpu.GuestGpuStore;
@@ -175,7 +176,7 @@ public final class InstanceDetailActivity extends OronixActivity {
 
         ImageView storeBtn = UiKit.iconButton(this, p, R.drawable.ic_box, p.textPrimary, I18n.t(S.inst_cd_store));
         storeBtn.setOnClickListener(v -> StoreActivity.open(this, inst.id));
-        if (!new File(inst.rootfsDir(), "usr/bin/nix").exists()) storeBtn.setVisibility(View.GONE);
+        if (!SharedNixStore.hasNix(this, inst.rootfsDir())) storeBtn.setVisibility(View.GONE);
         ImageView tuneBtn = UiKit.iconButton(this, p, R.drawable.ic_tune, p.textPrimary, I18n.t(S.inst_cd_filter));
         tuneBtn.setOnClickListener(this::showFilterMenu);
         ImageView refBtn = UiKit.iconButton(this, p, R.drawable.ic_refresh, p.textPrimary, I18n.t(S.inst_cd_refresh_apps));
@@ -462,7 +463,7 @@ public final class InstanceDetailActivity extends OronixActivity {
             String summary = mismatch.hasMismatch()
                 ? GpuCatalogLogic.formatChannelMismatchSummary(cat, mismatch) : "";
 
-            boolean hasNix = new File(inst.rootfsDir(), "usr/bin/nix").exists();
+            boolean hasNix = SharedNixStore.hasNix(app, inst.rootfsDir());
             boolean missingWsi = false;
             List<String> missingLibs = Collections.emptyList();
             if (guestPack != null) {

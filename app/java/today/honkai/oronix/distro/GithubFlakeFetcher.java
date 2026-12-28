@@ -185,7 +185,7 @@ public final class GithubFlakeFetcher {
 
         File rootfs = inst.rootfsDir();
         if (!rootfs.isDirectory() || !SharedNixStore.usesSharedNix(rootfs)
-                || !new File(rootfs, "usr/bin/nix").exists()) {
+                || !SharedNixStore.hasNix(ctx, rootfs)) {
             return null;
         }
 

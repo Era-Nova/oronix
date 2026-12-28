@@ -22,6 +22,7 @@ import today.honkai.oronix.S;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
+import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.UpdateHubStore;
 import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.store.SourcesActivity;
@@ -336,7 +337,7 @@ public final class TemplatesActivity extends OronixActivity {
     private List<Instance> listNixInstances() {
         List<Instance> out = new ArrayList<>();
         for (Instance inst : InstanceStore.list(this)) {
-            if (inst != null && new File(inst.rootfsDir(), "usr/bin/nix").exists()) out.add(inst);
+            if (inst != null && SharedNixStore.hasNix(this, inst.rootfsDir())) out.add(inst);
         }
         return out;
     }

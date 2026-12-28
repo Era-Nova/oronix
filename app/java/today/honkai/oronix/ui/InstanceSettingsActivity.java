@@ -266,7 +266,7 @@ public final class InstanceSettingsActivity extends OronixActivity {
         }
         page.setSubtitle(formatSubtitle(inst));
 
-        boolean hasNix = new File(inst.rootfsDir(), "usr/bin/nix").exists();
+        boolean hasNix = SharedNixStore.hasNix(this, inst.rootfsDir());
         boolean running = SessionManager.isRunning(inst.id);
 
         /* 1. Tools */

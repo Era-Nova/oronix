@@ -31,6 +31,7 @@ import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.distro.NixStoreRepo;
+import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.platform.UpdateHubStore;
 import today.honkai.oronix.template.TemplateSourceLogic;
 import today.honkai.oronix.template.TemplateStore;
@@ -352,7 +353,7 @@ public final class SourcesActivity extends OronixActivity {
     private static Instance pickHelperNixInstance(Context app) {
         Instance fallback = null;
         for (Instance inst : InstanceStore.list(app)) {
-            if (inst == null || !new File(inst.rootfsDir(), "usr/bin/nix").exists()) continue;
+            if (inst == null || !SharedNixStore.hasNix(app, inst.rootfsDir())) continue;
             boolean usesGlobalMirror = inst.mirrorId == null || inst.mirrorId.trim().isEmpty();
             boolean usesGlobalProxy = inst.proxy == null || inst.proxy.trim().isEmpty();
             if (usesGlobalMirror && usesGlobalProxy) return inst;
