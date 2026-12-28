@@ -491,6 +491,7 @@ public final class InstanceProvisioner {
         Context app = ctx.getApplicationContext();
         Thread t = new Thread(() -> {
             new File(SharedNixStore.sharedNixDir(app), "var/nix/gcroots/oronix/base-oronix-packages").delete();
+            new File(SharedNixStore.sharedNixDir(app), "var/nix/gcroots/oronix/gpu-oronix-packages").delete();
             new File(app.getFilesDir(), "base-flake-rev.txt").delete();
             new File(app.getFilesDir(), "app-recipes.json").delete();
             new File(app.getFilesDir(), "app-recipes.etag").delete();
