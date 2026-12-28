@@ -508,12 +508,10 @@ public final class CreateInstanceActivity extends OronixActivity {
     }
 
     private View buildTemplateOptionRow(TemplateLogic.TemplateSpec spec, boolean selected) {
-        String tier = TemplateLogic.formatSizeTierLabel(spec.sizeTier);
         String sourceTag = !spec.official
             ? ((spec.sourceName != null && !spec.sourceName.isEmpty()) ? spec.sourceName : I18n.t(S.tpl_badge_third_party))
             : "";
         String meta = (!sourceTag.isEmpty() ? (sourceTag + " · ") : "")
-            + (!tier.isEmpty() ? (tier + " · ") : "")
             + TemplateLogic.formatPackageSummary(spec);
         String sub = meta + (!spec.description.isEmpty() ? ("\n" + spec.description) : "");
         Runnable onPick = () -> {

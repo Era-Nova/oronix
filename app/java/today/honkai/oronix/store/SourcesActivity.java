@@ -137,7 +137,7 @@ public final class SourcesActivity extends OronixActivity {
             }
             Map<String, Integer> nextTplCounts = new HashMap<>();
             Map<String, Long> nextTplUpdated = new HashMap<>();
-            for (TemplateSourceLogic.TemplateSourceSpec src : TemplateStore.listSources(app)) {
+            for (TemplateSourceLogic.TemplateSourceSpec src : TemplateStore.listCustomSources(app)) {
                 nextTplCounts.put(src.id, TemplatesActivity.templateSourcePresetCount(app, src));
                 nextTplUpdated.put(src.id, TemplatesActivity.templateSourceLastUpdatedAtMs(app, src.id));
             }
@@ -211,9 +211,8 @@ public final class SourcesActivity extends OronixActivity {
         addSectionHeaderWithAction(I18n.t(S.source_sec_template_sources), I18n.t(S.source_refresh_all_tpl_btn),
             () -> refreshBatchSources(false, true));
         FormBuilder.CardBuilder tplCard = fb.addCard(0);
-        tplCard.custom(buildTemplateSourceRow(TemplateSourceLogic.officialSource(), true));
         for (TemplateSourceLogic.TemplateSourceSpec src : customTemplateSources) {
-            tplCard.custom(buildTemplateSourceRow(src, false));
+            tplCard.custom(buildTemplateSourceRow(src));
         }
         if (customTemplateSources.size() < TemplateSourceLogic.MAX_CUSTOM_SOURCES) {
             String addTplSub = customTemplateSources.isEmpty()
@@ -383,7 +382,7 @@ public final class SourcesActivity extends OronixActivity {
         AsyncActionRunner.runWithProgress(this, p, title, I18n.t(S.common_preparing), true, title,
             (cancel, progress) -> {
                 List<NixStoreLogic.SourceSpec> nixSources = includeNix ? NixStoreRepo.allSources(app) : null;
-                List<TemplateSourceLogic.TemplateSourceSpec> tplSources = includeTemplates ? TemplateStore.listSources(app) : null;
+                List<TemplateSourceLogic.TemplateSourceSpec> tplSources = includeTemplates ? TemplateStore.listCustomSources(app) : null;
                 Instance helper = includeNix ? pickHelperNixInstance(app) : null;
                 if (includeNix && !includeTemplates && helper == null) {
                     throw new IOException(I18n.t(S.source_refresh_no_nix_instance));
@@ -718,19 +717,18 @@ public final class SourcesActivity extends OronixActivity {
 
     /* ======================== TEMPLATE / PRESET SOURCES ======================== */
 
-    private String formatTemplateMeta(String id, boolean official) {
-        if (!tplMetaLoaded || (!official && !tplUpdatedMs.containsKey(id))) {
+    private String formatTemplateMeta(String id) {
+        if (!tplMetaLoaded || !tplUpdatedMs.containsKey(id)) {
             return I18n.t(S.common_preparing);
         }
         int cnt = tplCounts.containsKey(id) ? tplCounts.get(id) : 0;
-        long upd = tplUpdatedMs.containsKey(id) ? tplUpdatedMs.get(id) : 0L;
-        if (upd <= 0L && !official) return I18n.t(S.tpl_src_not_cached);
+        long upd = tplUpdatedMs.get(id);
+        if (upd <= 0L) return I18n.t(S.tpl_src_not_cached);
         return I18n.p(S.tpl_src_preset_count_one, S.tpl_src_preset_count_other, cnt, cnt)
-            + " · " + (upd > 0L ? I18n.t(S.tpl_src_updated_at, StoreUi.formatShortTime(upd))
-                : I18n.t(S.tpl_subtitle_seed_short));
+            + " · " + I18n.t(S.tpl_src_updated_at, StoreUi.formatShortTime(upd));
     }
 
-    private View buildTemplateSourceRow(TemplateSourceLogic.TemplateSourceSpec src, boolean official) {
+    private View buildTemplateSourceRow(TemplateSourceLogic.TemplateSourceSpec src) {
         LinearLayout row = UiKit.buttonRow(this);
         row.setPadding(dp(18), dp(12), dp(12), dp(12));
         row.setBackground(UiKit.rippleRound(this, Color.TRANSPARENT, p.surfacePressed, 0));
@@ -740,43 +738,36 @@ public final class SourcesActivity extends OronixActivity {
         LinearLayout texts = StoreUi.vBox(this);
         LinearLayout head = UiKit.buttonRow(this);
         head.addView(UiKit.text(this, src.name, 15f, p.textPrimary, UiKit.SANS_MED), StoreUi.lpWeight1(this, 0, 6));
-        int badgeBg = official ? p.accentSoft : (p.dark ? 0xFF3B2A12 : 0xFFFEF3C7);
-        int badgeFg = official ? p.accentText : (p.dark ? 0xFFFBBF24 : 0xFFB45309);
-        head.addView(UiKit.pill(this, I18n.t(official ? S.tpl_badge_official : S.tpl_badge_third_party),
-            badgeBg, badgeFg, 0, 19, 10f, 999f));
+        head.addView(UiKit.pill(this, I18n.t(S.tpl_badge_third_party),
+            p.dark ? 0xFF3B2A12 : 0xFFFEF3C7, p.dark ? 0xFFFBBF24 : 0xFFB45309, 0, 19, 10f, 999f));
         texts.addView(head, UiKit.lpMatchWrap(this, 0, 0));
 
         TextView urlTv = UiKit.text(this, src.url, 11.5f, p.textSecondary, Typeface.MONOSPACE);
         urlTv.setPadding(0, dp(3), 0, 0);
         texts.addView(urlTv);
 
-        TextView metaTv = UiKit.text(this, formatTemplateMeta(src.id, official), 12f, p.textTertiary, UiKit.SANS);
+        TextView metaTv = UiKit.text(this, formatTemplateMeta(src.id), 12f, p.textTertiary, UiKit.SANS);
         metaTv.setPadding(0, dp(2), 0, 0);
         texts.addView(metaTv);
 
         row.addView(texts, StoreUi.lpWeight1(this, 0, 8));
 
         Runnable onRefresh = () -> refreshSingleTemplateSource(src);
-        if (official) {
-            row.setOnClickListener(v -> onRefresh.run());
-            row.addView(makeRefreshButton(onRefresh));
-        } else {
-            View.OnClickListener openMenu = anchor -> {
-                PopupMenu pm = new PopupMenu(this, anchor);
-                pm.getMenu().add(0, 1, 0, I18n.t(S.tpl_src_act_refresh));
-                pm.getMenu().add(0, 2, 1, I18n.t(S.common_delete));
-                pm.setOnMenuItemClickListener(item -> {
-                    if (item.getItemId() == 1) onRefresh.run();
-                    else if (item.getItemId() == 2) confirmDeleteTemplateSource(src);
-                    return true;
-                });
-                pm.show();
-            };
-            LinearLayout trailing = makeTrailingActions(onRefresh, openMenu);
-            View dots = trailing.getChildAt(1);
-            row.setOnClickListener(v -> openMenu.onClick(dots));
-            row.addView(trailing);
-        }
+        View.OnClickListener openMenu = anchor -> {
+            PopupMenu pm = new PopupMenu(this, anchor);
+            pm.getMenu().add(0, 1, 0, I18n.t(S.tpl_src_act_refresh));
+            pm.getMenu().add(0, 2, 1, I18n.t(S.common_delete));
+            pm.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() == 1) onRefresh.run();
+                else if (item.getItemId() == 2) confirmDeleteTemplateSource(src);
+                return true;
+            });
+            pm.show();
+        };
+        LinearLayout trailing = makeTrailingActions(onRefresh, openMenu);
+        View dots = trailing.getChildAt(1);
+        row.setOnClickListener(v -> openMenu.onClick(dots));
+        row.addView(trailing);
         return row;
     }
 
@@ -807,11 +798,9 @@ public final class SourcesActivity extends OronixActivity {
                 urlField.setError(I18n.t(S.tpl_src_err_max_sources, TemplateSourceLogic.MAX_CUSTOM_SOURCES));
                 return;
             }
-            boolean dup = TemplatesActivity.officialCatalogUrl().equals(normUrl);
             for (TemplateSourceLogic.TemplateSourceSpec s : existing) {
-                if (normUrl.equals(s.url)) { dup = true; break; }
+                if (normUrl.equals(s.url)) { urlField.setError(I18n.t(S.tpl_src_err_duplicate_url)); return; }
             }
-            if (dup) { urlField.setError(I18n.t(S.tpl_src_err_duplicate_url)); return; }
             String rawName = nameField.getTrimmed();
             sd.dismiss();
 

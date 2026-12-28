@@ -184,9 +184,6 @@ public final class ComponentsActivity extends OronixActivity {
                     case UpdateHubStore.STAGE_GPU_CATALOG:
                         progress.onStage(I18n.t(S.setsec_comp_check_stage_gpu), 65);
                         break;
-                    case UpdateHubStore.STAGE_PRESETS:
-                        progress.onStage(I18n.t(S.setsec_comp_check_stage_presets), 85);
-                        break;
                     default:
                         break;
                 }

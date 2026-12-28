@@ -281,7 +281,6 @@
   "setsec.comp_check_stage_manifest": "Checking manifest...",
   "setsec.comp_check_stage_channel": "Checking the packages channel...",
   "setsec.comp_check_stage_mirrors": "Refreshing mirrors...",
-  "setsec.comp_check_stage_presets": "Refreshing presets...",
   "setsec.comp_dlg_avail": "Latest: %s",
   "setsec.comp_dlg_breaker": "%s tripped after crashes. Update or inspect logs.",
   "setsec.comp_dlg_compat_api": "Oronix API v%d · Zero-network verified",

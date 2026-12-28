@@ -9,9 +9,7 @@ import today.honkai.oronix.S;
 
 /**
  * Minimal built-in preset and instance-name deduplication helper (pure JVM, zero Android deps).
- *
- * All full presets (KDE, GPU Benchmark, Creative, Dev, Vulkan AI, WPS Office, Box64 + Wine)
- * live in the official {@code oronix-packages} catalog ({@code presets-index.json}).
+ * Full presets come from the packages channel's {@code templates.json}.
  */
 public final class BuiltinTemplates {
     static final String ID_MINIMAL = "builtin_minimal";
@@ -29,7 +27,6 @@ public final class BuiltinTemplates {
         spec.name = I18n.t(S.tpl_builtin_minimal_name);
         spec.description = I18n.t(S.tpl_builtin_minimal_desc);
         spec.author = OFFICIAL_AUTHOR;
-        spec.builtin = true;
         spec.official = true;
         spec.sourceId = TemplateSourceLogic.OFFICIAL_SOURCE_ID;
         spec.sourceName = TemplateSourceLogic.OFFICIAL_SOURCE_NAME;

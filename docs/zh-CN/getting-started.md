@@ -25,21 +25,20 @@ Oronix 让你无需 Termux、`proot` 或虚拟机，就能在未 Root 的 Androi
 
 ### 官方一键预设
 
-官方预设由 [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages) 维护。Oronix 内置离线目录种子并附带**体量分级提示**（`轻量`、`中等`、`大型`），后台通过 HTTP `ETag` 自动刷新目录，并优先直通二进制缓存完成安装。你可以基于预设新建实例，也可以将其增量应用到已有实例而绝不卸载现有软件；依赖软件包的应用快捷方式与覆盖项会在软件安装成功后才写入，即使预检失败或取消安装也不会残留无法启动的损坏入口。
+官方预设来自经签名的 [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages) 频道，随频道一同更新。每个预设由一个预编译 store 路径加上实例设置与启动入口组成，直接从二进制缓存安装。你可以基于预设新建实例，也可以将其增量应用到已有实例而绝不卸载现有软件；依赖软件包的应用快捷方式与覆盖项会在软件安装成功后才写入，即使预检失败或取消安装也不会残留无法启动的损坏入口。
 
-| 预设 | 体量 | 包含内容 |
-| :--- | :--- | :--- |
-| **桌面入门套件（`preset-starter`）** | 轻量 | 全开源入门套件：Niri 桌面（`oronix-wm-niri`）、Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、`zenity` 原生 Linux 文件对话框、`htop`/`fastfetch`、Oronix 系统体检，以及一键 `vkcube` Vulkan 测试入口（默认开启 Zink）。 |
-| **Niri 卷轴桌面工作台（`preset-niri`）** | 轻量 | 轻量横向卷轴 Linux 桌面工作台：Niri 桌面（`oronix-wm-niri`）、Foot 原生 Wayland 终端、`zenity` 文件对话框与 `wl-clipboard`（默认开启 Zink）。 |
-| **KDE 文件管理完整套件**（KDE 桌面） | 中等 | Dolphin 文件管理器、`kdialog` 原生 Linux 文件对话框、默认 MIME 应用关联、缩略图/KIO 扩展插件与 Breeze 图标。 |
-| **GPU 性能基准演示** | 轻量 | `vkmark`、`glmark2`、`mesa-demos`、`vulkan-tools` 与 Oronix 系统体检（默认开启 Zink），附带 Vulkan/EGL 信息检测与 1080p 基准测试一键启动入口。 |
-| **Blender + Krita 创意套件** | 大型 | Blender、Krita 与 Breeze 图标（默认开启 Zink），并为手写笔与触控工作流预设横屏与手动唤起软键盘。 |
-| **VSCodium + Zed 开发工作站** | 大型 | VSCodium、Zed 编辑器、Git、`ripgrep`、`fd`、`foot` 终端与 `zenity` 原生文件对话框，预设非特权用户 `dev`、Zink 加速与浏览器/Electron 沙盒兼容。 |
-| **本地 Vulkan AI（`llama-cpp-vulkan`）** | 中等 | `llama.cpp`（Vulkan 后端）、`vulkan-tools` 与 `curl`（默认开启 Zink），附带一键 Vulkan AI 设备检测与 Llama.cpp WebUI 启动入口。 |
-| **WPS Office 办公套件**（WPS Office 365） | 大型 | WPS Office 365（来自内置 `qrzbing/nur-packages`，需确认启用非自由软件 `unfree`）与度量兼容 Office 字体（Carlito、Caladea、Liberation、DejaVu），预设非特权用户 `office` 与沙盒兼容。 |
-| **Windows 应用 (Box64 + Wine · 实验性)** | 大型 | 仅限 ARM64 的预设，包含 Box64、x86_64 Wine WoW64（Wayland 驱动）、DXVK、非特权用户 `wine`、Zink/Turnip 加速及 `.exe` / `winecfg` / 资源管理器 / DXVK 辅助工具。需配合高通 Adreno GPU 与 Turnip/Zink 使用（详见 [GPU 硬件加速](./gpu-acceleration.md#实验性-arm64-windows-应用box64--wine--dxvk)）。 |
-| **CLI 工作区（`preset-cli`）** | 轻量 | 基于 **`CLI` 托管底座**（无 Xwayland / 字体 / Mesa 图形开销）的轻量终端环境，包含 Git、`ripgrep`、`fd`、`jq`、`curl`、`htop`、`tmux` 与 `neovim`。 |
-| **极简默认** | 轻量 | 纯净的 Nix 运行底座（`Desktop` 或 `CLI`），不含额外软件——按需从软件包商店或终端自行安装。 |
+| 预设 | 包含内容 |
+| :--- | :--- |
+| **桌面入门套件（`preset-starter`）** | 全开源入门套件：Niri 桌面（`oronix-wm-niri`）、Kitty GPU 终端、PDF Arranger、GNOME 文本编辑器、`zenity` 原生 Linux 文件对话框、`htop`/`fastfetch`、Oronix 系统体检，以及一键 `vkcube` Vulkan 测试入口（默认开启 Zink）。 |
+| **Niri 卷轴桌面工作台（`preset-niri`）** | 轻量横向卷轴 Linux 桌面工作台：Niri 桌面（`oronix-wm-niri`）、Foot 原生 Wayland 终端、`zenity` 文件对话框与 `wl-clipboard`（默认开启 Zink）。 |
+| **KDE 文件管理完整套件**（KDE 桌面） | Dolphin 文件管理器、`kdialog` 原生 Linux 文件对话框、默认 MIME 应用关联、缩略图/KIO 扩展插件与 Breeze 图标。 |
+| **GPU 性能基准演示** | `vkmark`、`glmark2`、`mesa-demos`、`vulkan-tools` 与 Oronix 系统体检（默认开启 Zink），附带 Vulkan/EGL 信息检测与 1080p 基准测试一键启动入口。 |
+| **Blender + Krita 创意套件** | Blender、Krita 与 Breeze 图标（默认开启 Zink），并为手写笔与触控工作流预设横屏与手动唤起软键盘。 |
+| **VSCodium + Zed 开发工作站** | VSCodium、Zed 编辑器、Git、`ripgrep`、`fd`、`foot` 终端与 `zenity` 原生文件对话框，预设非特权用户 `dev`、Zink 加速与浏览器/Electron 沙盒兼容。 |
+| **本地 Vulkan AI（`llama-cpp-vulkan`）** | `llama.cpp`（Vulkan 后端）、`vulkan-tools` 与 `curl`（默认开启 Zink），附带一键 Vulkan AI 设备检测与 Llama.cpp WebUI 启动入口。 |
+| **Windows 应用 (Box64 + Wine · 实验性)** | 仅限 ARM64 的预设，包含 Box64、x86_64 Wine WoW64（Wayland 驱动）、DXVK、非特权用户 `wine`、Zink/Turnip 加速及 `.exe` / `winecfg` / 资源管理器 / DXVK 辅助工具。需配合高通 Adreno GPU 与 Turnip/Zink 使用（详见 [GPU 硬件加速](./gpu-acceleration.md#实验性-arm64-windows-应用box64--wine--dxvk)）。 |
+| **CLI 工作区（`preset-cli`）** | 基于 **`CLI` 托管底座**（无 Xwayland / 字体 / Mesa 图形开销）的轻量终端环境，包含 Git、`ripgrep`、`fd`、`jq`、`curl`、`htop`、`tmux` 与 `neovim`。 |
+| **极简默认** | 纯净的 Nix 运行底座（`Desktop` 或 `CLI`），不含额外软件——按需从软件包商店或终端自行安装。 |
 
 > [!TIP]
 > **自定义第三方预设源**：可在 **设置 → 软件源与模板源**（亦可直接从**预设与模板**顶栏按钮进入）中统一管理 Nix Flake 软件源以及最多 16 个 HTTPS / `github:owner/repo` 社区 `templates/index.json` 预设源。第三方预设与官方预设严格隔离：不会进入首页快速开始、无条件禁用本机编译（`--max-jobs 0`）、自动拦截高危环境变量，且每次应用前都会弹出**审查第三方预设**对话框（自定义启动入口与环境变量/参数默认不勾选）。
@@ -121,7 +120,7 @@ Oronix 使用统一、轻量且可读的便携 JSON 格式（`schemaVersion: 1`�
 
 打开 **设置 → 扩展与组件**（位于**组件、驱动与扩展**分组），可在一处统一管理可选官方扩展（**Oronix KeyBridge**、**Oronix UsbBridge**）以及核心组件（**GPU 驱动**、多实例**客体基础环境**、**应用兼容规则**与 **Oronix 主程序**自更新）：
 
-- **三级更新策略**（**设置 → 更新设置**）：轻量规则与目录表（经签名的 `oronix-gpu` / `oronix-mirrors` 目录、`presets-index.json`）按 12 小时冷却（默认仅 Wi-Fi）经 HTTP `ETag` 后台静默刷新；二进制组件（主程序、伴生插件、GPU 驱动、托管底座）仅被动检查元数据、绝不自动下载，仅对**已安装**组件显示可关闭首页弱提醒（并支持按版本**跳过**）；Nix 软件包商店始终保持手动更新。
+- **三级更新策略**（**设置 → 更新设置**）：轻量规则与目录表（经签名的 `oronix-gpu` / `oronix-mirrors` 目录）按 12 小时冷却（默认仅 Wi-Fi）经 HTTP `ETag` 后台静默刷新；二进制组件（主程序、伴生插件、GPU 驱动、托管底座）仅被动检查元数据、绝不自动下载，仅对**已安装**组件显示可关闭首页弱提醒（并支持按版本**跳过**）；Nix 软件包商店始终保持手动更新。
 - **应用内强校验 APK 安装器**：安装或升级官方伴生 APK 与 Oronix 主程序时，会强制校验官方 `Era-Nova`（及迁移期旧 `qrzbing`）HTTPS 地址、流式 SHA-256、精确包名、单调递增 `versionCode` 以及与当前运行 Oronix 主包完全一致的单一签名证书，全部通过后才交由 Android 系统安装器确认。
 
 ### 存储管理、SSH、终端与诊断报告
@@ -140,8 +139,8 @@ Oronix 使用统一、轻量且可读的便携 JSON 格式（`schemaVersion: 1`�
 | 仓库 | 用途 |
 | :--- | :--- |
 | [`Era-Nova/oronix-gpu`](https://github.com/Era-Nova/oronix-gpu) | 经 ECDSA P-256（`k1`/`k2`）签名的独立 GPU 驱动目录（`catalog/v2/index.json` + `.sig`、`rules-seed.json`）与 Oronix Driver Spec v1 驱动包（高通 Turnip、ARM Mali 通用 PanVK、华为麒麟 990 Mali-G76 `panvk/kirin990`），服务零 Nix `/run/oronix/gpu:ro` 客体包与 Android 宿主 ICD。 |
-| [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages) | Nix 签名的软件包频道：以预编译 store 路径提供 `core` 与托管式 `desktop`/`cli` 运行底座（在 `nix-ld/lib` 中提供 Option A WSI 共享库并预置 `patchelf`）。 |
-| [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages) | 旧版统一更新清单 `catalog/updates-v1.json`、预编译 `wm-niri`（`oronix-wm-niri`）、官方一键实例预设（含 `preset-niri` 与 `preset-cli`）、精选商店目录，以及零编译 Oronix 胶水包。 |
+| [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages) | Nix 签名的软件包频道：以预编译 store 路径提供 `core` 与托管式 `desktop`/`cli` 运行底座（在 `nix-ld/lib` 中提供 Option A WSI 共享库并预置 `patchelf`），以及官方预设（`templates.json`）与应用兼容规则（`compat.json`）。 |
+| [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages) | 旧版统一更新清单 `catalog/updates-v1.json`、预编译 `wm-niri`（`oronix-wm-niri`）、`preset-*` 预设包、精选商店目录，以及零编译 Oronix 胶水包。 |
 | [`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard) | 独立零网络、零权限 **Oronix KeyBridge** 伴生插件 APK（`today.honkai.oronix.keybridge`，Release 约 42 KB），经 Binder IPC v1 抢回被 OEM 拦截的实体键盘快捷键。 |
 | [`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge) | 独立零网络、零权限 **Oronix UsbBridge** 伴生插件 APK（`today.honkai.oronix.usbbridge`），内置静态 arm64 C11 Linux CLI 套件（`oronix-usb`、`oronix-usb-serial`、`oronix-usb-flash`，自动以只读方式挂载至 `/run/oronix/usb-tools:ro`），提供按实例隔离的 USB OTG 原生透传（`/dev/bus/usb` + 实时 `NETLINK_KOBJECT_UEVENT` 热插拔）与自动虚拟串口（`/dev/ttyACM*` / `/dev/ttyUSB*`，原生兼容 `pyserial`、`esptool`、`arduino-cli`、`minicom`），并配合主包 `/mnt/usb` 免重启可移动存储映射。 |
 | [`qrzbing/nur-packages`](https://github.com/qrzbing/nur-packages) | 内置 NUR Flake 软件源（含 WPS Office 365），附带预生成轻量索引与二进制缓存。 |

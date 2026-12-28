@@ -14,11 +14,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.R;
 import today.honkai.oronix.S;
@@ -52,19 +49,12 @@ public final class TemplatesActivity extends OronixActivity {
     }
 
     /** Public package-bridge helpers for unified {@link SourcesActivity}. */
-    public static String officialCatalogUrl() {
-        return TemplateLogic.CATALOG_URL;
-    }
-
     public static long templateSourceLastUpdatedAtMs(Context ctx, String sourceId) {
         return TemplateStore.sourceLastUpdatedAtMs(ctx, sourceId);
     }
 
     public static int templateSourcePresetCount(Context ctx, TemplateSourceLogic.TemplateSourceSpec src) {
-        if (ctx == null || src == null) return 0;
-        return src.isOfficial()
-            ? TemplateStore.listOfficialPresets(ctx).size()
-            : TemplateStore.listCustomSourcePresets(ctx, src).size();
+        return TemplateStore.listCustomSourcePresets(ctx, src).size();
     }
 
     public static TemplateStore.RefreshResult refreshTemplateSource(
@@ -98,9 +88,11 @@ public final class TemplatesActivity extends OronixActivity {
         sourcesBtn.setOnClickListener(v -> startActivity(new Intent(this, SourcesActivity.class)));
         page.rightActions.addView(sourcesBtn);
 
-        ImageView refreshBtn = UiKit.iconButton(this, p, R.drawable.ic_refresh, p.textPrimary, I18n.t(S.tpl_refresh_cd));
-        refreshBtn.setOnClickListener(v -> refreshCatalog());
-        page.rightActions.addView(refreshBtn);
+        if (!TemplateStore.listCustomSources(this).isEmpty()) {
+            ImageView refreshBtn = UiKit.iconButton(this, p, R.drawable.ic_refresh, p.textPrimary, I18n.t(S.tpl_refresh_cd));
+            refreshBtn.setOnClickListener(v -> refreshCustomSources());
+            page.rightActions.addView(refreshBtn);
+        }
 
         render();
     }
@@ -111,17 +103,10 @@ public final class TemplatesActivity extends OronixActivity {
     }
 
     private String catalogSubtitle() {
-        long updatedAt = TemplateStore.lastUpdatedAtMs(this);
         int customCount = TemplateStore.listCustomSources(this).size();
-        if (customCount > 0) {
-            String timePart = updatedAt > 0L ? formatTime(updatedAt) : I18n.t(S.tpl_subtitle_seed_short);
-            return I18n.p(S.tpl_subtitle_with_custom_one, S.tpl_subtitle_with_custom_other,
-                customCount, customCount, timePart);
-        }
-        if (updatedAt > 0L) {
-            return I18n.t(S.tpl_subtitle_updated, formatTime(updatedAt));
-        }
-        return I18n.t(S.tpl_subtitle_bundled);
+        return customCount > 0
+            ? I18n.p(S.tpl_subtitle_with_custom_one, S.tpl_subtitle_with_custom_other, customCount, customCount)
+            : I18n.t(S.tpl_subtitle_official);
     }
 
     private void render() {
@@ -227,7 +212,7 @@ public final class TemplatesActivity extends OronixActivity {
             metaRow.addView(UiKit.pill(this, I18n.t(S.tpl_badge_third_party_source, srcName),
                 p.amberSoft, p.amberText, 0, 22, 11f, 999f));
         }
-        int pkgN = spec.packages.size();
+        int pkgN = spec.packages.size() + (spec.channelPackage.isEmpty() ? 0 : 1);
         metaRow.addView(UiKit.pill(this, I18n.p(S.tpl_pkg_count_one, S.tpl_pkg_count_other, pkgN, pkgN),
             p.surfaceMuted, p.textSecondary, 0, 22, 11f, 999f), UiKit.lpWrap(this, 6, 0, 0, 0));
         if (!spec.systems.isEmpty()) {
@@ -261,9 +246,9 @@ public final class TemplatesActivity extends OronixActivity {
 
         /* Packages */
         addDetailBlock(body, I18n.t(S.tpl_sec_pkg_list), 12,
-            spec.packages.isEmpty() ? I18n.t(S.tpl_no_extra_pkgs) : formatPackageList(spec),
-            spec.packages.isEmpty() ? p.textTertiary : p.textPrimary,
-            !spec.packages.isEmpty());
+            pkgN == 0 ? I18n.t(S.tpl_no_extra_pkgs) : formatPackageList(spec),
+            pkgN == 0 ? p.textTertiary : p.textPrimary,
+            pkgN > 0);
 
         /* Portable settings */
         String settingsDesc = describeAllSettings(spec);
@@ -338,9 +323,9 @@ public final class TemplatesActivity extends OronixActivity {
 
     private static String formatPackageList(TemplateLogic.TemplateSpec spec) {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < spec.packages.size(); i++) {
-            TemplateLogic.TemplatePkg pkg = spec.packages.get(i);
-            if (i > 0) sb.append('\n');
+        if (!spec.channelPackage.isEmpty()) sb.append("• ").append(spec.channelPackage);
+        for (TemplateLogic.TemplatePkg pkg : spec.packages) {
+            if (sb.length() > 0) sb.append('\n');
             sb.append("• ").append(pkg.sourceId).append('#').append(pkg.attr);
             if (pkg.allowUnfree) sb.append(" [unfree]");
             if (pkg.systems.size() == 1) sb.append(" [").append(pkg.systems.get(0)).append(']');
@@ -395,27 +380,8 @@ public final class TemplatesActivity extends OronixActivity {
             null, null);
     }
 
-    private void refreshCatalog() {
-        List<TemplateSourceLogic.TemplateSourceSpec> customSources = TemplateStore.listCustomSources(this);
+    private void refreshCustomSources() {
         Context app = getApplicationContext();
-        if (customSources.isEmpty()) {
-            AsyncActionRunner.runWithProgress(this, p, I18n.t(S.tpl_refreshing_title),
-                I18n.t(S.tpl_refreshing_msg), true, I18n.t(S.tpl_refresh_failed),
-                (cancel, progress) -> {
-                    TemplateStore.RefreshResult res = TemplateStore.refreshCatalog(app, cancel);
-                    UpdateHubStore.refreshSnapshotAsync(app);
-                    return res;
-                },
-                res -> {
-                    render();
-                    Toast.makeText(this, res.notModified
-                        ? I18n.t(S.tpl_refresh_up_to_date)
-                        : I18n.t(S.tpl_refresh_updated, res.count), Toast.LENGTH_SHORT).show();
-                },
-                null, null);
-            return;
-        }
-
         AsyncActionRunner.runWithProgress(this, p, I18n.t(S.tpl_refreshing_title),
             I18n.t(S.tpl_refreshing_msg), true, I18n.t(S.tpl_refresh_failed),
             (cancel, progress) -> {
@@ -461,9 +427,5 @@ public final class TemplatesActivity extends OronixActivity {
         String portable = TemplateApplyHelper.describePortableSettings(spec);
         if (!portable.isEmpty()) parts.add(portable);
         return String.join(" · ", parts);
-    }
-
-    private static String formatTime(long ms) {
-        return new SimpleDateFormat("MM-dd HH:mm", Locale.US).format(new Date(ms));
     }
 }

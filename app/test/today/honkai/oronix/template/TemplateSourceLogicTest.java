@@ -25,14 +25,6 @@ public final class TemplateSourceLogicTest {
         check(i18nDir.isDirectory(), "compiled i18n assets directory exists");
         I18n.initFromDirectory(i18nDir, I18n.TAG_EN, Locale.US);
 
-        /* 1. Built-in official source model */
-        TemplateSourceLogic.TemplateSourceSpec official = TemplateSourceLogic.officialSource();
-        check(official.isOfficial() && official.builtin && !official.isValidCustom()
-            && TemplateSourceLogic.OFFICIAL_SOURCE_ID.equals(official.id)
-            && TemplateSourceLogic.OFFICIAL_SOURCE_NAME.equals(official.name)
-            && TemplateLogic.CATALOG_URL.equals(official.url),
-            "officialSource contract");
-
         /* 2. Custom source ID validation & allocation */
         check(TemplateSourceLogic.isValidCustomSourceId("community"), "valid simple slug");
         check(TemplateSourceLogic.isValidCustomSourceId("a"), "1-char slug valid");
@@ -59,13 +51,13 @@ public final class TemplateSourceLogicTest {
             "sanitizeCustomSourceId rejects reserved minimal");
 
         List<TemplateSourceLogic.TemplateSourceSpec> existing = new ArrayList<>();
-        existing.add(new TemplateSourceLogic.TemplateSourceSpec("alice-presets", "Alice", "github:alice/presets", false));
+        existing.add(new TemplateSourceLogic.TemplateSourceSpec("alice-presets", "Alice", "github:alice/presets"));
         String alloc2 = TemplateSourceLogic.allocateCustomSourceId("Alice Presets", "https://example.com/a.json", existing);
         check("alice-presets-2".equals(alloc2), "allocateCustomSourceId deduplicates colliding slug");
         String allocFallback = TemplateSourceLogic.allocateCustomSourceId("!!!", "github:bob/nix-templates", existing);
         check("bob-nix-templates".equals(allocFallback), "allocateCustomSourceId falls back to derived URL name");
         String longName = "abcdefghijklmnopqrstuvwxyz0123456789abcd";
-        existing.add(new TemplateSourceLogic.TemplateSourceSpec(longName, "Long", "https://example.com/long.json", false));
+        existing.add(new TemplateSourceLogic.TemplateSourceSpec(longName, "Long", "https://example.com/long.json"));
         String allocLong = TemplateSourceLogic.allocateCustomSourceId(longName, "https://example.com/long2.json", existing);
         check(TemplateSourceLogic.isValidCustomSourceId(allocLong) && allocLong.endsWith("-2")
             && allocLong.length() <= TemplateSourceLogic.MAX_SOURCE_ID_LEN,
@@ -188,22 +180,20 @@ public final class TemplateSourceLogicTest {
 
         /* 6. Pure-JVM custom sources JSON serialization & parsing round-trip */
         List<TemplateSourceLogic.TemplateSourceSpec> toSave = Arrays.asList(
-            TemplateSourceLogic.officialSource(), /* must be skipped */
-            new TemplateSourceLogic.TemplateSourceSpec("community", "Alice's \"Pack\" \\ 中文", "github:alice/presets", false),
-            new TemplateSourceLogic.TemplateSourceSpec("bob_repo", "Bob Catalog", "https://presets.bob.example/index.json", false),
-            new TemplateSourceLogic.TemplateSourceSpec("community", "Duplicate ID", "https://dup.example/index.json", false),
-            new TemplateSourceLogic.TemplateSourceSpec("bad_http", "HTTP Bad", "http://evil.example/index.json", false),
-            new TemplateSourceLogic.TemplateSourceSpec("bad_loop", "Loopback", "https://127.0.0.1/index.json", false)
+            new TemplateSourceLogic.TemplateSourceSpec("community", "Alice's \"Pack\" \\ 中文", "github:alice/presets"),
+            new TemplateSourceLogic.TemplateSourceSpec("bob_repo", "Bob Catalog", "https://presets.bob.example/index.json"),
+            new TemplateSourceLogic.TemplateSourceSpec("community", "Duplicate ID", "https://dup.example/index.json"),
+            new TemplateSourceLogic.TemplateSourceSpec("bad_http", "HTTP Bad", "http://evil.example/index.json"),
+            new TemplateSourceLogic.TemplateSourceSpec("bad_loop", "Loopback", "https://127.0.0.1/index.json")
         );
         String serialized = TemplateSourceLogic.serializeCustomSourcesJson(toSave);
         check(!serialized.contains("oronix-packages") && !serialized.contains("evil.example") && !serialized.contains("127.0.0.1"),
-            "serializeCustomSourcesJson omits builtin and invalid custom sources");
+            "serializeCustomSourcesJson omits invalid custom sources");
         List<TemplateSourceLogic.TemplateSourceSpec> parsed = TemplateSourceLogic.parseCustomSourcesJson(serialized);
         check(parsed.size() == 2, "round-trip keeps exactly 2 valid custom sources");
         check("community".equals(parsed.get(0).id)
             && "Alice's \"Pack\" \\ 中文".equals(parsed.get(0).name)
-            && "https://raw.githubusercontent.com/alice/presets/main/templates/index.json".equals(parsed.get(0).url)
-            && !parsed.get(0).builtin,
+            && "https://raw.githubusercontent.com/alice/presets/main/templates/index.json".equals(parsed.get(0).url),
             "round-trip preserves quotes, backslashes, UTF-8, and normalized GitHub URL");
         check("bob_repo".equals(parsed.get(1).id)
             && "Bob Catalog".equals(parsed.get(1).name)
@@ -214,7 +204,7 @@ public final class TemplateSourceLogicTest {
         List<TemplateSourceLogic.TemplateSourceSpec> overflow = new ArrayList<>();
         for (int i = 0; i < TemplateSourceLogic.MAX_CUSTOM_SOURCES + 5; i++) {
             overflow.add(new TemplateSourceLogic.TemplateSourceSpec(
-                "src-" + i, "Source " + i, "https://src" + i + ".example.com/index.json", false));
+                "src-" + i, "Source " + i, "https://src" + i + ".example.com/index.json"));
         }
         String overflowJson = TemplateSourceLogic.serializeCustomSourcesJson(overflow);
         List<TemplateSourceLogic.TemplateSourceSpec> capped = TemplateSourceLogic.parseCustomSourcesJson(overflowJson);
@@ -232,7 +222,7 @@ public final class TemplateSourceLogicTest {
 
         /* 7. Third-party risk inspection (PresetRiskSummary) */
         TemplateSourceLogic.TemplateSourceSpec communitySrc = new TemplateSourceLogic.TemplateSourceSpec(
-            "community", "Community Pack", "github:alice/presets", false);
+            "community", "Community Pack", "github:alice/presets");
         String cleanJson = "{\n"
             + "  \"schemaVersion\": 1,\n"
             + "  \"presets\": [{\n"

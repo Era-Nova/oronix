@@ -134,7 +134,6 @@ public final class ConfigBundleLogicTest {
         check(!json.contains("127.0.0.1:7890"), "share JSON strips proxy");
         check(!json.contains("/mnt/sdcard"), "share JSON strips binds");
         check(!json.contains("/opt/custom/icd.json"), "share JSON strips vkIcd");
-        check(!json.contains("allowLocalBuild"), "share JSON never emits allowLocalBuild");
 
         ConfigBundleLogic.ConfigBundle parsed = ConfigBundleLogic.parseJson(json, false);
         check(parsed.isInstance() && !parsed.isBackup() && !parsed.legacyRawPreset, "parsed kind is instance");
@@ -363,9 +362,9 @@ public final class ConfigBundleLogicTest {
             + "  \"kind\": \"instance\",\n"
             + "  \"name\": \"Untrusted\",\n"
             + "  \"packages\": [\n"
-            + "    { \"sourceId\": \"nixos-unstable\", \"attr\": \"firefox\", \"allowLocalBuild\": true },\n"
-            + "    { \"sourceId\": \"oronix-packages\", \"attr\": \"untrusted-pkg\", \"allowLocalBuild\": true },\n"
-            + "    { \"sourceId\": \"oronix-packages\", \"attr\": \"preset-starter\", \"allowLocalBuild\": false }\n"
+            + "    { \"sourceId\": \"nixos-unstable\", \"attr\": \"firefox\" },\n"
+            + "    { \"sourceId\": \"oronix-packages\", \"attr\": \"untrusted-pkg\" },\n"
+            + "    { \"sourceId\": \"oronix-packages\", \"attr\": \"preset-starter\" }\n"
             + "  ],\n"
             + "  \"instance\": {\n"
             + "    \"username\": \"root\",\n"
@@ -401,19 +400,14 @@ public final class ConfigBundleLogicTest {
         check(joinedBlocked.contains("LD_PRELOAD") && joinedBlocked.contains("PATH")
             && joinedBlocked.contains("ORONIX_INTERNAL") && joinedBlocked.contains("LD_LIBRARY_PATH")
             && joinedBlocked.contains("BASH_ENV") && joinedBlocked.contains("HTTP_PROXY")
-            && joinedBlocked.contains("VK_DRIVER_FILES")
-            && joinedBlocked.contains("allowLocalBuild=true"),
-            "all dangerous env keys and untrusted allowLocalBuild recorded in blockedWarnings: " + joinedBlocked);
+            && joinedBlocked.contains("VK_DRIVER_FILES"),
+            "all dangerous env keys recorded in blockedWarnings: " + joinedBlocked);
 
         ConfigBundleLogic.ImportOptions allOn = ConfigBundleLogic.ImportOptions.defaultFor(parsed);
         allOn.allowCustomApps = true;
         allOn.allowExtraEnvAndArgs = true;
         TemplateLogic.TemplateSpec spec = ConfigBundleLogic.toTemplateSpec(ib, allOn, null);
         check(spec.packages.size() == 3, "3 builtin packages converted");
-        check(!spec.packages.get(0).allowLocalBuild, "nixos-unstable#firefox never gets allowLocalBuild");
-        check(!spec.packages.get(1).allowLocalBuild, "oronix-packages#untrusted-pkg never gets allowLocalBuild");
-        check(spec.packages.get(2).allowLocalBuild,
-            "verified official glue oronix-packages#preset-starter gets allowLocalBuild");
         check("SAFE_VAR=ok".equals(spec.extraEnv), "even with allowExtraEnvAndArgs=true, blocked keys stay stripped");
     }
 
@@ -608,7 +602,7 @@ public final class ConfigBundleLogicTest {
         b.kind = ConfigBundleLogic.KIND_BACKUP;
         b.globalSettings.customTemplateSources.add(
             new TemplateSourceLogic.TemplateSourceSpec(
-                "community-hub", "Community Hub", "https://example.com/templates/index.json", false));
+                "community-hub", "Community Hub", "https://example.com/templates/index.json"));
         ConfigBundleLogic.InstanceBundle ib = new ConfigBundleLogic.InstanceBundle();
         ib.name = "CustomPkgBox";
         ib.packages.add(new TemplateLogic.TemplatePkg("oronix-packages", "box64-wine", false));
@@ -629,25 +623,20 @@ public final class ConfigBundleLogicTest {
         }
         check(foundTplRisk, "customTemplateSources listed in sensitive networkAndSources report");
 
-        /* 2. toTemplateSpec keeps official=false (no green-light auto-install), allows verified glue, and gates custom Nix sources */
+        /* 2. toTemplateSpec keeps official=false and gates custom Nix sources */
         ConfigBundleLogic.ImportOptions optsOff = new ConfigBundleLogic.ImportOptions();
         TemplateLogic.TemplateSpec specOff = ConfigBundleLogic.toTemplateSpec(
             parsed.instances.get(0), optsOff, Collections.singleton("my-flake"));
-        check(!specOff.official && specOff.allowVerifiedOronixGlue,
-            "config-import spec sets official=false and allowVerifiedOronixGlue=true");
-        check(!TemplateLogic.isGreenLightAutoInstall(specOff.official, true, 1, 1, 0, 0, 0, 0, false),
-            "config-import spec never qualifies for green-light auto-install");
-        check(specOff.packages.size() == 1 && "box64-wine".equals(specOff.packages.get(0).attr)
-            && specOff.packages.get(0).allowLocalBuild,
-            "without allowNetworkAndSources, only builtin pkgs kept & trusted oronix glue preserved");
+        check(!specOff.official, "config-import spec sets official=false");
+        check(specOff.packages.size() == 1 && "box64-wine".equals(specOff.packages.get(0).attr),
+            "without allowNetworkAndSources, only builtin pkgs kept");
 
         ConfigBundleLogic.ImportOptions optsOn = new ConfigBundleLogic.ImportOptions();
         optsOn.allowNetworkAndSources = true;
         TemplateLogic.TemplateSpec specOn = ConfigBundleLogic.toTemplateSpec(
             parsed.instances.get(0), optsOn, Collections.singleton("my-flake"));
-        check(specOn.packages.size() == 2 && "my-flake".equals(specOn.packages.get(1).sourceId)
-            && !specOn.packages.get(1).allowLocalBuild,
-            "with allowNetworkAndSources, known custom Nix source package restored with allowLocalBuild=false");
+        check(specOn.packages.size() == 2 && "my-flake".equals(specOn.packages.get(1).sourceId),
+            "with allowNetworkAndSources, known custom Nix source package restored");
     }
 
     private static void testUpdatePrefsRoundTripAndLegacyCompat() throws Exception {

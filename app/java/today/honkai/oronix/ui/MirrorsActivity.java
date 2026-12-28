@@ -98,7 +98,7 @@ public final class MirrorsActivity extends OronixActivity {
             PrefsStore.githubMirrorSummaryLabel(this, proxy));
         String sourcesSub = I18n.t(S.mirror_related_sources_sub,
             NixStoreRepo.allSources(this).size(),
-            TemplateStore.listSources(this).size());
+            TemplateStore.listCustomSources(this).size());
 
         form.section(I18n.t(S.mirror_catalog_sec), 4, card -> {
                 LinearLayout refreshBtn = UiKit.compactTonalButton(this, I18n.t(S.common_refresh), 0,

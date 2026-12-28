@@ -881,6 +881,62 @@ public final class NixStoreRepo {
         }
     }
 
+    /**
+     * Installs a store path a channel lists, substituting it from the configured caches, and records it as
+     * {@code attr} of {@code sourceId}; an earlier install of the same item is replaced in place.
+     */
+    public static NixStoreLogic.InstalledPkg installChannelPath(Context ctx, Instance inst, String sourceId,
+                                                                 String attr, String storePath, String version,
+                                                                 HttpClient.CancelToken cancel,
+                                                                 Consumer<String> onStatus) throws IOException {
+        SharedNixStore.ensureSharedNix(ctx);
+        FlakeAssetSync.syncRuntimeConfig(ctx, inst);
+        String safeId = SharedNixStore.safeNixId(inst.id);
+        File rootfs = inst.rootfsDir();
+        synchronized (SharedNixStore.NIX_LOCK) {
+            SharedNixStore.enterNixLock();
+            try {
+                if (cancel != null) cancel.check();
+                SharedNixStore.syncInstanceNixLinks(ctx, inst);
+                Map<String, NixStoreLogic.ProfileElem> before = readManifest(rootfs, safeId);
+                List<NixStoreLogic.InstalledPkg> mergedBefore = NixStoreLogic.mergeInstalled(readInstalled(inst), before);
+                NixStoreLogic.InstalledPkg prev = findExistingPkg(mergedBefore, sourceId, attr);
+                String replaceKey = prev != null ? prev.profileKey : "";
+                Integer effPriority = resolveEffectivePriority(null, before, replaceKey);
+                status(onStatus, I18n.t(S.repo_stage_cache_dl_install));
+                GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, inst.effectiveProxy(ctx),
+                    NixStoreLogic.buildInstallStorePathCmd(safeId, storePath, replaceKey, effPriority),
+                    MAX_CMD_BYTES, cancel, onStatus);
+                if (r.exitCode != 0) {
+                    NixCommonLogic.ProfileConflict conflict = NixCommonLogic.parseProfileConflict(r.output);
+                    if (conflict != null) {
+                        throw buildConflictException(ctx, inst, r, conflict, before, mergedBefore, replaceKey);
+                    }
+                    throw GuestCommandRunner.guestCommandFailed(ctx, "nix", inst.id, r,
+                        NixStoreLogic.extractError(r.exitCode, r.output));
+                }
+                Map<String, NixStoreLogic.ProfileElem> after = readManifest(rootfs, safeId);
+                List<String> paths = Collections.singletonList(storePath);
+                String profileKey = findProfileKey(before.keySet(), after, paths, replaceKey);
+                NixStoreLogic.ProfileElem elem = after.get(profileKey);
+                List<String> desktopKeys = scanDesktopKeys(rootfs,
+                    elem != null && !elem.storePaths.isEmpty() ? elem.storePaths : paths);
+                int livePriority = elem != null ? elem.priority
+                    : (effPriority != null ? NixCommonLogic.clampProfilePriority(effPriority) : NixStoreLogic.DEFAULT_PROFILE_PRIORITY);
+                NixStoreLogic.InstalledPkg entry = new NixStoreLogic.InstalledPkg(
+                    sourceId, attr, "", storePath, desktopKeys, profileKey, version, "", "", false,
+                    NixStoreLogic.pushPkgHistory(prev, storePath, System.currentTimeMillis()),
+                    "", "", livePriority);
+                upsertInstalledEntry(inst, entry, replaceKey);
+                FlakeAssetSync.syncRuntimeConfig(ctx, inst);
+                AppCatalog.invalidate(inst.id);
+                return entry;
+            } finally {
+                SharedNixStore.exitNixLock();
+            }
+        }
+    }
+
     public static NixStoreLogic.InstalledPkg restoreLocalPackage(Context ctx, Instance inst,
                                                           NixStoreLogic.InstalledPkg current,
                                                           NixStoreLogic.PkgVersion target,

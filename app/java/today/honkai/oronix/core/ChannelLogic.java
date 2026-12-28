@@ -50,6 +50,11 @@ public final class ChannelLogic {
         public String profilePath() {
             return PROFILES_DIR + "/" + name;
         }
+
+        /** Source id of packages installed from this channel; the colon keeps it apart from flake source ids. */
+        public String sourceId() {
+            return "channel:" + name;
+        }
     }
 
     public static final Spec PACKAGES = new Spec("packages", "Era-Nova/oronix-channel-packages",

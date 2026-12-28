@@ -791,21 +791,10 @@ public final class MainActivity extends OronixActivity {
         topRow.addView(UiKit.chevron(this, p));
         card.addView(topRow, UiKit.lpMatchWrap(this, 0, 0));
 
-        String tierLabel = TemplateLogic.formatSizeTierLabel(spec.sizeTier);
-        if (recommended || !tierLabel.isEmpty()) {
+        if (recommended) {
             LinearLayout badges = UiKit.buttonRow(this);
-            if (recommended) {
-                badges.addView(UiKit.pill(this, I18n.t(S.main_quickstart_recommended),
-                    p.accentSoft, p.accentText, 0, 22, 11f, 999f));
-            }
-            if (!tierLabel.isEmpty()) {
-                boolean isLight = TemplateLogic.SIZE_TIER_LIGHT.equals(spec.sizeTier);
-                badges.addView(UiKit.pill(this, tierLabel,
-                    isLight ? p.greenPill : p.surfaceMuted,
-                    isLight ? p.greenPillText : p.textSecondary,
-                    0, 22, 11f, 999f),
-                    UiKit.lpWrap(this, recommended ? 6 : 0, 0, 0, 0));
-            }
+            badges.addView(UiKit.pill(this, I18n.t(S.main_quickstart_recommended),
+                p.accentSoft, p.accentText, 0, 22, 11f, 999f));
             card.addView(badges, UiKit.lpMatchWrap(this, 6, 0));
         }
 

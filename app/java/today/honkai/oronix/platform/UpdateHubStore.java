@@ -48,7 +48,6 @@ import today.honkai.oronix.gpu.GuestGpuStore;
 import today.honkai.oronix.gpu.TurnipLogic;
 import today.honkai.oronix.gpu.TurnipRepo;
 import today.honkai.oronix.gpu.TurnipStore;
-import today.honkai.oronix.template.TemplateStore;
 
 /**
  * Unified Components & Updates Hub storage, local snapshot aggregator, passive throttled
@@ -72,7 +71,6 @@ public final class UpdateHubStore {
     public static final String STAGE_MIRRORS_CATALOG = "mirrors_catalog";
     public static final String STAGE_CHANNEL = "channel";
     public static final String STAGE_GPU_CATALOG = "gpu_catalog";
-    public static final String STAGE_PRESETS = "presets";
 
     private static final Object MANIFEST_LOCK = new Object();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -952,9 +950,6 @@ public final class UpdateHubStore {
                     }
                 } catch (Throwable ignored) {}
                 try {
-                    TemplateStore.refreshCatalog(app, null);
-                } catch (Throwable ignored) {}
-                try {
                     SharedNixStore.channel(app, ChannelLogic.PACKAGES).refreshPointer(null);
                 } catch (Throwable ignored) {}
 
@@ -1162,29 +1157,6 @@ public final class UpdateHubStore {
                         String msg = safeErr(t);
                         errors.put(STAGE_GPU_CATALOG, msg);
                         failureSummaries.add("oronix-gpu catalog: " + msg);
-                    }
-                }
-            }
-        }
-
-        /* 4. Official presets index */
-        if (!cancelled) {
-            if (isCancelled(cancel)) {
-                cancelled = true;
-            } else {
-                notifyStage(onStage, STAGE_PRESETS);
-                try {
-                    TemplateStore.RefreshResult tr = TemplateStore.refreshCatalog(app, cancel);
-                    if (tr != null && !tr.notModified) anyUpdated = true;
-                } catch (HttpClient.CancelledException ce) {
-                    cancelled = true;
-                } catch (Throwable t) {
-                    if (isCancelled(cancel)) {
-                        cancelled = true;
-                    } else {
-                        String msg = safeErr(t);
-                        errors.put(STAGE_PRESETS, msg);
-                        failureSummaries.add("presets-index.json: " + msg);
                     }
                 }
             }

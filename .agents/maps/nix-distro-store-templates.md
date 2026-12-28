@@ -41,9 +41,9 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 ## Presets and migration
 
 - Cap custom catalogs at 16, cache per source under `<filesDir>/template-sources` and namespace IDs as `<sourceId>:<rawId>`. Require HTTPS, reject userinfo and SSRF. Reserve defaults and quick start for official sources.
-- Third-party presets disable local builds and automatic installation. Require review with custom apps, extra env and arguments unchecked. Defer app customization until package preflight succeeds to prevent broken launchers. Migrate `vkcube-wayland` to `vkcube --wsi wayland` only for official presets and existing instance data.
+- Official presets come from the packages channel's `templates.json`: one store path installed under `channel:packages`, plus settings and `builtin:` launchers. Third-party presets never build locally and require review with custom apps, extra env and arguments unchecked. Defer app customization until the install succeeds to prevent broken launchers. Migrate `vkcube-wayland` to `vkcube --wsi wayland` only in existing instance data.
 - Schema v1 `instance` shares strip proxy, binds, Vulkan ICD and secrets. `backup` normalizes pinned GPU to default and retains Mesa. Exclude GitHub tokens, privacy settings, driver breakers, rootfs paths, Nix blobs and home files.
-- Allow SAF, HTTPS/GitHub Raw with mirror failover and SSRF checks, or one sync target. Preview sensitive fields expanded verbatim and unchecked, including apps, env, arguments, network/sources, host binds and ICD. Never overwrite a rootfs. Apply as unofficial, allowing only verified Oronix glue.
+- Allow SAF, HTTPS/GitHub Raw with mirror failover and SSRF checks, or one sync target. Preview sensitive fields expanded verbatim and unchecked, including apps, env, arguments, network/sources, host binds and ICD. Never overwrite a rootfs. Apply as unofficial.
 
 ## Known Debt (Do Not Imitate)
 

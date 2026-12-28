@@ -45,26 +45,16 @@ public final class TemplateSourceLogic {
         public final String id;
         public final String name;
         public final String url;
-        public final boolean builtin;
 
-        public TemplateSourceSpec(String id, String name, String url, boolean builtin) {
+        public TemplateSourceSpec(String id, String name, String url) {
             this.id = id != null ? id.trim() : "";
             this.name = sanitizeSourceName(name, this.id);
-            this.url = builtin ? (url != null ? url.trim() : "") : normalizeCatalogUrl(url);
-            this.builtin = builtin;
-        }
-
-        public boolean isOfficial() {
-            return builtin && OFFICIAL_SOURCE_ID.equals(id);
+            this.url = normalizeCatalogUrl(url);
         }
 
         public boolean isValidCustom() {
-            return !builtin && isValidCustomSourceId(id) && !name.isEmpty() && !url.isEmpty();
+            return isValidCustomSourceId(id) && !name.isEmpty() && !url.isEmpty();
         }
-    }
-
-    public static TemplateSourceSpec officialSource() {
-        return new TemplateSourceSpec(OFFICIAL_SOURCE_ID, OFFICIAL_SOURCE_NAME, TemplateLogic.CATALOG_URL, true);
     }
 
     /* ======================== SOURCE ID & NAME VALIDATION ======================== */
@@ -492,7 +482,7 @@ public final class TemplateSourceLogic {
                         else js.skipValue(0);
                         if (!js.tryConsume(',')) { js.expect('}'); break; }
                     }
-                    TemplateSourceSpec spec = new TemplateSourceSpec(id, name, url, false);
+                    TemplateSourceSpec spec = new TemplateSourceSpec(id, name, url);
                     if (spec.isValidCustom() && seenIds.add(spec.id) && seenUrls.add(spec.url)) {
                         out.add(spec);
                     }

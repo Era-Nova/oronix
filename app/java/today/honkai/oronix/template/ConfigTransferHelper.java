@@ -465,7 +465,7 @@ public final class ConfigTransferHelper {
         scopeTv.setPadding(0, UiKit.dp(act, 4), 0, 0);
         body.addView(scopeTv);
 
-        /* 2. Hard-blocked warnings (dangerous env keys / ignored allowLocalBuild) */
+        /* 2. Hard-blocked warnings (dangerous env keys) */
         if (report.hasBlockedWarnings()) {
             LinearLayout blkBox = new LinearLayout(act);
             blkBox.setOrientation(LinearLayout.VERTICAL);

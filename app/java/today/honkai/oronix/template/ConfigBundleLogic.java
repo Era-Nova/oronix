@@ -1021,7 +1021,7 @@ public final class ConfigBundleLogic {
                 }
             } else if ("packages".equals(k) && js.peekNonWs() == '[') {
                 hasStandaloneFields = true;
-                readPackages(js, topInstance.packages, topInstance.effectiveDisplayName(), bundle.blockedWarnings);
+                readPackages(js, topInstance.packages);
             } else if ("instance".equals(k) && js.peekNonWs() == '{') {
                 hasStandaloneFields = true;
                 readInstanceFields(js, topInstance, false, bundle.blockedWarnings);
@@ -1031,7 +1031,7 @@ public final class ConfigBundleLogic {
                     null, topInstance.effectiveDisplayName() + ".appOverrides", bundle.blockedWarnings);
             } else if ("customApps".equals(k) && js.peekNonWs() == '[') {
                 hasStandaloneFields = true;
-                TemplateLogic.readCustomApps(js, topInstance.customApps, MAX_CUSTOM_APPS, 1024, false);
+                TemplateLogic.readCustomApps(js, topInstance.customApps, MAX_CUSTOM_APPS, 1024);
             } else {
                 js.skipValue(0);
             }
@@ -1342,9 +1342,8 @@ public final class ConfigBundleLogic {
                     else js.skipValue(0);
                     if (!js.tryConsume(',')) { js.expect('}'); break; }
                 }
-                TemplateSourceLogic.TemplateSourceSpec ts = new TemplateSourceLogic.TemplateSourceSpec(id, name, url, false);
-                if (ts.isValidCustom() && !TemplateLogic.CATALOG_URL.equals(ts.url)
-                        && seenIds.add(ts.id) && seenUrls.add(ts.url)) {
+                TemplateSourceLogic.TemplateSourceSpec ts = new TemplateSourceLogic.TemplateSourceSpec(id, name, url);
+                if (ts.isValidCustom() && seenIds.add(ts.id) && seenUrls.add(ts.url)) {
                     out.add(ts);
                 }
             } else {
@@ -1387,14 +1386,14 @@ public final class ConfigBundleLogic {
                 String ggm = GuestConfigLogic.normalizeBundleGuestGpuMode(js.readString());
                 if (!ggm.isEmpty()) ib.guestGpuMode = ggm;
             } else if ("packages".equals(k) && js.peekNonWs() == '[') {
-                readPackages(js, ib.packages, ib.effectiveDisplayName(), blocked);
+                readPackages(js, ib.packages);
             } else if ("instance".equals(k) && js.peekNonWs() == '{') {
                 readInstanceFields(js, ib, allowSensitiveInstFields, blocked);
             } else if ("appOverrides".equals(k) && js.peekNonWs() == '{') {
                 TemplateLogic.readAppOverrides(js, ib.appOverrides, MAX_OVERRIDES, false, 1024,
                     null, ib.effectiveDisplayName() + ".appOverrides", blocked);
             } else if ("customApps".equals(k) && js.peekNonWs() == '[') {
-                TemplateLogic.readCustomApps(js, ib.customApps, MAX_CUSTOM_APPS, 1024, false);
+                TemplateLogic.readCustomApps(js, ib.customApps, MAX_CUSTOM_APPS, 1024);
             } else {
                 js.skipValue(0);
             }
@@ -1464,8 +1463,7 @@ public final class ConfigBundleLogic {
         }
     }
 
-    private static void readPackages(JsonStream js, List<TemplateLogic.TemplatePkg> out,
-                                     String instLabel, List<String> blocked) throws IOException {
+    private static void readPackages(JsonStream js, List<TemplateLogic.TemplatePkg> out) throws IOException {
         js.expect('[');
         Set<String> seen = new HashSet<>();
         while (!js.tryConsume(']')) {
@@ -1474,7 +1472,6 @@ public final class ConfigBundleLogic {
                 String sid = NixStoreLogic.DEFAULT_SOURCE_ID;
                 String attr = "";
                 boolean unfree = false;
-                boolean jsonRequestedLocalBuild = false;
                 while (!js.tryConsume('}')) {
                     String k = js.readString();
                     js.expect(':');
@@ -1485,22 +1482,12 @@ public final class ConfigBundleLogic {
                         attr = js.readString();
                     } else if ("allowUnfree".equals(k)) {
                         unfree = js.readBooleanOrSkip();
-                    } else if ("allowLocalBuild".equals(k)) {
-                        jsonRequestedLocalBuild = js.readBooleanOrSkip();
                     } else {
                         js.skipValue(0);
                     }
                     if (!js.tryConsume(',')) { js.expect('}'); break; }
                 }
                 TemplateLogic.TemplatePkg pkg = new TemplateLogic.TemplatePkg(sid, attr, unfree);
-                if (jsonRequestedLocalBuild) {
-                    boolean trusted = NixStoreLogic.ORONIX_PACKAGES_SOURCE_ID.equals(pkg.sourceId)
-                        && NixStoreLogic.isTrustedOronixGlueAttr(pkg.attr);
-                    if (!trusted && blocked != null) {
-                        String pkgName = !pkg.attr.isEmpty() ? pkg.attr : "(unknown)";
-                        blocked.add(instLabel + ".packages[" + pkgName + "]: allowLocalBuild=true (ignored)");
-                    }
-                }
                 if (pkg.isValid() && seen.add(pkg.sourceId + "#" + pkg.attr)) {
                     out.add(pkg);
                 }
@@ -1623,15 +1610,12 @@ public final class ConfigBundleLogic {
     /**
      * Converts an {@link InstanceBundle} into a {@link TemplateLogic.TemplateSpec} ready for
      * {@link TemplateApplyHelper#applyWithResult}, respecting the user's {@link ImportOptions}.
-     * Always re-applies {@link GuestConfigLogic#filterSafeExtraEnv} and never trusts JSON
-     * {@code allowLocalBuild} flags (only official {@code oronix-packages} glue attrs qualify).
+     * Always re-applies {@link GuestConfigLogic#filterSafeExtraEnv}.
      */
     public static TemplateLogic.TemplateSpec toTemplateSpec(InstanceBundle ib, ImportOptions opts,
                                                             Set<String> knownCustomSourceIds) {
         TemplateLogic.TemplateSpec spec = new TemplateLogic.TemplateSpec();
         spec.official = false;
-        spec.builtin = false;
-        spec.allowVerifiedOronixGlue = true;
         if (ib == null) return spec;
 
         boolean allowCustomApps = opts != null && opts.allowCustomApps;
@@ -1661,12 +1645,7 @@ public final class ConfigBundleLogic {
             boolean allowCustom = !isBuiltin && allowCustomSources && knownCustomSourceIds.contains(p.sourceId);
             if (!isBuiltin && !allowCustom) continue;
             if (!seenPkgs.add(p.sourceId + "#" + p.attr)) continue;
-            boolean trustedGlue = isBuiltin
-                && NixStoreLogic.ORONIX_PACKAGES_SOURCE_ID.equals(p.sourceId)
-                && NixStoreLogic.isTrustedOronixGlueAttr(p.attr);
-            spec.packages.add(trustedGlue == p.allowLocalBuild
-                ? p
-                : new TemplateLogic.TemplatePkg(p.sourceId, p.attr, p.allowUnfree, trustedGlue, p.systems, allowCustom));
+            spec.packages.add(p);
         }
 
         for (Map.Entry<String, TemplateLogic.TemplateAppOverride> e : ib.appOverrides.entrySet()) {

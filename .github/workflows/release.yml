@@ -345,28 +345,12 @@ jobs:
         continue-on-error: true
         run: |
           python3 - <<'PY'
-          import hashlib, os, re, urllib.request
+          import hashlib, os, urllib.request
 
           BASE = "https://raw.githubusercontent.com/Era-Nova/oronix-packages/master"
           PAIRS = [
-              ("app/assets/presets-index.json", "templates/index.json"),
               ("app/assets/store-featured.json", "store/featured.json"),
           ]
-
-          def normalize_upstream(upstream_rel, raw_bytes):
-              # templates/index.json retains legacy github:qrzbing/oronix-packages for Oronix <= 0.5.9
-              # clients; normalize only that top-level flakeRepo line to match make sync-assets.
-              if upstream_rel == "templates/index.json":
-                  text = raw_bytes.decode("utf-8")
-                  text = re.sub(
-                      r'^([ \t]*"flakeRepo"[ \t]*:[ \t]*)"github:qrzbing/oronix-packages"([ \t]*,?[ \t]*)$',
-                      r'\1"github:Era-Nova/oronix-packages"\2',
-                      text,
-                      count=1,
-                      flags=re.MULTILINE,
-                  )
-                  return text.encode("utf-8")
-              return raw_bytes
 
           rows = []
           drifted = []
@@ -381,7 +365,7 @@ jobs:
               try:
                   req = urllib.request.Request(url, headers={"User-Agent": "oronix-release-asset-check/1.0"})
                   with urllib.request.urlopen(req, timeout=15) as resp:
-                      upstream_bytes = normalize_upstream(upstream_rel, resp.read())
+                      upstream_bytes = resp.read()
                       upstream_sha = hashlib.sha256(upstream_bytes).hexdigest()
               except Exception as exc:
                   rows.append((local_path, upstream_rel, local_sha[:12], "-", f"Unreachable ({exc})"))

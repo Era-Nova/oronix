@@ -1,6 +1,7 @@
 package today.honkai.oronix.template;
 
 import android.content.Context;
+import android.util.Log;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,27 +14,28 @@ import java.util.Set;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.VerifiedFetch;
 import today.honkai.oronix.display.ViewportLayoutLogic;
+import today.honkai.oronix.distro.ChannelStore;
 import today.honkai.oronix.distro.DesktopEntryLogic;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.input.ImePolicyLogic;
 import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.distro.NixStoreRepo;
+import today.honkai.oronix.distro.SharedNixStore;
 
 /**
- * Official presets catalog cache (<filesDir>/presets-index.json) and isolated custom third-party
+ * Official templates from the packages channel's {@code templates.json}, and isolated custom third-party
  * template sources (<filesDir>/template-sources/<sourceId>.json + PrefsStore custom_template_sources).
  */
 public final class TemplateStore {
+    private static final String TAG = "OronixTemplates";
     private static final Object LOCK = new Object();
-    private static final String CATALOG_ASSET = "presets-index.json";
-    private static final String CATALOG_FILE = "presets-index.json";
-    private static final String ETAG_FILE = "presets-index.etag";
     private static final String PREF_CUSTOM_SOURCES = "custom_template_sources";
     private static final String CUSTOM_SOURCES_DIR = "template-sources";
 
@@ -95,14 +97,6 @@ public final class TemplateStore {
         }
     }
 
-    private static File catalogFile(Context ctx) {
-        return new File(ctx.getApplicationContext().getFilesDir(), CATALOG_FILE);
-    }
-
-    private static File etagFile(Context ctx) {
-        return new File(ctx.getApplicationContext().getFilesDir(), ETAG_FILE);
-    }
-
     private static File customSourcesDir(Context ctx) {
         return new File(ctx.getApplicationContext().getFilesDir(), CUSTOM_SOURCES_DIR);
     }
@@ -126,13 +120,6 @@ public final class TemplateStore {
     }
 
     /* ======================== SOURCE MANAGEMENT (CRUD) ======================== */
-
-    public static List<TemplateSourceLogic.TemplateSourceSpec> listSources(Context ctx) {
-        List<TemplateSourceLogic.TemplateSourceSpec> out = new ArrayList<>();
-        out.add(TemplateSourceLogic.officialSource());
-        out.addAll(listCustomSources(ctx));
-        return out;
-    }
 
     public static List<TemplateSourceLogic.TemplateSourceSpec> listCustomSources(Context ctx) {
         if (ctx == null) return new ArrayList<>();
@@ -165,13 +152,13 @@ public final class TemplateStore {
             boolean changed = false;
             for (TemplateSourceLogic.TemplateSourceSpec s : incoming) {
                 if (merged.size() >= TemplateSourceLogic.MAX_CUSTOM_SOURCES) break;
-                if (s == null || !s.isValidCustom() || TemplateLogic.CATALOG_URL.equals(s.url)) continue;
+                if (s == null || !s.isValidCustom()) continue;
                 if (seenUrls.contains(s.url)) continue;
                 String id = seenIds.contains(s.id)
                     ? TemplateSourceLogic.allocateCustomSourceId(s.name, s.url, merged)
                     : s.id;
                 TemplateSourceLogic.TemplateSourceSpec next = new TemplateSourceLogic.TemplateSourceSpec(
-                    id, s.name, s.url, false);
+                    id, s.name, s.url);
                 if (next.isValidCustom() && seenIds.add(next.id) && seenUrls.add(next.url)) {
                     merged.add(next);
                     changed = true;
@@ -191,9 +178,6 @@ public final class TemplateStore {
         if (existing.size() >= TemplateSourceLogic.MAX_CUSTOM_SOURCES) {
             throw new IOException(I18n.t(S.tpl_src_err_max_sources, TemplateSourceLogic.MAX_CUSTOM_SOURCES));
         }
-        if (TemplateLogic.CATALOG_URL.equals(normUrl)) {
-            throw new IOException(I18n.t(S.tpl_src_err_duplicate_url));
-        }
         for (TemplateSourceLogic.TemplateSourceSpec s : existing) {
             if (normUrl.equals(s.url)) {
                 throw new IOException(I18n.t(S.tpl_src_err_duplicate_url));
@@ -202,7 +186,7 @@ public final class TemplateStore {
         String effName = TemplateSourceLogic.sanitizeSourceName(rawName, "");
         if (effName.isEmpty()) effName = TemplateSourceLogic.deriveSourceName(normUrl);
         String id = TemplateSourceLogic.allocateCustomSourceId(effName, normUrl, existing);
-        TemplateSourceLogic.TemplateSourceSpec spec = new TemplateSourceLogic.TemplateSourceSpec(id, effName, normUrl, false);
+        TemplateSourceLogic.TemplateSourceSpec spec = new TemplateSourceLogic.TemplateSourceSpec(id, effName, normUrl);
         if (!spec.isValidCustom()) {
             throw new IOException(I18n.t(S.tpl_src_err_url_invalid));
         }
@@ -274,7 +258,6 @@ public final class TemplateStore {
 
     static long sourceLastUpdatedAtMs(Context ctx, String sourceId) {
         if (ctx == null || sourceId == null || sourceId.isEmpty()) return 0L;
-        if (TemplateSourceLogic.OFFICIAL_SOURCE_ID.equals(sourceId)) return lastUpdatedAtMs(ctx);
         if (!TemplateSourceLogic.isValidCustomSourceId(sourceId)) return 0L;
         synchronized (LOCK) {
             File f = customCatalogFile(ctx, sourceId);
@@ -345,28 +328,15 @@ public final class TemplateStore {
         return null;
     }
 
-    static long lastUpdatedAtMs(Context ctx) {
-        synchronized (LOCK) {
-            File f = catalogFile(ctx);
-            if (PosixFs.isValidRegularFile(f, TemplateLogic.MAX_CATALOG_JSON_BYTES)) {
-                return Math.max(0L, f.lastModified());
-            }
-            return 0L;
-        }
-    }
-
     private static List<TemplateLogic.TemplateSpec> loadOfficialPresets(Context ctx, boolean preferChinese) {
-        String cachedJson = readCachedFileUtf8(catalogFile(ctx));
-        if (cachedJson != null) {
-            try {
-                return TemplateLogic.parseCatalogJson(cachedJson, preferChinese);
-            } catch (Throwable ignored) {}
-        }
-        try (InputStream in = ctx.getApplicationContext().getAssets().open(CATALOG_ASSET)) {
-            String bundled = PosixFs.readCappedUtf8(in, TemplateLogic.MAX_CATALOG_JSON_BYTES, null,
-                I18n.t(S.tplstore_err_file_mb_limit, TemplateLogic.MAX_CATALOG_JSON_BYTES / 1048576));
-            return TemplateLogic.parseCatalogJson(bundled, preferChinese);
-        } catch (Throwable ignored) {
+        try {
+            ChannelStore.Channel channel = SharedNixStore.channel(ctx, ChannelLogic.PACKAGES).current();
+            if (channel == null) return Collections.emptyList();
+            try (InputStream in = channel.open(ChannelLogic.TEMPLATES_JSON)) {
+                return TemplateLogic.parseChannelTemplates(in, preferChinese);
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "Cannot read templates.json: " + e.getMessage());
             return Collections.emptyList();
         }
     }
@@ -392,43 +362,10 @@ public final class TemplateStore {
 
     /* ======================== CATALOG REFRESH ======================== */
 
-    /** Refreshes <filesDir>/presets-index.json from official oronix-packages with ETag & GitHub mirror failover. */
-    public static RefreshResult refreshCatalog(Context ctx, HttpClient.CancelToken cancel) throws IOException {
-        Context app = ctx.getApplicationContext();
-        String ifNoneMatch = "";
-        synchronized (LOCK) {
-            String cached = readCachedFileUtf8(catalogFile(app));
-            if (cached != null) {
-                try {
-                    TemplateLogic.parseCatalogJson(cached, false);
-                    ifNoneMatch = readEtagLocked(etagFile(app));
-                } catch (Throwable ignored) {}
-            }
-        }
-
-        VerifiedFetch.FetchResult payload = fetchRemoteJson(app, TemplateLogic.CATALOG_URL, ifNoneMatch, cancel);
-        if (payload.notModified) {
-            int count = loadOfficialPresets(app, I18n.isChinese()).size();
-            return new RefreshResult(true, count, lastUpdatedAtMs(app));
-        }
-
-        List<TemplateLogic.TemplateSpec> parsed = TemplateLogic.parseCatalogJson(payload.utf8(), I18n.isChinese());
-        long updatedAt;
-        synchronized (LOCK) {
-            File catFile = catalogFile(app);
-            PosixFs.writePrivateBytesAtomic(catFile, payload.bytes, 0600);
-            writeOrDeleteEtagLocked(etagFile(app), payload.etag);
-            updatedAt = catFile.lastModified();
-            if (updatedAt <= 0L) updatedAt = System.currentTimeMillis();
-        }
-        return new RefreshResult(false, parsed.size(), updatedAt);
-    }
-
-    /** Refreshes either the official catalog or a custom third-party template source with ETag & mirror failover. */
+    /** Refreshes a custom third-party template source with ETag & mirror failover. */
     static RefreshResult refreshSource(Context ctx, TemplateSourceLogic.TemplateSourceSpec source,
                                        HttpClient.CancelToken cancel) throws IOException {
         if (source == null) throw new IOException(I18n.t(S.tpl_err_custom_catalog_invalid));
-        if (source.isOfficial()) return refreshCatalog(ctx, cancel);
         if (!source.isValidCustom()) throw new IOException(I18n.t(S.tpl_src_err_url_invalid));
 
         Context app = ctx.getApplicationContext();
@@ -479,11 +416,11 @@ public final class TemplateStore {
         return new RefreshResult(false, parsed.size(), updatedAt);
     }
 
-    /** Refreshes official + all custom template sources sequentially, collecting per-source outcomes. */
+    /** Refreshes all custom template sources sequentially, collecting per-source outcomes. */
     static AllRefreshResult refreshAllSources(Context ctx, HttpClient.CancelToken cancel,
                                               Consumer<String> onSourceStart) throws IOException {
         Context app = ctx.getApplicationContext();
-        List<TemplateSourceLogic.TemplateSourceSpec> all = listSources(app);
+        List<TemplateSourceLogic.TemplateSourceSpec> all = listCustomSources(app);
         List<SourceRefreshOutcome> outcomes = new ArrayList<>(all.size());
         int updatedSources = 0;
         int upToDateSources = 0;
