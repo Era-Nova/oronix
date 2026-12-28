@@ -26,6 +26,7 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.PtyBridge;
 import today.honkai.oronix.S;
 import today.honkai.oronix.core.ChannelLogic;
+import today.honkai.oronix.core.GlibcLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.GuestPathResolver;
 import today.honkai.oronix.core.HttpClient;
@@ -1469,6 +1470,55 @@ public final class NixStoreRepo {
                 SharedNixStore.exitNixLock();
             }
         }
+    }
+
+    /** The packages whose closure holds an older glibc than {@code glibc}, by display title. */
+    public static List<String> olderGlibc(Context ctx, Instance inst, List<NixStoreLogic.InstalledPkg> pkgs,
+                                          String glibc, HttpClient.CancelToken cancel) throws IOException {
+        Map<String, String> titles = storePathTitles(pkgs);
+        if (titles.isEmpty()) return Collections.emptyList();
+        return titlesOf(GlibcLogic.olderThan(closureGlibc(ctx, inst, new ArrayList<>(titles.keySet()), cancel), glibc),
+            titles);
+    }
+
+    /** The packages whose closure holds an older glibc than the instance's graphics driver needs, by display title. */
+    public static List<String> olderGlibcThanDriver(Context ctx, Instance inst, List<NixStoreLogic.InstalledPkg> pkgs,
+                                                    HttpClient.CancelToken cancel) throws IOException {
+        Map<String, String> titles = storePathTitles(pkgs);
+        String driver = PosixFs.readlinkOrNull(new File(SharedNixStore.sharedNixDir(ctx), MirrorLogic.mapGuestNixSubpath(
+            MirrorLogic.nixInstanceGcRootPath(SharedNixStore.safeNixId(inst.id), "opengl-driver"))));
+        if (titles.isEmpty() || driver == null) return Collections.emptyList();
+        List<String> paths = new ArrayList<>(titles.keySet());
+        paths.add(driver);
+        Map<String, GlibcLogic.Range> ranges = closureGlibc(ctx, inst, paths, cancel);
+        GlibcLogic.Range d = ranges.remove(driver);
+        if (d == null) return Collections.emptyList();
+        return titlesOf(GlibcLogic.olderThan(ranges, d.newest), titles);
+    }
+
+    private static Map<String, String> storePathTitles(List<NixStoreLogic.InstalledPkg> pkgs) {
+        Map<String, String> titles = new HashMap<>();
+        for (NixStoreLogic.InstalledPkg p : pkgs) {
+            if (NixCommonLogic.isValidStorePath(p.storePath)) titles.put(p.storePath, p.displayTitle());
+        }
+        return titles;
+    }
+
+    private static List<String> titlesOf(List<String> paths, Map<String, String> titles) {
+        List<String> out = new ArrayList<>();
+        for (String path : paths) out.add(titles.get(path));
+        return out;
+    }
+
+    private static Map<String, GlibcLogic.Range> closureGlibc(Context ctx, Instance inst, List<String> paths,
+                                                              HttpClient.CancelToken cancel) throws IOException {
+        GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, inst.rootfsDir(), "",
+            GlibcLogic.buildClosureGlibcCmd(paths), MAX_CMD_BYTES, cancel, null);
+        if (r.exitCode != 0) {
+            throw GuestCommandRunner.guestCommandFailed(ctx, "nix-store", inst.id, r,
+                NixStoreLogic.extractError(r.exitCode, r.output));
+        }
+        return GlibcLogic.parseClosureGlibc(r.output);
     }
 
     public static List<NixStoreLogic.InstalledPkg> listInstalled(Context ctx, Instance inst) {

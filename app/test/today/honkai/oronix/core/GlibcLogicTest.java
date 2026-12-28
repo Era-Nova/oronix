@@ -43,12 +43,13 @@ public final class GlibcLogicTest {
             + APP_OLD + "\t" + GLIBC_240 + "\n"
             + APP_NEW + "\t" + GLIBC_242 + "\n"
             + APP_NEW + "\t/nix/store/ffffffffffffffffffffffffffffffff-glibc-locales-2.42-47\n";
-        Map<String, String> oldest = GlibcLogic.parseClosureGlibc(out);
-        check("2.40".equals(oldest.get(APP_OLD)) && "2.42".equals(oldest.get(APP_NEW)) && oldest.size() == 2,
-            "the oldest glibc of each closure");
-        check(Collections.singletonList(APP_OLD).equals(GlibcLogic.olderThan(oldest, "2.42")),
-            "a package on an older glibc blocks a newer base");
-        check(GlibcLogic.olderThan(oldest, "2.40").isEmpty(), "a base on the oldest glibc is compatible");
+        Map<String, GlibcLogic.Range> ranges = GlibcLogic.parseClosureGlibc(out);
+        check("2.40".equals(ranges.get(APP_OLD).oldest) && "2.42".equals(ranges.get(APP_OLD).newest)
+            && "2.42".equals(ranges.get(APP_NEW).oldest) && ranges.size() == 2,
+            "the glibc range of each closure");
+        check(Collections.singletonList(APP_OLD).equals(GlibcLogic.olderThan(ranges, "2.42")),
+            "a package on an older glibc than the driver's");
+        check(GlibcLogic.olderThan(ranges, "2.40").isEmpty(), "a driver on the oldest glibc suits every package");
 
         checkClosureCmd();
         System.out.println("GlibcLogicTest: " + passed + " checks passed");

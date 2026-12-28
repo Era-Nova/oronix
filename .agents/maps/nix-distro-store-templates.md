@@ -11,6 +11,7 @@
 - Core and bases come from the packages channel `Era-Nova/oronix-channel-packages` (`ChannelLogic`, `ChannelStore`). Fetch the unsigned pointer, realise the root trusting only the channel key, require `ca` null and `seq` at least the current root and the APK floor `Spec.minSeq`, then `nix-env --set` `/nix/var/nix/profiles/oronix/channels/packages`.
 - `InstanceProvisioner` links `outputs.json` `bases.<profile>.{runtime,config[,fonts-conf,opengl-driver]}` as the instance GC roots with `nix-store -r --max-jobs 0`; nothing is evaluated on the device. A base is outdated when its roots differ from the current channel or the cached pointer moved. Desktop supplies WSI in `/run/current-system/sw/share/nix-ld/lib`, CLI supplies unzip and both supply patchelf.
 - Before moving the roots, `GlibcLogic` finds the oldest glibc in each installed package's closure and keeps the base when one is older than `channel.json` `glibc`.
+- After installs, Store and templates warn about packages whose closure glibc is older than the instance's `opengl-driver`: their programs may lose GPU acceleration.
 - Install guest GPU packs without Nix at `/run/oronix/gpu:ro`. Without active hardware, use `lvp_icd.aarch64.json` to avoid DRM-only Mesa ICDs. Software ICDs cannot activate Zink, its preload shim, Electron ANGLE-Vulkan or vGBM.
 
 ## Guest configuration

@@ -3,10 +3,12 @@ package today.honkai.oronix.store;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
+import android.util.Log;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +39,8 @@ import today.honkai.oronix.widget.UiKit;
  * 4. Summary dialog with succeeded/failed/skipped blocks, SIGKILL diagnostics, and "Retry failed".
  */
 final class StoreBatchUpdateHelper {
+    private static final String TAG = "StoreBatchUpdate";
+
     private static final int STATUS_READY = 0;
     private static final int STATUS_ALREADY_CURRENT = 1;
     private static final int STATUS_LOCAL_BUILD = 2;
@@ -399,6 +403,8 @@ final class StoreBatchUpdateHelper {
         int qSize = queue.size();
         List<String> succeeded = new ArrayList<>(prevSucceeded);
         List<FailedUpdate> failed = new ArrayList<>();
+        List<NixStoreLogic.InstalledPkg> installed = new ArrayList<>();
+        List<String> olderGlibc = new ArrayList<>();
 
         AsyncActionRunner.runWithProgress(act, p, I18n.t(S.store_batch_running_title),
             I18n.p(S.store_batch_running_prep_one, S.store_batch_running_prep_other, qSize, qSize),
@@ -424,12 +430,13 @@ final class StoreBatchUpdateHelper {
 
                     try {
                         if (it.cand.target != null && it.cand.target.isSplit()) {
-                            NixStoreRepo.splitBundle(app, inst, it.cand.pkg, it.cand.target, cancel, onStepLine);
+                            installed.addAll(NixStoreRepo.splitBundle(app, inst, it.cand.pkg, it.cand.target, cancel, onStepLine));
                             succeeded.add(title + " (" + I18n.t(S.store_split_into, it.cand.target.packages.size()) + ")");
                             continue;
                         }
                         if (it.cand.target != null) {
-                            NixStoreRepo.installStorePath(app, inst, it.cand.target.packages.get(0), null, cancel, onStepLine);
+                            installed.add(NixStoreRepo.installStorePath(app, inst, it.cand.target.packages.get(0), null,
+                                cancel, onStepLine));
                             String verDelta = formatVersionDelta(it.cand);
                             succeeded.add(verDelta.isEmpty() ? title : (title + " (" + verDelta + ")"));
                             continue;
@@ -457,11 +464,11 @@ final class StoreBatchUpdateHelper {
                         }
 
                         boolean allowFallback = effPlan != null && !effPlan.skippedCaches.isEmpty();
-                        NixStoreRepo.installPackage(
+                        installed.add(NixStoreRepo.installPackage(
                             app, inst, it.cand.spec, effState, flakeRef,
                             it.cand.pkg.attr, it.cand.row.version,
                             false /* strictly enforce --max-jobs 0 */,
-                            it.cand.pkg.unfree, allowFallback, null, cancel, onStepLine);
+                            it.cand.pkg.unfree, allowFallback, null, cancel, onStepLine));
                         String verDelta = formatVersionDelta(it.cand);
                         succeeded.add(verDelta.isEmpty() ? title : (title + " (" + verDelta + ")"));
                     } catch (HttpClient.CancelledException ce) {
@@ -478,9 +485,17 @@ final class StoreBatchUpdateHelper {
                 }
                 AppCatalog.invalidate(inst.id);
                 FlakeAssetSync.syncRuntimeConfig(app, inst);
+                if (!cancelled) {
+                    try {
+                        olderGlibc.addAll(NixStoreRepo.olderGlibcThanDriver(app, inst, installed, cancel));
+                    } catch (IOException e) {
+                        Log.w(TAG, "glibc check failed: " + e.getMessage());
+                    }
+                }
                 return cancelled;
             },
-            wasCancelled -> showSummaryDialog(act, p, inst, succeeded, skipped, failed, Boolean.TRUE.equals(wasCancelled), onFinished),
+            wasCancelled -> showSummaryDialog(act, p, inst, succeeded, skipped, failed, olderGlibc,
+                Boolean.TRUE.equals(wasCancelled), onFinished),
             onFinished,
             t -> ReliabilityUi.showOperationErrorDialog(act, p, I18n.t(S.store_batch_running_title), t, onFinished));
     }
@@ -496,7 +511,7 @@ final class StoreBatchUpdateHelper {
 
     private static void showSummaryDialog(Activity act, UiKit.Palette p, Instance inst,
                                           List<String> succeeded, List<String> skipped,
-                                          List<FailedUpdate> failed, boolean cancelled,
+                                          List<FailedUpdate> failed, List<String> olderGlibc, boolean cancelled,
                                           Runnable onFinished) {
         LinearLayout body = StoreUi.vBox(act);
         String header = I18n.t(cancelled ? S.store_batch_summary_cancelled
@@ -513,6 +528,9 @@ final class StoreBatchUpdateHelper {
             List<String> flines = new ArrayList<>(failed.size());
             for (FailedUpdate f : failed) flines.add(f.item.cand.pkg.displayTitle() + " — " + f.error);
             addSummaryBlock(act, p, body, I18n.t(S.store_batch_block_failed, failed.size()), flines, p.danger);
+        }
+        if (!olderGlibc.isEmpty()) {
+            addSummaryBlock(act, p, body, I18n.t(S.store_glibc_older_block, olderGlibc.size()), olderGlibc, p.amberText);
         }
         if (!skipped.isEmpty()) {
             addSummaryBlock(act, p, body, I18n.t(S.store_batch_block_skipped, skipped.size()), skipped, p.textSecondary);

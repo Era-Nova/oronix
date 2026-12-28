@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
@@ -54,6 +55,7 @@ import today.honkai.oronix.widget.UiKit;
  *    dialog with one-tap retry & SIGKILL diagnostics.
  */
 public final class TemplateApplyHelper {
+    private static final String TAG = "TemplateApply";
 
     private static final int STATUS_READY = 0;
     private static final int STATUS_UNFREE = 1;
@@ -997,6 +999,7 @@ public final class TemplateApplyHelper {
         Thread worker = new Thread(() -> {
             List<String> succeeded = new ArrayList<>(prevSucceeded);
             List<FailedInstall> failed = new ArrayList<>();
+            List<NixStoreLogic.InstalledPkg> installed = new ArrayList<>();
             boolean cancelled = false;
             int total = queue.size();
 
@@ -1024,8 +1027,8 @@ public final class TemplateApplyHelper {
                 });
                 try {
                     if (it.channel != null) {
-                        NixStoreRepo.installStorePath(app, inst, it.channel,
-                            null, cancel, onStepLine);
+                        installed.add(NixStoreRepo.installStorePath(app, inst, it.channel,
+                            null, cancel, onStepLine));
                         succeeded.add(it.pkg.attr);
                         continue;
                     }
@@ -1058,9 +1061,9 @@ public final class TemplateApplyHelper {
                     }
 
                     boolean allowFallback = effPlan != null && !effPlan.skippedCaches.isEmpty();
-                    NixStoreRepo.installPackage(
+                    installed.add(NixStoreRepo.installPackage(
                         app, inst, it.spec, effSrc, flakeRef, it.pkg.attr, "", false,
-                        it.requiresUnfreeConsent, allowFallback, null, cancel, onStepLine);
+                        it.requiresUnfreeConsent, allowFallback, null, cancel, onStepLine));
                     succeeded.add(it.pkg.attr);
                 } catch (HttpClient.CancelledException ce) {
                     cancelled = true;
@@ -1079,6 +1082,14 @@ public final class TemplateApplyHelper {
 
             AppCatalog.invalidate(inst.id);
             FlakeAssetSync.syncRuntimeConfig(app, inst);
+            List<String> olderGlibc = new ArrayList<>();
+            if (!cancelled) {
+                try {
+                    olderGlibc.addAll(NixStoreRepo.olderGlibcThanDriver(app, inst, installed, cancel));
+                } catch (IOException e) {
+                    Log.w(TAG, "glibc check failed: " + e.getMessage());
+                }
+            }
 
             boolean shouldApplyApps = TemplateLogic.shouldApplyAppCustomizationsAfterBatch(
                 template, wantAppCustomizations, appCustomizationsApplied, succeeded.size(), alreadyInstalledCount);
@@ -1089,7 +1100,7 @@ public final class TemplateApplyHelper {
                 boolean nextSettingsApplied = settingsApplied || appsChangedNow;
                 pd.dismiss();
                 if (act.isFinishing() || act.isDestroyed()) return;
-                showSummaryDialog(act, p, inst, template, succeeded, skipped, failed, wasCancelled,
+                showSummaryDialog(act, p, inst, template, succeeded, skipped, failed, olderGlibc, wasCancelled,
                     nextSettingsApplied, wantAppCustomizations, nextAppsApplied, alreadyInstalledCount, done);
             });
         }, "TemplateBatchInstall");
@@ -1100,7 +1111,7 @@ public final class TemplateApplyHelper {
     private static void showSummaryDialog(Activity act, UiKit.Palette p, Instance inst,
                                           TemplateLogic.TemplateSpec template,
                                           List<String> succeeded, List<String> skipped,
-                                          List<FailedInstall> failed, boolean cancelled,
+                                          List<FailedInstall> failed, List<String> olderGlibc, boolean cancelled,
                                           boolean settingsApplied, boolean wantAppCustomizations,
                                           boolean appCustomizationsApplied, int alreadyInstalledCount,
                                           Consumer<Boolean> done) {
@@ -1123,6 +1134,9 @@ public final class TemplateApplyHelper {
             List<String> flines = new ArrayList<>(failed.size());
             for (FailedInstall f : failed) flines.add(f.item.pkg.attr + " — " + f.error);
             addSummaryBlock(act, p, body, I18n.t(S.tapply_block_failed, failed.size()), flines, p.danger);
+        }
+        if (!olderGlibc.isEmpty()) {
+            addSummaryBlock(act, p, body, I18n.t(S.store_glibc_older_block, olderGlibc.size()), olderGlibc, p.amberText);
         }
         if (!skipped.isEmpty()) {
             addSummaryBlock(act, p, body, I18n.t(S.tapply_block_skipped, skipped.size()), skipped, p.textSecondary);

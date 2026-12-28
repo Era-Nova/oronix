@@ -278,24 +278,10 @@ public final class InstanceProvisioner {
      */
     private static void requireGlibcCompatible(Context ctx, Instance inst, ChannelStore.Channel channel,
                                                HttpClient.CancelToken cancel) throws IOException {
-        Map<String, String> names = new LinkedHashMap<>();
-        for (NixStoreLogic.InstalledPkg p : NixStoreRepo.listInstalled(ctx, inst)) {
-            if (NixCommonLogic.isValidStorePath(p.storePath)) {
-                names.put(p.storePath, !p.attr.isEmpty() ? p.attr : p.profileKey);
-            }
-        }
-        if (names.isEmpty()) return;
+        List<NixStoreLogic.InstalledPkg> installed = NixStoreRepo.listInstalled(ctx, inst);
+        if (installed.isEmpty()) return;
         if (!GlibcLogic.isValidVersion(channel.glibc)) throw new IOException("Channel root lacks glibc");
-        GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, inst.rootfsDir(), "",
-            GlibcLogic.buildClosureGlibcCmd(new ArrayList<>(names.keySet())), 1024 * 1024, cancel, null);
-        if (r.exitCode != 0) {
-            throw GuestCommandRunner.guestCommandFailed(ctx, "nix-store", inst.id, r,
-                NixStoreLogic.extractError(r.exitCode, r.output));
-        }
-        List<String> older = new ArrayList<>();
-        for (String path : GlibcLogic.olderThan(GlibcLogic.parseClosureGlibc(r.output), channel.glibc)) {
-            older.add(names.get(path));
-        }
+        List<String> older = NixStoreRepo.olderGlibc(ctx, inst, installed, channel.glibc, cancel);
         if (!older.isEmpty()) {
             throw new IOException(I18n.t(S.distro_err_base_glibc, channel.glibc, String.join(", ", older)));
         }

@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * The glibc rule for bases: a base's graphics driver is loaded into the instance's programs, so it must not need
- * a newer glibc than any of them runs on. Versions are {@code major.minor}, the granularity of glibc symbol versions.
+ * a newer glibc than any of them runs on; a closure that holds several glibcs is bounded by its oldest. Versions are {@code major.minor}, the granularity of glibc symbol versions.
  */
 public final class GlibcLogic {
     private static final Pattern GLIBC_PATH =
@@ -53,26 +53,38 @@ public final class GlibcLogic {
         return sb.toString();
     }
 
-    /** The oldest glibc in the closure of each path, from {@link #buildClosureGlibcCmd}'s output. */
-    public static Map<String, String> parseClosureGlibc(String output) {
-        Map<String, String> oldest = new LinkedHashMap<>();
+    /** The oldest and newest glibc in a closure. */
+    public static final class Range {
+        public final String oldest;
+        public final String newest;
+
+        Range(String oldest, String newest) {
+            this.oldest = oldest;
+            this.newest = newest;
+        }
+    }
+
+    /** The glibc range in the closure of each path, from {@link #buildClosureGlibcCmd}'s output. */
+    public static Map<String, Range> parseClosureGlibc(String output) {
+        Map<String, Range> ranges = new LinkedHashMap<>();
         for (String line : (output != null ? output : "").split("\n")) {
             int tab = line.indexOf('\t');
             if (tab <= 0) continue;
             String path = line.substring(0, tab).trim();
             String v = versionOf(line.substring(tab + 1));
             if (v.isEmpty()) continue;
-            String cur = oldest.get(path);
-            if (cur == null || compare(v, cur) < 0) oldest.put(path, v);
+            Range cur = ranges.get(path);
+            ranges.put(path, cur == null ? new Range(v, v)
+                : new Range(compare(v, cur.oldest) < 0 ? v : cur.oldest, compare(v, cur.newest) > 0 ? v : cur.newest));
         }
-        return oldest;
+        return ranges;
     }
 
-    /** The paths whose oldest glibc is older than {@code baseGlibc}. */
-    public static List<String> olderThan(Map<String, String> oldest, String baseGlibc) {
+    /** The paths whose oldest glibc is older than {@code driverGlibc}. */
+    public static List<String> olderThan(Map<String, Range> ranges, String driverGlibc) {
         List<String> out = new ArrayList<>();
-        for (Map.Entry<String, String> e : oldest.entrySet()) {
-            if (compare(e.getValue(), baseGlibc) < 0) out.add(e.getKey());
+        for (Map.Entry<String, Range> e : ranges.entrySet()) {
+            if (compare(e.getValue().oldest, driverGlibc) < 0) out.add(e.getKey());
         }
         return out;
     }

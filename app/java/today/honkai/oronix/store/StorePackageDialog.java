@@ -13,6 +13,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -485,11 +486,11 @@ final class StorePackageDialog {
                                      String attr, String version, boolean allowLocalBuild,
                                      boolean allowUnfree, boolean allowFallback, Integer profilePriority) {
         String title = I18n.t(allowLocalBuild ? S.store_op_build_install : S.store_op_install, attr);
-        act.runCancellableOp(title, (cancel, onStatus) ->
+        act.runCancellableOp(title, (cancel, onStatus) -> checked(act,
             NixStoreRepo.installPackage(act.getApplicationContext(), act.instance, targetSpec, targetState,
                 overrideFlakeRef, attr, version, allowLocalBuild, allowUnfree, allowFallback,
-                profilePriority, cancel, onStatus),
-            entry -> onInstalled(act, entry),
+                profilePriority, cancel, onStatus), cancel),
+            done -> onInstalled(act, done),
             err -> handleConflictOrError(act, attr, err, prio ->
                 startInstall(act, targetSpec, targetState, overrideFlakeRef, attr, version,
                     allowLocalBuild, allowUnfree, allowFallback, prio)));
@@ -542,10 +543,10 @@ final class StorePackageDialog {
     private static void startChannelInstall(StoreActivity act, ChannelLogic.Package pkg, String name,
                                             Integer profilePriority) {
         String title = I18n.t(pkg.drv.isEmpty() ? S.store_op_install : S.store_op_build_install, name);
-        act.runCancellableOp(title, (cancel, onStatus) ->
+        act.runCancellableOp(title, (cancel, onStatus) -> checked(act,
             NixStoreRepo.installStorePath(act.getApplicationContext(), act.instance,
-                pkg, profilePriority, cancel, onStatus),
-            entry -> onInstalled(act, entry),
+                pkg, profilePriority, cancel, onStatus), cancel),
+            done -> onInstalled(act, done),
             err -> handleConflictOrError(act, name, err, prio -> startChannelInstall(act, pkg, name, prio)));
     }
 
@@ -559,11 +560,35 @@ final class StorePackageDialog {
             });
     }
 
-    private static void onInstalled(StoreActivity act, NixStoreLogic.InstalledPkg entry) {
+    /** An installed package and whether it runs on an older glibc than the instance's graphics driver. */
+    private static final class Installed {
+        final NixStoreLogic.InstalledPkg entry;
+        final boolean olderGlibc;
+
+        Installed(NixStoreLogic.InstalledPkg entry, boolean olderGlibc) {
+            this.entry = entry;
+            this.olderGlibc = olderGlibc;
+        }
+    }
+
+    private static Installed checked(StoreActivity act, NixStoreLogic.InstalledPkg entry,
+                                     HttpClient.CancelToken cancel) throws IOException {
+        return new Installed(entry, !NixStoreRepo.olderGlibcThanDriver(act.getApplicationContext(), act.instance,
+            Collections.singletonList(entry), cancel).isEmpty());
+    }
+
+    private static void onInstalled(StoreActivity act, Installed done) {
+        NixStoreLogic.InstalledPkg entry = done.entry;
         int dn = entry.desktopKeys.size();
         String note = dn == 0 ? "" : I18n.p(S.store_installed_apps_added_one, S.store_installed_apps_added_other, dn, dn);
         Toast.makeText(act, I18n.t(S.store_installed_toast, entry.attr, note), Toast.LENGTH_SHORT).show();
         act.reloadStateAsync();
+        if (!done.olderGlibc) return;
+        UiKit.Palette p = act.palette();
+        UiKit.StyledDialog sd = UiKit.styledDialog(act, p, I18n.t(S.store_glibc_older_title),
+            StoreUi.bodyText(act, p, I18n.t(S.store_glibc_older_msg, entry.displayTitle()), 13.5f, 2f));
+        sd.addPrimaryAction(p, I18n.t(S.common_ok), sd::dismiss);
+        sd.show();
     }
 
     private static void handleConflictOrError(StoreActivity act, String targetName, Throwable err,
