@@ -14,6 +14,7 @@ import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.PosixFs;
+import today.honkai.oronix.core.StoreCatalogLogic;
 import today.honkai.oronix.core.VerifiedFetch;
 
 /** Host-side view of one official channel: its pointer, the root set in its Nix profile, and that root's contents. */
@@ -23,6 +24,7 @@ public final class ChannelStore {
         public final long seq;
         public final Map<String, String> outputs;
         private final File dir;
+        private StoreCatalogLogic.Catalog store;
 
         Channel(String root, long seq, Map<String, String> outputs, File dir) {
             this.root = root;
@@ -40,6 +42,21 @@ public final class ChannelStore {
             String p = outputs.get(attr);
             if (p == null) throw new IOException("Channel lacks " + attr);
             return p;
+        }
+
+        /** The root's {@link ChannelLogic#STORE_JSON}, parsed on first use. */
+        public StoreCatalogLogic.Catalog store() throws IOException {
+            if (store == null) {
+                try (InputStream in = open(ChannelLogic.STORE_JSON)) {
+                    store = StoreCatalogLogic.parse(in);
+                }
+            }
+            return store;
+        }
+
+        /** The package named {@code attr}, or {@code null} when this root does not serve it. */
+        public ChannelLogic.Package pkg(String attr) throws IOException {
+            return ChannelLogic.resolvePackage(outputs, store(), attr);
         }
     }
 

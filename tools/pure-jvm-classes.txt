@@ -20,6 +20,7 @@ app/java/today/honkai/oronix/core/NixCommonLogic.java
 app/java/today/honkai/oronix/core/NixStoreLogic.java
 app/java/today/honkai/oronix/core/PrivacyModeLogic.java
 app/java/today/honkai/oronix/core/SharedServiceLease.java
+app/java/today/honkai/oronix/core/StoreCatalogLogic.java
 app/java/today/honkai/oronix/core/TarGzLogic.java
 app/java/today/honkai/oronix/core/UpdateManifestLogic.java
 app/java/today/honkai/oronix/desktop/DesktopWmLogic.java
@@ -51,7 +52,6 @@ app/java/today/honkai/oronix/portal/DbusCodec.java
 app/java/today/honkai/oronix/portal/DocumentsLogic.java
 app/java/today/honkai/oronix/portal/PortalFileChooserLogic.java
 app/java/today/honkai/oronix/portal/PortalNotificationLogic.java
-app/java/today/honkai/oronix/store/StoreFeaturedLogic.java
 app/java/today/honkai/oronix/template/BuiltinTemplates.java
 app/java/today/honkai/oronix/template/ConfigBundleLogic.java
 app/java/today/honkai/oronix/template/TemplateLogic.java

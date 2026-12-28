@@ -22,17 +22,8 @@ import today.honkai.oronix.S;
 public final class NixCommonLogic {
     private NixCommonLogic() {}
 
-    public static final String ORONIX_PACKAGES_FLAKE_URL = "github:Era-Nova/oronix-packages";
-    public static final String LEGACY_ORONIX_PACKAGES_FLAKE_URL = "github:qrzbing/oronix-packages";
     public static final String ORONIX_PACKAGES_RAW_BASE =
         "https://raw.githubusercontent.com/Era-Nova/oronix-packages/master";
-
-    /** Accepts both the current {@code Era-Nova/oronix-packages} and legacy {@code qrzbing/oronix-packages} flake refs. */
-    public static boolean isOfficialOronixPackagesFlakeUrl(String flakeUrl) {
-        String norm = normalizeFlakeUrl(flakeUrl);
-        return ORONIX_PACKAGES_FLAKE_URL.equalsIgnoreCase(norm)
-            || LEGACY_ORONIX_PACKAGES_FLAKE_URL.equalsIgnoreCase(norm);
-    }
     public static final String NIXPKGS_GCROOT_PREFIX = "nixpkgs-";
     public static final String DEFAULT_OPENGL_DRIVER_GCROOT_NAME = "default-opengl-driver";
     public static final String DEFAULT_OPENGL_DRIVER_GCROOT_PATH =

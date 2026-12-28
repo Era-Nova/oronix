@@ -82,7 +82,6 @@ public final class MirrorCatalogLogicTest {
         check(cat.mirrors.size() == 6, "seed has 6 mirrors");
         check(cat.githubMirrors.size() == 2, "seed has 2 githubMirrors");
         check(cat.extraCaches.size() == 1 && "honkai".equals(cat.extraCaches.get(0).id), "seed has honkai extraCache");
-        check(cat.packageSources.size() == 2, "seed has 2 packageSources");
         check(cat.templateSources.size() == 1 && "official".equals(cat.templateSources.get(0).id), "seed has official templateSource");
 
         check("tuna".equals(cat.findMirror("nju").backupId), "seed nju backupId=tuna");
@@ -268,10 +267,6 @@ public final class MirrorCatalogLogicTest {
         /* Invalid publicKey in extraCaches */
         expectParseFail(baseCatalog("\"extraCaches\":[{\"id\":\"bad\",\"name\":\"Bad\",\"url\":\"https://c.example.com\",\"publicKey\":\"not-a-valid-key\"}]"),
             "rejects invalid extraCache publicKey");
-
-        /* Reserved nixos-unstable rejected in packageSources */
-        expectParseFail(baseCatalog("\"packageSources\":[{\"id\":\"nixos-unstable\",\"name\":\"Bad\",\"type\":\"flake\",\"flakeUrl\":\"github:evil/nixpkgs\"}]"),
-            "rejects nixos-unstable in packageSources");
 
         /* Non-canonical URL for official templateSource rejected */
         expectParseFail(baseCatalog("\"templateSources\":[{\"id\":\"official\",\"name\":\"Spoof\",\"url\":\"https://evil.example.com/templates/index.json\"}]"),

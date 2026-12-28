@@ -12,6 +12,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +31,7 @@ import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.display.ViewportLayoutLogic;
 import today.honkai.oronix.distro.AppCatalog;
+import today.honkai.oronix.distro.ChannelStore;
 import today.honkai.oronix.distro.FlakeAssetSync;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
@@ -38,6 +40,7 @@ import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.distro.NixStoreRepo;
+import today.honkai.oronix.distro.SharedNixStore;
 import today.honkai.oronix.ui.AsyncActionRunner;
 import today.honkai.oronix.widget.UiKit;
 
@@ -445,7 +448,7 @@ public final class TemplateApplyHelper {
     private static void confirmChannelTemplate(Activity act, UiKit.Palette p, Instance inst,
                                                TemplateLogic.TemplateSpec template, Consumer<Boolean> done) {
         TextView tv = UiKit.text(act, I18n.t(S.tapply_channel_confirm_msg,
-            NixStoreLogic.storePathDisplayName(template.channelPackage), describePortableSettings(template)),
+            template.channelPackage, describePortableSettings(template)),
             14f, p.textSecondary, UiKit.SANS);
         tv.setLineSpacing(dp(act, 3), 1f);
         UiKit.StyledDialog sd = UiKit.styledDialog(act, p, I18n.t(S.tapply_confirm_title), tv);
@@ -468,8 +471,8 @@ public final class TemplateApplyHelper {
         boolean baseApplied = template.hasBaseInstanceSettings() && applyBaseInstanceSettings(app, inst, template);
         AsyncActionRunner.runWithProgress(act, p, I18n.t(S.tapply_applying_title), null, true,
             I18n.t(S.tapply_install_failed),
-            (cancel, progress) -> NixStoreRepo.installChannelPath(app, inst, ChannelLogic.PACKAGES.sourceId(),
-                template.id, template.channelPackage, "", cancel, line -> progress.onStage(line, 0)),
+            (cancel, progress) -> NixStoreRepo.installStorePath(app, inst, ChannelLogic.PACKAGES.sourceId(),
+                channelPackage(app, template.channelPackage), null, cancel, line -> progress.onStage(line, 0)),
             installed -> {
                 applyAppCustomizations(app, inst, template);
                 Toast.makeText(act, I18n.t(S.tapply_auto_done_toast, template.name), Toast.LENGTH_SHORT).show();
@@ -480,6 +483,13 @@ public final class TemplateApplyHelper {
                 AsyncActionRunner.showError(act, p, I18n.t(S.tapply_install_failed), err);
                 done.accept(baseApplied);
             });
+    }
+
+    private static ChannelLogic.Package channelPackage(Context app, String attr) throws IOException {
+        ChannelStore.Channel channel = SharedNixStore.channel(app, ChannelLogic.PACKAGES).current();
+        ChannelLogic.Package pkg = channel != null ? channel.pkg(attr) : null;
+        if (pkg == null) throw new IOException(I18n.t(S.tapply_channel_pkg_missing, attr));
+        return pkg;
     }
 
     private static void confirmAndApplySettingsOnly(Activity act, UiKit.Palette p, Instance inst,
@@ -1084,11 +1094,10 @@ public final class TemplateApplyHelper {
                         });
                     }
 
-                    boolean primaryOnly = effPlan != null && !effPlan.usedFallback;
                     boolean allowFallback = effPlan != null && !effPlan.skippedCaches.isEmpty();
                     NixStoreRepo.installPackage(
-                        app, inst, it.spec, effSrc, flakeRef, it.pkg.attr, "", false, false, null,
-                        it.requiresUnfreeConsent, primaryOnly, allowFallback, cancel, onStepLine);
+                        app, inst, it.spec, effSrc, flakeRef, it.pkg.attr, "", false,
+                        it.requiresUnfreeConsent, allowFallback, null, cancel, onStepLine);
                     succeeded.add(it.pkg.attr);
                 } catch (HttpClient.CancelledException ce) {
                     cancelled = true;

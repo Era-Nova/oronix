@@ -39,7 +39,6 @@ public final class MirrorCatalogLogic {
     public static final int MAX_MIRRORS = 32;
     public static final int MAX_GITHUB_MIRRORS = 16;
     public static final int MAX_EXTRA_CACHES = 16;
-    public static final int MAX_PACKAGE_SOURCES = 32;
     public static final int MAX_TEMPLATE_SOURCES = 16;
     public static final int MAX_PROFILES = 16;
     private static final int MAX_LANG_MAP = 32;
@@ -53,23 +52,23 @@ public final class MirrorCatalogLogic {
         Arrays.asList(CATALOG_PUBKEY_K1_SPKI_B64, CATALOG_PUBKEY_K2_SPKI_B64));
 
     private static final Pattern ID_RE = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,39}$");
-    private static final Pattern PKG_SOURCE_ID_RE = Pattern.compile("^[a-z0-9][a-z0-9_.-]{0,63}$");
+    private static final Pattern LIST_ID_RE = Pattern.compile("^[a-z0-9][a-z0-9_.-]{0,63}$");
 
     /* ======================== IMMUTABLE MODELS ======================== */
 
     public static final class ProfileSpec {
         public final String id, name, description, region, defaultMirrorId, githubMirrorMode;
-        public final List<String> githubMirrorIds, extraCacheIds, packageSourceIds, templateSourceIds;
+        public final List<String> githubMirrorIds, extraCacheIds, templateSourceIds;
 
         public ProfileSpec(String id, String name, String description, String region,
                            String defaultMirrorId, String githubMirrorMode,
                            List<String> githubMirrorIds, List<String> extraCacheIds,
-                           List<String> packageSourceIds, List<String> templateSourceIds) {
+                           List<String> templateSourceIds) {
             this.id = nn(id); this.name = nn(name); this.description = nn(description);
             this.region = nn(region); this.defaultMirrorId = nn(defaultMirrorId);
             this.githubMirrorMode = nn(githubMirrorMode);
             this.githubMirrorIds = immList(githubMirrorIds); this.extraCacheIds = immList(extraCacheIds);
-            this.packageSourceIds = immList(packageSourceIds); this.templateSourceIds = immList(templateSourceIds);
+            this.templateSourceIds = immList(templateSourceIds);
         }
     }
 
@@ -114,17 +113,6 @@ public final class MirrorCatalogLogic {
         }
     }
 
-    public static final class PackageSourceEntry {
-        public final String id, name, description, type, flakeUrl, indexUrl, attrStripPrefix, cacheId;
-
-        public PackageSourceEntry(String id, String name, String description, String type,
-                                  String flakeUrl, String indexUrl, String attrStripPrefix, String cacheId) {
-            this.id = nn(id); this.name = nn(name); this.description = nn(description);
-            this.type = nn(type); this.flakeUrl = nn(flakeUrl); this.indexUrl = nn(indexUrl);
-            this.attrStripPrefix = nn(attrStripPrefix); this.cacheId = nn(cacheId);
-        }
-    }
-
     public static final class TemplateSourceEntry {
         public final String id, name, description, url;
 
@@ -141,14 +129,13 @@ public final class MirrorCatalogLogic {
         public final List<MirrorEntry> mirrors;
         public final List<GithubMirrorEntry> githubMirrors;
         public final List<ExtraCacheEntry> extraCaches;
-        public final List<PackageSourceEntry> packageSources;
         public final List<TemplateSourceEntry> templateSources;
 
         public MirrorCatalog(String catalogId, String name, String description, String homepage,
                              long catalogSeq, String generatedAt, Map<String, String> defaultProfileByLang,
                              List<ProfileSpec> profiles, List<MirrorEntry> mirrors,
                              List<GithubMirrorEntry> githubMirrors, List<ExtraCacheEntry> extraCaches,
-                             List<PackageSourceEntry> packageSources, List<TemplateSourceEntry> templateSources) {
+                             List<TemplateSourceEntry> templateSources) {
             this.catalogId = nn(catalogId); this.name = nn(name); this.description = nn(description);
             this.homepage = nn(homepage); this.catalogSeq = Math.max(0L, catalogSeq);
             this.generatedAt = nn(generatedAt);
@@ -156,7 +143,7 @@ public final class MirrorCatalogLogic {
                 ? Collections.unmodifiableMap(new LinkedHashMap<>(defaultProfileByLang)) : Collections.emptyMap();
             this.profiles = immList(profiles); this.mirrors = immList(mirrors);
             this.githubMirrors = immList(githubMirrors); this.extraCaches = immList(extraCaches);
-            this.packageSources = immList(packageSources); this.templateSources = immList(templateSources);
+            this.templateSources = immList(templateSources);
         }
 
         public ProfileSpec findProfile(String id) {
@@ -204,7 +191,7 @@ public final class MirrorCatalogLogic {
             "Direct upstream NixOS and GitHub endpoints", "global", MirrorLogic.ID_OFFICIAL,
             GithubMirrorPolicy.GH_MIRROR_MODE_DIRECT, Collections.emptyList(),
             Collections.singletonList(MirrorLogic.EXTRA_CACHE_ID_HONKAI),
-            Collections.emptyList(), Collections.singletonList("official"));
+            Collections.singletonList("official"));
         MirrorEntry off = new MirrorEntry(MirrorLogic.ID_OFFICIAL, "Official Upstream",
             "cache.nixos.org", "global", "", "", "", "", true, 100);
         ExtraCacheEntry honkai = new ExtraCacheEntry(MirrorLogic.EXTRA_CACHE_ID_HONKAI, "Honkai Cachix",
@@ -216,7 +203,7 @@ public final class MirrorCatalogLogic {
             "https://github.com/Era-Nova/oronix-mirrors", 0L, "",
             Collections.singletonMap("*", prof.id), Collections.singletonList(prof),
             Collections.singletonList(off), Collections.emptyList(),
-            Collections.singletonList(honkai), Collections.emptyList(), Collections.singletonList(tpl));
+            Collections.singletonList(honkai), Collections.singletonList(tpl));
     }
 
     static void markAndroidRuntime() { autoHostTried = true; }
@@ -376,7 +363,7 @@ public final class MirrorCatalogLogic {
                 List<String> ids = new ArrayList<>();
                 readArr(js, listCaps.get(k), k, () -> {
                     String v = js.readString().trim();
-                    if (!PKG_SOURCE_ID_RE.matcher(v).matches()) throw new IllegalArgumentException("Invalid ID: " + v);
+                    if (!LIST_ID_RE.matcher(v).matches()) throw new IllegalArgumentException("Invalid ID: " + v);
                     ids.add(v);
                 });
                 f.lists.put(k, ids);
@@ -393,7 +380,6 @@ public final class MirrorCatalogLogic {
     private static final Set<String> MIRROR_KEYS = keys("id", "name", "description", "region", "baseUrl", "alpine", "nix", "backupId");
     private static final Set<String> GH_KEYS = keys("id", "name", "description", "region", "prefix");
     private static final Set<String> CACHE_KEYS = keys("id", "name", "description", "url", "publicKey");
-    private static final Set<String> PKG_KEYS = keys("id", "name", "description", "type", "flakeUrl", "indexUrl", "attrStripPrefix", "cacheId");
     private static final Set<String> TPL_KEYS = keys("id", "name", "description", "url");
     private static final Map<String, Integer> PROFILE_LIST_CAPS = buildProfileListCaps();
 
@@ -401,7 +387,6 @@ public final class MirrorCatalogLogic {
         Map<String, Integer> m = new HashMap<>();
         m.put("githubMirrorIds", MAX_GITHUB_MIRRORS);
         m.put("extraCacheIds", MAX_EXTRA_CACHES);
-        m.put("packageSourceIds", MAX_PACKAGE_SOURCES);
         m.put("templateSourceIds", MAX_TEMPLATE_SOURCES);
         return m;
     }
@@ -420,7 +405,6 @@ public final class MirrorCatalogLogic {
             List<MirrorEntry> mirrors = new ArrayList<>();
             List<GithubMirrorEntry> ghMirrors = new ArrayList<>();
             List<ExtraCacheEntry> extraCaches = new ArrayList<>();
-            List<PackageSourceEntry> pkgSources = new ArrayList<>();
             List<TemplateSourceEntry> tplSources = new ArrayList<>();
 
             readObj(js, k -> {
@@ -445,7 +429,6 @@ public final class MirrorCatalogLogic {
                     case "mirrors": readMirrors(js, mirrors); break;
                     case "githubMirrors": readGithubMirrors(js, ghMirrors); break;
                     case "extraCaches": readExtraCaches(js, extraCaches); break;
-                    case "packageSources": readPackageSources(js, pkgSources); break;
                     case "templateSources": readTemplateSources(js, tplSources); break;
                     default: js.skipValue(0); break;
                 }
@@ -484,7 +467,7 @@ public final class MirrorCatalogLogic {
             }
             return new MirrorCatalog(meta[1], meta[2].isEmpty() ? OFFICIAL_CATALOG_ID : meta[2],
                 meta[3], normHome, nums[1], meta[5], langMap, profiles, mirrors, ghMirrors,
-                extraCaches, pkgSources, tplSources);
+                extraCaches, tplSources);
         } catch (IOException e) {
             throw new IllegalArgumentException("Malformed catalog JSON: " + e.getMessage(), e);
         }
@@ -505,7 +488,7 @@ public final class MirrorCatalogLogic {
             String name = f.t("name", 80);
             out.add(new ProfileSpec(id, name.isEmpty() ? id : name, f.t("description", 160),
                 f.t("region", 16).toLowerCase(Locale.ROOT), defMirror, ghMode,
-                f.l("githubMirrorIds"), f.l("extraCacheIds"), f.l("packageSourceIds"), f.l("templateSourceIds")));
+                f.l("githubMirrorIds"), f.l("extraCacheIds"), f.l("templateSourceIds")));
         });
     }
 
@@ -567,26 +550,6 @@ public final class MirrorCatalogLogic {
         });
     }
 
-    private static void readPackageSources(JsonStream js, List<PackageSourceEntry> out) throws IOException {
-        Set<String> seen = new HashSet<>();
-        readArr(js, MAX_PACKAGE_SOURCES, "packageSources", () -> {
-            EntryFields f = readEntry(js, 0, null, PKG_KEYS, null);
-            String id = f.s("id"), type = f.s("type"), cacheId = f.s("cacheId");
-            if (!PKG_SOURCE_ID_RE.matcher(id).matches() || MirrorLogic.DEFAULT_SOURCE_ID.equals(id) || !seen.add(id)) {
-                throw new IllegalArgumentException("Invalid or forbidden packageSource id: " + id);
-            }
-            if (!"flake".equals(type)) throw new IllegalArgumentException("Unsupported packageSource type: " + type);
-            String flake = validateFlakeUrl(f.s("flakeUrl"));
-            String idx = f.s("indexUrl").isEmpty() ? "" : requireHttpsUrl(f.s("indexUrl"), "packageSources.indexUrl");
-            if (!cacheId.isEmpty() && !ID_RE.matcher(cacheId).matches()) {
-                throw new IllegalArgumentException("Invalid packageSource cacheId: " + cacheId);
-            }
-            String name = f.t("name", 80);
-            out.add(new PackageSourceEntry(id, name.isEmpty() ? id : name, f.t("description", 160),
-                type, flake, idx, f.t("attrStripPrefix", 128), cacheId));
-        });
-    }
-
     private static void readTemplateSources(JsonStream js, List<TemplateSourceEntry> out) throws IOException {
         Set<String> seen = new HashSet<>();
         readArr(js, MAX_TEMPLATE_SOURCES, "templateSources", () -> {
@@ -608,18 +571,6 @@ public final class MirrorCatalogLogic {
         String norm = validateCatalogHttpsUrl(raw);
         if (norm.isEmpty()) throw new IllegalArgumentException("Invalid HTTPS URL in " + field + ": " + raw);
         return norm;
-    }
-
-    private static String validateFlakeUrl(String raw) {
-        String norm = NixCommonLogic.normalizeFlakeUrl(raw);
-        if (norm.isEmpty()) throw new IllegalArgumentException("Invalid flakeUrl: " + raw);
-        if (norm.startsWith("github:")) {
-            if (NixCommonLogic.parseGithubFlakeRef(norm) == null) {
-                throw new IllegalArgumentException("Invalid github flakeUrl: " + raw);
-            }
-            return norm;
-        }
-        return requireHttpsUrl(norm, "packageSources.flakeUrl");
     }
 
     private static String sanitizeText(String raw, int maxLen) {

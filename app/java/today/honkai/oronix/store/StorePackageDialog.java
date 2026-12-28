@@ -19,9 +19,11 @@ import java.util.List;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.NixStoreLogic;
+import today.honkai.oronix.core.StoreCatalogLogic;
 import today.honkai.oronix.distro.NixStoreRepo;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
@@ -31,7 +33,7 @@ import today.honkai.oronix.widget.UiKit;
 
 /**
  * Modal workflows extracted from {@link StoreActivity}:
- * dry-run cache probe & install, verified Oronix glue two-phase install, local build confirmation,
+ * dry-run cache probe & install, channel package install, local build confirmation,
  * installed package details, per-package rollback/history, source rev history, and whitelist add.
  */
 final class StorePackageDialog {
@@ -147,7 +149,6 @@ final class StorePackageDialog {
         private NixStoreLogic.SourceState curState;
         private HttpClient.CancelToken probeTok;
         private NixStoreLogic.DryRunPlan curPlan;
-        private boolean curOronixGlue;
         private boolean curAllowUnfree;
 
         private UiKit.StyledDialog sd;
@@ -256,7 +257,6 @@ final class StorePackageDialog {
             HttpClient.CancelToken tok = new HttpClient.CancelToken();
             probeTok = tok;
             curPlan = null;
-            curOronixGlue = false;
             curAllowUnfree = allowUnfree;
             pb.setVisibility(View.VISIBLE);
             probeMsg.setTextColor(p.textSecondary);
@@ -284,26 +284,24 @@ final class StorePackageDialog {
                     }
                     NixStoreLogic.DryRunPlan plan = NixStoreRepo.probePackage(
                         app, act.instance, targetSpec, effState, overrideFlakeRef, row.attr, allowUnfree, tok, onProbeLine);
-                    boolean verifiedGlue = NixStoreRepo.canBuildVerifiedOronixGlue(targetSpec, row.attr, plan);
                     NixStoreLogic.SourceState finalState = effState;
-                    act.main.post(() -> finishProbe(tok, finalState, plan, verifiedGlue));
+                    act.main.post(() -> finishProbe(tok, finalState, plan));
                 } catch (HttpClient.CancelledException ignored) {
                 } catch (Throwable t) {
                     String err = t.getMessage();
                     NixStoreLogic.DryRunPlan errPlan = new NixStoreLogic.DryRunPlan(
                         Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
                         "", false, err, false, (err != null && !err.isEmpty()) ? 1 : 0, -1, false);
-                    act.main.post(() -> finishProbe(tok, curState, errPlan, false));
+                    act.main.post(() -> finishProbe(tok, curState, errPlan));
                 }
             });
         }
 
         private void finishProbe(HttpClient.CancelToken tok, NixStoreLogic.SourceState state,
-                                 NixStoreLogic.DryRunPlan plan, boolean verifiedGlue) {
+                                 NixStoreLogic.DryRunPlan plan) {
             if (!sd.isShowing() || probeTok != tok) return;
             curState = state;
             curPlan = plan;
-            curOronixGlue = verifiedGlue;
             syncButtons();
         }
 
@@ -351,20 +349,6 @@ final class StorePackageDialog {
                 StoreUi.setButtonState(posBtn, alreadySame ? I18n.t(S.store_tab_installed)
                     : installActionLabel(existing, isSwitch, curState, curPlan.isAlreadyInStore()), !alreadySame);
                 StoreUi.setButtonText(neuBtn, I18n.t(existing != null ? S.common_uninstall : S.store_reprobe));
-            } else if (curOronixGlue) {
-                probeMsg.setTextColor(p.greenPillText);
-                int bn = curPlan.toBuild.size();
-                int fn = curPlan.toFetch.size();
-                String sz = fn == 0 ? I18n.t(S.tapply_in_shared_store_nodl)
-                    : (curPlan.fetchSummary.isEmpty()
-                        ? I18n.p(S.tapply_fetch_items_one, S.tapply_fetch_items_other, fn, fn)
-                        : curPlan.fetchSummary);
-                String fb = curPlan.usedFallback ? I18n.t(S.store_fallback_cache_suffix) : "";
-                probeMsg.setText(I18n.p(S.tapply_local_glue_note_one, S.tapply_local_glue_note_other, bn, bn, sz) + fb + skippedNote);
-                preview.setText(formatBuildPreview(curPlan.toBuild));
-                preview.setVisibility(View.VISIBLE);
-                StoreUi.setButtonState(posBtn, installActionLabel(existing, isSwitch, curState, false), true);
-                StoreUi.setButtonText(neuBtn, I18n.t(existing != null ? S.common_uninstall : S.store_reprobe));
             } else {
                 probeMsg.setTextColor(p.danger);
                 String fetchPart = formatFetchPart(curPlan, S.store_also_fetch_one, S.store_also_fetch_other);
@@ -400,11 +384,7 @@ final class StorePackageDialog {
                 if (curPlan.isCacheHit()) {
                     sd.dismiss();
                     startInstall(act, targetSpec, curState, overrideFlakeRef, row.attr, row.version,
-                        false, false, null, curAllowUnfree, !curPlan.skippedCaches.isEmpty(), null);
-                } else if (curOronixGlue) {
-                    sd.dismiss();
-                    startInstall(act, targetSpec, curState, overrideFlakeRef, row.attr, row.version,
-                        true, true, curPlan.toFetch, curAllowUnfree, !curPlan.skippedCaches.isEmpty(), null);
+                        false, curAllowUnfree, !curPlan.skippedCaches.isEmpty(), null);
                 } else if (!curPlan.truncated && !curPlan.toBuild.isEmpty() && act.isWhitelisted(row.attr)) {
                     confirmLocalBuild(act, targetSpec, curState, overrideFlakeRef, row.attr, row.version,
                         curPlan, curAllowUnfree, sd);
@@ -412,7 +392,7 @@ final class StorePackageDialog {
             } else if (v == neuBtn) {
                 if (curPlan != null && curPlan.unfreeBlocked) {
                     startProbe(true);
-                } else if (curPlan != null && (curPlan.isCacheHit() || curOronixGlue) && existing != null) {
+                } else if (curPlan != null && curPlan.isCacheHit() && existing != null) {
                     sd.dismiss();
                     act.confirmRemove(existing);
                 } else {
@@ -494,7 +474,7 @@ final class StorePackageDialog {
             sd.dismiss();
             if (parentDlg.isShowing()) parentDlg.dismiss();
             startInstall(act, targetSpec, targetState, overrideFlakeRef, attr, version,
-                true, false, null, allowUnfree, false, null);
+                true, allowUnfree, false, null);
         });
         sd.show();
     }
@@ -502,22 +482,77 @@ final class StorePackageDialog {
     private static void startInstall(StoreActivity act, NixStoreLogic.SourceSpec targetSpec,
                                      NixStoreLogic.SourceState targetState, String overrideFlakeRef,
                                      String attr, String version, boolean allowLocalBuild,
-                                     boolean localGlueOffline, List<String> preFetchPaths,
                                      boolean allowUnfree, boolean allowFallback, Integer profilePriority) {
-        String title = I18n.t(allowLocalBuild && !localGlueOffline ? S.store_op_build_install : S.store_op_install, attr);
+        String title = I18n.t(allowLocalBuild ? S.store_op_build_install : S.store_op_install, attr);
         act.runCancellableOp(title, (cancel, onStatus) ->
             NixStoreRepo.installPackage(act.getApplicationContext(), act.instance, targetSpec, targetState,
-                overrideFlakeRef, attr, version, allowLocalBuild, localGlueOffline, preFetchPaths,
-                allowUnfree, false, allowFallback, profilePriority, cancel, onStatus),
-            entry -> {
-                int dn = entry.desktopKeys.size();
-                String note = dn == 0 ? "" : I18n.p(S.store_installed_apps_added_one, S.store_installed_apps_added_other, dn, dn);
-                Toast.makeText(act, I18n.t(S.store_installed_toast, entry.attr, note), Toast.LENGTH_SHORT).show();
-                act.reloadStateAsync();
-            },
+                overrideFlakeRef, attr, version, allowLocalBuild, allowUnfree, allowFallback,
+                profilePriority, cancel, onStatus),
+            entry -> onInstalled(act, entry),
             err -> handleConflictOrError(act, attr, err, prio ->
                 startInstall(act, targetSpec, targetState, overrideFlakeRef, attr, version,
-                    allowLocalBuild, localGlueOffline, preFetchPaths, allowUnfree, allowFallback, prio)));
+                    allowLocalBuild, allowUnfree, allowFallback, prio)));
+    }
+
+    /* ======================== CHANNEL PACKAGE ======================== */
+
+    static void showChannelItemDialog(StoreActivity act, StoreCatalogLogic.Item item,
+                                      NixStoreLogic.InstalledPkg existing) {
+        UiKit.Palette p = act.palette();
+        boolean zh = I18n.isChinese();
+        LinearLayout box = StoreUi.vBox(act);
+        box.addView(UiKit.text(act, item.attr + (item.version.isEmpty() ? "" : (" " + item.version))
+            + " · " + I18n.t(S.store_channel_source) + (item.unfree ? I18n.t(S.store_unfree_tag) : ""),
+            12.5f, p.textSecondary, UiKit.SANS_MED));
+        String desc = item.displayDescription(zh);
+        if (!desc.isEmpty()) {
+            TextView dv = UiKit.text(act, desc, 13.5f, p.textPrimary, UiKit.SANS);
+            dv.setPadding(0, UiKit.dp(act, 8), 0, 0);
+            box.addView(dv);
+        }
+        if (item.unfree) {
+            TextView note = UiKit.text(act, I18n.t(S.store_channel_unfree_note, item.displayName(zh)),
+                13f, p.textSecondary, UiKit.SANS);
+            note.setPadding(0, UiKit.dp(act, 10), 0, 0);
+            box.addView(note);
+        }
+
+        ChannelLogic.Package pkg = ChannelLogic.packageOf(item);
+        boolean current = existing != null && item.out.equals(existing.storePath);
+        UiKit.StyledDialog sd = StoreUi.scrollDialog(act, p, item.displayName(zh), box, 0.6f);
+        sd.addSecondaryAction(p, I18n.t(S.common_close), sd::dismiss);
+        if (existing != null) {
+            sd.addDangerAction(p, I18n.t(S.common_uninstall), () -> {
+                sd.dismiss();
+                act.confirmRemove(existing);
+            });
+        }
+        String label = current ? I18n.t(S.store_tab_installed)
+            : I18n.t(existing != null ? S.store_update_install
+                : (item.unfree ? S.store_channel_accept_build : S.common_install));
+        LinearLayout pos = sd.addPrimaryAction(p, label, () -> {
+            sd.dismiss();
+            startChannelInstall(act, pkg, item.displayName(zh), null);
+        });
+        StoreUi.setButtonState(pos, label, !current);
+        sd.show();
+    }
+
+    private static void startChannelInstall(StoreActivity act, ChannelLogic.Package pkg, String name,
+                                            Integer profilePriority) {
+        String title = I18n.t(pkg.drv.isEmpty() ? S.store_op_install : S.store_op_build_install, name);
+        act.runCancellableOp(title, (cancel, onStatus) ->
+            NixStoreRepo.installStorePath(act.getApplicationContext(), act.instance,
+                ChannelLogic.PACKAGES.sourceId(), pkg, profilePriority, cancel, onStatus),
+            entry -> onInstalled(act, entry),
+            err -> handleConflictOrError(act, name, err, prio -> startChannelInstall(act, pkg, name, prio)));
+    }
+
+    private static void onInstalled(StoreActivity act, NixStoreLogic.InstalledPkg entry) {
+        int dn = entry.desktopKeys.size();
+        String note = dn == 0 ? "" : I18n.p(S.store_installed_apps_added_one, S.store_installed_apps_added_other, dn, dn);
+        Toast.makeText(act, I18n.t(S.store_installed_toast, entry.attr, note), Toast.LENGTH_SHORT).show();
+        act.reloadStateAsync();
     }
 
     private static void handleConflictOrError(StoreActivity act, String targetName, Throwable err,
@@ -592,7 +627,8 @@ final class StorePackageDialog {
             pkg.isManaged() ? (pkg.sourceId + " @ " + NixStoreLogic.shortRev(pkg.rev)) : I18n.t(S.store_info_external))).append('\n');
         if (!pkg.version.isEmpty()) sb.append(I18n.t(S.store_info_version, pkg.version)).append('\n');
         if (upd != null) {
-            String curSrcVal = upd.state.shortRev() + (!upd.row.version.isEmpty() ? (" (" + upd.row.version + ")") : "");
+            String curSrcVal = (upd.target != null ? I18n.t(S.store_channel_source) : upd.state.shortRev())
+                + (!upd.row.version.isEmpty() ? (" (" + upd.row.version + ")") : "");
             sb.append(I18n.t(S.store_info_cur_source, curSrcVal)).append('\n');
         }
         if (!pkg.profileKey.isEmpty()) sb.append(I18n.t(S.store_info_profile_key, pkg.profileKey)).append('\n');
@@ -610,7 +646,16 @@ final class StorePackageDialog {
         box.addView(infoTv);
 
         UiKit.StyledDialog sd = StoreUi.scrollDialog(act, p, pkg.displayTitle(), box, 0.6f);
-        if (upd != null) {
+        if (upd != null && upd.target != null) {
+            String title = upd.sameVersion ? I18n.t(S.store_update_install)
+                : I18n.t(S.store_update_to, upd.row.version);
+            String sub = upd.sameVersion ? I18n.t(S.store_same_ver_rev_changed)
+                : I18n.t(S.store_info_source, I18n.t(S.store_channel_source));
+            box.addView(StoreUi.actionRow(act, p, title, sub, true, v -> {
+                sd.dismiss();
+                startChannelInstall(act, upd.target, pkg.displayTitle(), null);
+            }));
+        } else if (upd != null) {
             String title = !upd.sameVersion
                 ? I18n.t(upd.isForward ? S.store_update_to : S.store_switch_to, upd.row.version)
                 : I18n.t(S.store_check_switch_cur, upd.state.shortRev());

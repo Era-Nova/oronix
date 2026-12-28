@@ -131,7 +131,7 @@ adb shell "settings put global settings_enable_monitor_phantom_procs false"
 
 **开发者文档**：[janux/README.md](janux/README.md) · [AGENTS.md](AGENTS.md) · [app/i18n/README.md](app/i18n/README.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
-**配套仓库**：[`Era-Nova/oronix-gpu`](https://github.com/Era-Nova/oronix-gpu)（签名 GPU 驱动） · [`Era-Nova/oronix-mirrors`](https://github.com/Era-Nova/oronix-mirrors)（签名镜像目录） · [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages)（底座/预设/商店） · [`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard)（KeyBridge 伴生插件） · [`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge)（UsbBridge 伴生插件与内置 `oronix-usb` / `serial` / `flash` 工具套件） · [`qrzbing/nur-packages`](https://github.com/qrzbing/nur-packages)（NUR/Attic）
+**配套仓库**：[`Era-Nova/oronix-gpu`](https://github.com/Era-Nova/oronix-gpu)（签名 GPU 驱动） · [`Era-Nova/oronix-mirrors`](https://github.com/Era-Nova/oronix-mirrors)（签名镜像目录） · [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages)（core/底座/预设/商店） · [`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard)（KeyBridge 伴生插件） · [`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge)（UsbBridge 伴生插件与内置 `oronix-usb` / `serial` / `flash` 工具套件） · [`qrzbing/nur-packages`](https://github.com/qrzbing/nur-packages)（NUR/Attic）
 
 ---
 

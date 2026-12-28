@@ -54,6 +54,7 @@ public final class SourcesActivity extends OronixActivity {
     private static final String CACHE_NEW_KEY = "__new__";
     private static final String ADD_FLAKE_KEY = "flake";
     private static final String ADD_TEMPLATE_KEY = "template";
+    private static final String ADD_SUGGESTED_KEY = "suggested";
     private static final Runnable NOOP = () -> {};
 
     private static final class LoadResult {
@@ -155,12 +156,21 @@ public final class SourcesActivity extends OronixActivity {
 
     private void showAddSourceChooser() {
         int customTplCount = TemplateStore.listCustomSources(this).size();
-        SelectionDialog.builder(this, p, I18n.t(S.source_add_menu_title))
-            .addOption(ADD_FLAKE_KEY, I18n.t(S.source_add_flake), null)
-            .addOption(ADD_TEMPLATE_KEY, I18n.t(S.tpl_src_add_title),
+        NixStoreLogic.SourceSpec suggested = NixStoreLogic.QRZBING_NUR_SUGGESTION;
+        boolean suggestedAdded = false;
+        for (NixStoreLogic.SourceSpec s : StorePrefs.getCustomSources(this)) {
+            if (s.flakeUrl.equals(suggested.flakeUrl)) { suggestedAdded = true; break; }
+        }
+        SelectionDialog.Builder b = SelectionDialog.builder(this, p, I18n.t(S.source_add_menu_title))
+            .addOption(ADD_FLAKE_KEY, I18n.t(S.source_add_flake), null);
+        if (!suggestedAdded) {
+            b.addOption(ADD_SUGGESTED_KEY, suggested.name, I18n.t(S.source_suggest_qrzbing_sub));
+        }
+        b.addOption(ADD_TEMPLATE_KEY, I18n.t(S.tpl_src_add_title),
                 I18n.t(S.tpl_src_sec_custom_n, customTplCount, TemplateSourceLogic.MAX_CUSTOM_SOURCES))
             .onSelect(opt -> {
-                if (ADD_FLAKE_KEY.equals(opt.key)) showSourceDialog(null);
+                if (ADD_FLAKE_KEY.equals(opt.key)) showSourceDialog(null, null);
+                else if (ADD_SUGGESTED_KEY.equals(opt.key)) showSourceDialog(null, suggested);
                 else if (ADD_TEMPLATE_KEY.equals(opt.key)) showAddTemplateSourceDialog();
             })
             .show();
@@ -203,9 +213,9 @@ public final class SourcesActivity extends OronixActivity {
         for (NixStoreLogic.SourceSpec spec : custom) {
             LinearLayout trailing = makeTrailingActions(
                 () -> refreshSingleNixSource(spec), v -> showSourceMenu(v, spec));
-            customCard.row(spec.name, formatNixSourceSubtitle(spec, extras, false), trailing, () -> showSourceDialog(spec));
+            customCard.row(spec.name, formatNixSourceSubtitle(spec, extras, false), trailing, () -> showSourceDialog(spec, null));
         }
-        customCard.nav(I18n.t(S.source_add_flake), null, () -> showSourceDialog(null));
+        customCard.nav(I18n.t(S.source_add_flake), null, () -> showSourceDialog(null, null));
 
         /* 3. Template & Preset Sources (+ one-tap update all template sources) */
         addSectionHeaderWithAction(I18n.t(S.source_sec_template_sources), I18n.t(S.source_refresh_all_tpl_btn),
@@ -330,7 +340,7 @@ public final class SourcesActivity extends OronixActivity {
         pm.getMenu().add(0, 2, 2, I18n.t(S.common_delete));
         pm.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 3) refreshSingleNixSource(spec);
-            else if (item.getItemId() == 1) showSourceDialog(spec);
+            else if (item.getItemId() == 1) showSourceDialog(spec, null);
             else if (item.getItemId() == 2) confirmDeleteSource(spec);
             return true;
         });
@@ -497,21 +507,23 @@ public final class SourcesActivity extends OronixActivity {
         return field;
     }
 
-    private void showSourceDialog(NixStoreLogic.SourceSpec editing) {
+    /** Edits {@code editing}, or adds a new source with its fields prefilled from {@code prefill} when given. */
+    private void showSourceDialog(NixStoreLogic.SourceSpec editing, NixStoreLogic.SourceSpec prefill) {
+        NixStoreLogic.SourceSpec initial = editing != null ? editing : prefill;
         LinearLayout box = StoreUi.vBox(this);
         UiKit.InputField nameField = addField(box, S.mirror_field_name, S.source_field_name_hint,
-            editing != null ? editing.name : "", 0, false, false);
+            initial != null ? initial.name : "", 0, false, false);
         UiKit.InputField flakeField = addField(box, S.source_field_flake_url, S.source_field_flake_hint,
-            editing != null ? editing.flakeUrl : "", 10, true, false);
+            initial != null ? initial.flakeUrl : "", 10, true, false);
 
         final String[] selectedCacheId = { "" };
-        if (editing != null && MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), editing.cacheId) != null) {
-            selectedCacheId[0] = editing.cacheId;
+        if (initial != null && MirrorLogic.findExtraCacheById(PrefsStore.getExtraCaches(this), initial.cacheId) != null) {
+            selectedCacheId[0] = initial.cacheId;
         }
         final boolean[] cacheTouched = { false };
         addCachePickerSection(box, selectedCacheId, cacheTouched);
 
-        final boolean[] advOpen = { editing != null && (!editing.indexUrl.isEmpty() || !editing.attrStripPrefix.isEmpty()) };
+        final boolean[] advOpen = { initial != null && (!initial.indexUrl.isEmpty() || !initial.attrStripPrefix.isEmpty()) };
         TextView advToggle = UiKit.text(this, "", 12.5f, p.accentText, UiKit.SANS_MED);
         advToggle.setPadding(dp(2), dp(14), dp(2), dp(6));
         advToggle.setClickable(true);
@@ -519,9 +531,9 @@ public final class SourcesActivity extends OronixActivity {
 
         LinearLayout advBox = StoreUi.vBox(this);
         UiKit.InputField idxField = addField(advBox, S.source_field_index_url, S.source_field_index_hint,
-            editing != null ? editing.indexUrl : "", 0, true, false);
+            initial != null ? initial.indexUrl : "", 0, true, false);
         UiKit.InputField stripField = addField(advBox, S.source_field_strip, S.source_field_strip_hint,
-            editing != null ? editing.attrStripPrefix : "", 10, false, false);
+            initial != null ? initial.attrStripPrefix : "", 10, false, false);
         box.addView(advBox);
 
         Runnable syncAdv = () -> {

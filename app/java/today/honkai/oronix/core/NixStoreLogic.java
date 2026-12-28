@@ -27,40 +27,6 @@ import today.honkai.oronix.S;
 /** Pure Java Nix store logic: source locks, streaming packages.json trimmer, TSV search, and CLI parsers. */
 public final class NixStoreLogic {
     public static final String DEFAULT_SOURCE_ID = MirrorLogic.DEFAULT_SOURCE_ID;
-    public static final String QRZ_NUR_SOURCE_ID = "qrzbing-nur-packages";
-    static final String QRZ_NUR_SOURCE_NAME = "qrzbing/nur-packages";
-    static final String QRZ_NUR_FLAKE_URL = "github:qrzbing/nur-packages";
-    public static final String ORONIX_PACKAGES_SOURCE_ID = "oronix-packages";
-    static final String ORONIX_PACKAGES_SOURCE_NAME = "Oronix Packages";
-    public static final String ORONIX_PACKAGES_FLAKE_URL = NixCommonLogic.ORONIX_PACKAGES_FLAKE_URL;
-    public static final String ORONIX_PACKAGES_RAW_BASE = NixCommonLogic.ORONIX_PACKAGES_RAW_BASE;
-    public static final String ORONIX_PACKAGES_INDEX_URL = ORONIX_PACKAGES_RAW_BASE + "/store/index.json";
-    public static final String QRZ_NUR_INDEX_URL = "https://raw.githubusercontent.com/qrzbing/nur-packages/main/store/index.json";
-    static final int MAX_ORONIX_GLUE_BUILDS = 24;
-    private static final Set<String> TRUSTED_ORONIX_GLUE_ATTRS = Collections.unmodifiableSet(
-        new HashSet<>(Arrays.asList("box64-wine", "fonts-conf", "gpu-tools", "ai-tools")));
-    /* Closed allowlist of zero-compilation glue derivations from built-in github:qrzbing/oronix-packages. */
-    private static final Set<String> ORONIX_GLUE_DRV_NAMES = Collections.unmodifiableSet(
-        new HashSet<>(Arrays.asList(
-            "oronix-box64-wine",
-            "oronix-box64-a64-libs",
-            "oronix-box64-x64-libs",
-            "oronix-box64",
-            "oronix-wine",
-            "oronix-dxvk-setup",
-            "oronix-wine-aliases",
-            "oronix-wine-run",
-            "oronix-wine-dxvk",
-            "oronix-gpu-tools",
-            "oronix-gpu-info",
-            "oronix-gpu-smoke",
-            "oronix-doctor",
-            "oronix-ai-tools",
-            "oronix-ai-devices",
-            "oronix-llama-webui",
-            "oronix-fonts.conf",
-            "oronix-opengl-driver",
-            "builder.pl")));
     static final String SOURCE_TYPE_CHANNEL = "channel";
     public static final String SOURCE_TYPE_FLAKE = "flake";
     /* Keep in sync with app/assets/nix/flake.lock (verified by NixStoreLogicTest). */
@@ -120,97 +86,16 @@ public final class NixStoreLogic {
             return new SourceSpec(DEFAULT_SOURCE_ID, DEFAULT_SOURCE_ID, SOURCE_TYPE_CHANNEL, "", "", "", "", true);
         }
 
-        static SourceSpec qrzNur() {
-            return new SourceSpec(QRZ_NUR_SOURCE_ID, QRZ_NUR_SOURCE_NAME, SOURCE_TYPE_FLAKE,
-                QRZ_NUR_FLAKE_URL, QRZ_NUR_INDEX_URL, "", MirrorLogic.EXTRA_CACHE_ID_HONKAI, true);
-        }
-
-        static SourceSpec oronixPackages() {
-            return new SourceSpec(ORONIX_PACKAGES_SOURCE_ID, ORONIX_PACKAGES_SOURCE_NAME, SOURCE_TYPE_FLAKE,
-                ORONIX_PACKAGES_FLAKE_URL, ORONIX_PACKAGES_INDEX_URL, "", MirrorLogic.EXTRA_CACHE_ID_HONKAI, true);
-        }
     }
+
+    /** Third-party flake the Sources page offers to prefill; adding it stays the user's choice. */
+    public static final SourceSpec QRZBING_NUR_SUGGESTION = new SourceSpec("", "qrzbing/nur-packages",
+        SOURCE_TYPE_FLAKE, "github:qrzbing/nur-packages",
+        "https://raw.githubusercontent.com/qrzbing/nur-packages/main/store/index.json", "",
+        MirrorLogic.EXTRA_CACHE_ID_HONKAI, false);
 
     public static List<SourceSpec> builtinSources() {
-        List<SourceSpec> out = new ArrayList<>();
-        out.add(SourceSpec.nixosUnstable());
-        MirrorCatalogLogic.MirrorCatalog cat = MirrorCatalogLogic.activeCatalog();
-        if (cat != null && !cat.packageSources.isEmpty()) {
-            Set<String> seen = new HashSet<>();
-            seen.add(DEFAULT_SOURCE_ID);
-            for (MirrorCatalogLogic.PackageSourceEntry ps : cat.packageSources) {
-                if (ps == null || !isValidSourceId(ps.id) || !seen.add(ps.id)) continue;
-                out.add(new SourceSpec(ps.id, ps.name, SOURCE_TYPE_FLAKE,
-                    ps.flakeUrl, ps.indexUrl, ps.attrStripPrefix, ps.cacheId, true));
-            }
-            if (out.size() > 1) return Collections.unmodifiableList(out);
-        }
-        out.add(SourceSpec.oronixPackages());
-        out.add(SourceSpec.qrzNur());
-        return Collections.unmodifiableList(out);
-    }
-
-    public static boolean isBuiltinOronixPackagesSource(SourceSpec spec) {
-        return spec != null && spec.builtin && spec.isFlake()
-            && ORONIX_PACKAGES_SOURCE_ID.equals(spec.id)
-            && NixCommonLogic.isOfficialOronixPackagesFlakeUrl(spec.flakeUrl);
-    }
-
-    private static boolean isValidPresetSlug(String s, String prefix, int maxLen) {
-        if (s == null || !s.startsWith(prefix) || s.length() <= prefix.length() || s.length() > maxLen) {
-            return false;
-        }
-        for (int i = prefix.length(); i < s.length(); i++) {
-            char c = s.charAt(i);
-            boolean ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-            if (!ok) return false;
-        }
-        return true;
-    }
-
-    public static boolean isTrustedOronixGlueAttr(String attr) {
-        if (attr == null || attr.isEmpty()) return false;
-        String base = stripSystemAttrPrefix(attr.trim());
-        if (TRUSTED_ORONIX_GLUE_ATTRS.contains(base)) return true;
-        return isValidPresetSlug(base, "preset-", 64);
-    }
-
-    private static boolean isAllowedOronixGlueDrvName(String name) {
-        if (name == null || name.isEmpty()) return false;
-        if (ORONIX_GLUE_DRV_NAMES.contains(name)) return true;
-        if (isValidPresetSlug(name, "oronix-preset-", 71)) return true;
-        if (name.startsWith("oronix-box64-")) {
-            String ver = name.substring("oronix-box64-".length());
-            if (ver.isEmpty() || ver.length() > 64) return false;
-            char first = ver.charAt(0);
-            if (first < '0' || first > '9') return false;
-            for (int i = 1; i < ver.length(); i++) {
-                char c = ver.charAt(i);
-                boolean ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z')
-                    || (c >= 'A' && c <= 'Z') || c == '.' || c == '_' || c == '+' || c == '-';
-                if (!ok) return false;
-            }
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Returns true when every derivation in {@code toBuild} is a valid {@code .drv} store path
-     * matching our closed allowlist of official zero-compile Oronix glue derivations (plus nixpkgs's
-     * {@code builder.pl}), guarding against accidental or tampered on-device C/C++ builds.
-     */
-    public static boolean isOnlyOronixGlueBuilds(List<String> toBuild) {
-        if (toBuild == null || toBuild.isEmpty() || toBuild.size() > MAX_ORONIX_GLUE_BUILDS) return false;
-        for (String drv : toBuild) {
-            if (!isValidStorePath(drv) || !drv.endsWith(".drv")) return false;
-            if (!isAllowedOronixGlueDrvName(drvDisplayName(drv))) return false;
-        }
-        return true;
-    }
-
-    static boolean isOnlyOronixGlueBuilds(DryRunPlan plan) {
-        return plan != null && plan.isOnlyOronixGlueBuilds();
+        return Collections.singletonList(SourceSpec.nixosUnstable());
     }
 
     public static boolean isBuiltinSourceId(String id) {
@@ -434,11 +319,6 @@ public final class NixStoreLogic {
             return error.isEmpty() && !unfreeBlocked && !truncated && toBuild.isEmpty();
         }
 
-        public boolean isOnlyOronixGlueBuilds() {
-            return error.isEmpty() && !unfreeBlocked && !truncated
-                && NixStoreLogic.isOnlyOronixGlueBuilds(toBuild);
-        }
-
         public boolean isAlreadyInStore() {
             return isCacheHit() && toFetch.isEmpty();
         }
@@ -631,6 +511,11 @@ public final class NixStoreLogic {
         return storePathDisplayName(pkg.storePath).endsWith("-" + row.version);
     }
 
+    /**
+     * An installed package with a different build available: either {@code row.attr} evaluated from
+     * {@code spec} at {@code state}, or the channel package {@code target} (then {@code spec} and
+     * {@code state} are null).
+     */
     public static final class UpdateCandidate {
         public final InstalledPkg pkg;
         public final SourceSpec spec;
@@ -638,15 +523,17 @@ public final class NixStoreLogic {
         public final PkgRow row;
         public final boolean sameVersion;
         public final boolean isForward;
+        public final ChannelLogic.Package target;
 
         public UpdateCandidate(InstalledPkg pkg, SourceSpec spec, SourceState state,
-                               PkgRow row, boolean sameVersion, boolean isForward) {
+                               PkgRow row, boolean sameVersion, boolean isForward, ChannelLogic.Package target) {
             this.pkg = pkg;
             this.spec = spec;
             this.state = state;
             this.row = row;
             this.sameVersion = sameVersion;
             this.isForward = isForward;
+            this.target = target;
         }
     }
 
@@ -685,8 +572,8 @@ public final class NixStoreLogic {
         if (candidates != null) {
             Set<String> seen = new HashSet<>();
             for (UpdateCandidate c : candidates) {
-                if (c == null || c.pkg == null || !c.pkg.isManaged() || c.pkg.attr.isEmpty()
-                        || c.spec == null || c.state == null || c.row == null) {
+                if (c == null || c.pkg == null || !c.pkg.isManaged() || c.pkg.attr.isEmpty() || c.row == null
+                        || (c.target == null && (c.spec == null || c.state == null))) {
                     continue;
                 }
                 String key = !c.pkg.profileKey.isEmpty()
@@ -1482,52 +1369,24 @@ public final class NixStoreLogic {
     /**
      * Builds/fetches first (so a failed fetch never drops the old version), then installs the flake target
      * offline so multi-output packages (e.g. out + man) stay grouped in a single manifest element.
+     * Never combines {@code --max-jobs 1} with {@code --option fallback true}.
      */
     public static String buildInstallCmd(String safeId, String flakeRef, String attr,
-                                  boolean allowLocalBuild, boolean allowUnfree,
-                                  String substitutersOrNull, boolean allowFallback,
-                                  String replaceProfileKey, String existingStorePath) {
-        return buildInstallCmd(safeId, flakeRef, attr, allowLocalBuild, false, null,
-            allowUnfree, substitutersOrNull, allowFallback, replaceProfileKey, existingStorePath);
-    }
-
-    /**
-     * Two-phase-capable install builder:
-     * - When {@code allowLocalBuild && localGlueOffline}, pre-realizes upstream {@code preFetchPaths}
-     *   with {@code --max-jobs 0} (aborting immediately on cache miss or network error) and then builds
-     *   the verified local glue derivation with {@code --max-jobs 1 --offline}.
-     * - NEVER combines {@code --max-jobs 1} with {@code --option fallback true}.
-     */
-    public static String buildInstallCmd(String safeId, String flakeRef, String attr,
-                                  boolean allowLocalBuild, boolean localGlueOffline,
-                                  List<String> preFetchPaths, boolean allowUnfree,
-                                  String substitutersOrNull, boolean allowFallback,
-                                  String replaceProfileKey, String existingStorePath) {
-        return buildInstallCmd(safeId, flakeRef, attr, allowLocalBuild, localGlueOffline, preFetchPaths,
-            allowUnfree, substitutersOrNull, allowFallback, replaceProfileKey, existingStorePath, null);
-    }
-
-    public static String buildInstallCmd(String safeId, String flakeRef, String attr,
-                                  boolean allowLocalBuild, boolean localGlueOffline,
-                                  List<String> preFetchPaths, boolean allowUnfree,
-                                  String substitutersOrNull, boolean allowFallback,
-                                  String replaceProfileKey, String existingStorePath,
-                                  Integer profilePriority) {
+                                         boolean allowLocalBuild, boolean allowUnfree, boolean allowFallback,
+                                         String replaceProfileKey, String existingStorePath,
+                                         Integer profilePriority) {
         if (flakeRef == null || flakeRef.isEmpty()) throw new IllegalArgumentException("empty flakeRef");
         if (!isValidAttr(attr)) throw new IllegalArgumentException("invalid attr: " + attr);
-        String profile = MirrorLogic.nixInstanceProfilePath(safeId);
-        boolean twoPhaseOffline = allowLocalBuild && localGlueOffline;
         List<String> args = new ArrayList<>();
         args.add("install");
         args.add("--profile");
-        args.add(profile);
+        args.add(MirrorLogic.nixInstanceProfilePath(safeId));
         args.add("--target");
         args.add(flakeRef + "#" + attr);
         args.add("--mode");
-        args.add(twoPhaseOffline ? "glue-offline" : (allowLocalBuild ? "local" : "cached"));
+        args.add(allowLocalBuild ? "local" : "cached");
         if (allowUnfree) args.add("--unfree");
-        /* NEVER combine --max-jobs 1 with --option fallback true; allow fallback only for cached or glue pre-fetch. */
-        if (allowFallback && (twoPhaseOffline || !allowLocalBuild)) args.add("--fallback");
+        if (allowFallback && !allowLocalBuild) args.add("--fallback");
         if (profilePriority != null) {
             args.add("--priority");
             args.add(Integer.toString(NixCommonLogic.clampProfilePriority(profilePriority)));
@@ -1539,18 +1398,6 @@ public final class NixStoreLogic {
             args.add(existingStorePath);
         }
         /* Never override --option substituters / --option extra-substituters here: rely on nix.conf priority order. */
-        if (twoPhaseOffline && preFetchPaths != null && !preFetchPaths.isEmpty()) {
-            List<String> validFetch = new ArrayList<>();
-            for (String p : preFetchPaths) {
-                if (isValidStorePath(p) && !p.endsWith(".drv")) {
-                    validFetch.add(p);
-                }
-            }
-            if (!validFetch.isEmpty()) {
-                args.add("--");
-                args.addAll(validFetch);
-            }
-        }
         return GuestScriptAssets.buildExecCmd("nix-profile-op.sh", args);
     }
 
@@ -1582,12 +1429,12 @@ public final class NixStoreLogic {
         return GuestScriptAssets.buildExecCmd("nix-profile-op.sh", args);
     }
 
-    public static String buildInstallStorePathCmd(String safeId, String storePath, String replaceProfileKey) {
-        return buildInstallStorePathCmd(safeId, storePath, replaceProfileKey, null);
-    }
-
-    public static String buildInstallStorePathCmd(String safeId, String storePath, String replaceProfileKey,
-                                           Integer profilePriority) {
+    /**
+     * Substitutes {@code storePath} (after building {@code drv} on the device when it is non-empty) and
+     * installs it into the instance profile.
+     */
+    public static String buildInstallStorePathCmd(String safeId, String storePath, String drv,
+                                                  String replaceProfileKey, Integer profilePriority) {
         if (!isValidStorePath(storePath)) throw new IllegalArgumentException("invalid storePath");
         List<String> args = new ArrayList<>();
         args.add("install-store-path");
@@ -1595,6 +1442,11 @@ public final class NixStoreLogic {
         args.add(MirrorLogic.nixInstanceProfilePath(safeId));
         args.add("--store-path");
         args.add(storePath);
+        if (!drv.isEmpty()) {
+            if (!isValidStorePath(drv)) throw new IllegalArgumentException("invalid drv");
+            args.add("--drv");
+            args.add(drv);
+        }
         if (profilePriority != null) {
             args.add("--priority");
             args.add(Integer.toString(NixCommonLogic.clampProfilePriority(profilePriority)));
@@ -2030,6 +1882,9 @@ public final class NixStoreLogic {
         return out;
     }
 
+    /** Source id of installs from the {@code github:Era-Nova/oronix-packages} flake, whose packages the packages channel serves. */
+    private static final String LEGACY_ORONIX_PACKAGES_SOURCE_ID = "oronix-packages";
+
     public static List<InstalledPkg> parseInstalledJson(String json) {
         List<InstalledPkg> out = new ArrayList<>();
         if (json == null || json.trim().isEmpty()) return out;
@@ -2073,6 +1928,10 @@ public final class NixStoreLogic {
                             }
                         } else js.skipValue(0);
                         if (!js.tryConsume(',')) { js.expect('}'); break; }
+                    }
+                    if (LEGACY_ORONIX_PACKAGES_SOURCE_ID.equals(sid)) {
+                        sid = ChannelLogic.PACKAGES.sourceId();
+                        attr = stripSystemAttrPrefix(attr);
                     }
                     if (!attr.isEmpty() || !sp.isEmpty() || !pk.isEmpty()) {
                         out.add(new InstalledPkg(sid, attr, rev, sp, dks, pk, ver, sref, lurl, unfree, hist,

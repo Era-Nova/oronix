@@ -61,7 +61,7 @@ public final class ConfigBundleLogicTest {
 
         testInstanceShareRoundTripAndStripping();
         testFullBackupRoundTripAndSecretExclusion();
-        testDangerousEnvHardBlockingAndAllowLocalBuild();
+        testDangerousEnvHardBlocking();
         testSensitiveRiskReportAndTemplateSpecConversion();
         testSyncUrlNormalizationAndSsrfRejection();
         testLegacyRawPresetCompatibility();
@@ -105,7 +105,7 @@ public final class ConfigBundleLogicTest {
         ib.vkIcd = "/opt/custom/icd.json";
 
         ib.packages.add(new TemplateLogic.TemplatePkg("nixos-unstable", "firefox", false));
-        ib.packages.add(new TemplateLogic.TemplatePkg("oronix-packages", "preset-starter", false));
+        ib.packages.add(new TemplateLogic.TemplatePkg("nixos-unstable", "foot", false));
         ib.packages.add(new TemplateLogic.TemplatePkg("nixos-unstable", "vscode", true));
 
         TemplateLogic.TemplateAppOverride ov = new TemplateLogic.TemplateAppOverride();
@@ -355,7 +355,7 @@ public final class ConfigBundleLogicTest {
             && !honkai.enabled, "builtin cache URL/key cannot be spoofed while enabled state is preserved");
     }
 
-    private static void testDangerousEnvHardBlockingAndAllowLocalBuild() throws Exception {
+    private static void testDangerousEnvHardBlocking() throws Exception {
         String malicious = "{\n"
             + "  \"schemaVersion\": 1,\n"
             + "  \"format\": \"oronix-config\",\n"
@@ -363,8 +363,8 @@ public final class ConfigBundleLogicTest {
             + "  \"name\": \"Untrusted\",\n"
             + "  \"packages\": [\n"
             + "    { \"sourceId\": \"nixos-unstable\", \"attr\": \"firefox\" },\n"
-            + "    { \"sourceId\": \"oronix-packages\", \"attr\": \"untrusted-pkg\" },\n"
-            + "    { \"sourceId\": \"oronix-packages\", \"attr\": \"preset-starter\" }\n"
+            + "    { \"sourceId\": \"nixos-unstable\", \"attr\": \"kitty\" },\n"
+            + "    { \"sourceId\": \"nixos-unstable\", \"attr\": \"git\" }\n"
             + "  ],\n"
             + "  \"instance\": {\n"
             + "    \"username\": \"root\",\n"
@@ -407,7 +407,7 @@ public final class ConfigBundleLogicTest {
         allOn.allowCustomApps = true;
         allOn.allowExtraEnvAndArgs = true;
         TemplateLogic.TemplateSpec spec = ConfigBundleLogic.toTemplateSpec(ib, allOn, null);
-        check(spec.packages.size() == 3, "3 builtin packages converted");
+        check(spec.packages.size() == 3, "3 built-in packages converted");
         check("SAFE_VAR=ok".equals(spec.extraEnv), "even with allowExtraEnvAndArgs=true, blocked keys stay stripped");
     }
 
@@ -537,7 +537,7 @@ public final class ConfigBundleLogicTest {
             + "  \"name\": { \"en\": \"Starter Desktop\", \"zh-CN\": \"桌面入门套件\" },\n"
             + "  \"description\": { \"en\": \"Starter desc\", \"zh-CN\": \"入门说明\" },\n"
             + "  \"suggestedName\": \"Starter\",\n"
-            + "  \"packages\": [{ \"sourceId\": \"oronix-packages\", \"attr\": \"preset-starter\" }],\n"
+            + "  \"packages\": [{ \"sourceId\": \"nixos-unstable\", \"attr\": \"foot\" }],\n"
             + "  \"instance\": { \"zink\": true },\n"
             + "  \"customApps\": [{ \"key\": \"builtin:vkcube\", \"name\": \"vkcube\", \"exec\": \"vkcube --wsi wayland\" }]\n"
             + "}";
@@ -605,7 +605,7 @@ public final class ConfigBundleLogicTest {
                 "community-hub", "Community Hub", "https://example.com/templates/index.json"));
         ConfigBundleLogic.InstanceBundle ib = new ConfigBundleLogic.InstanceBundle();
         ib.name = "CustomPkgBox";
-        ib.packages.add(new TemplateLogic.TemplatePkg("oronix-packages", "box64-wine", false));
+        ib.packages.add(new TemplateLogic.TemplatePkg("nixos-unstable", "box64", false));
         ib.packages.add(new TemplateLogic.TemplatePkg("my-flake", "my-tool", false));
         b.instances.add(ib);
 
@@ -628,7 +628,7 @@ public final class ConfigBundleLogicTest {
         TemplateLogic.TemplateSpec specOff = ConfigBundleLogic.toTemplateSpec(
             parsed.instances.get(0), optsOff, Collections.singleton("my-flake"));
         check(!specOff.official, "config-import spec sets official=false");
-        check(specOff.packages.size() == 1 && "box64-wine".equals(specOff.packages.get(0).attr),
+        check(specOff.packages.size() == 1 && "box64".equals(specOff.packages.get(0).attr),
             "without allowNetworkAndSources, only builtin pkgs kept");
 
         ConfigBundleLogic.ImportOptions optsOn = new ConfigBundleLogic.ImportOptions();

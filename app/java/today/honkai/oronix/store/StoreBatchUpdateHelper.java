@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.distro.AppCatalog;
@@ -30,6 +31,7 @@ import today.honkai.oronix.widget.UiKit;
  * Batch "Update All (N)" workflow for {@link StoreActivity}'s Installed tab:
  * 1. Sequential cancellable dry-run preflight across candidate updates (preserving each package's
  *    sourceId & allowUnfree flag), classifying each as READY, ALREADY_CURRENT, LOCAL_BUILD (skipped), or ERROR.
+ *    Channel packages name their target store path, so they are READY without a probe.
  * 2. Confirmation dialog showing update count, estimated total download size, skipped items, and an
  *    optional "Include same-version rebuilds (M)" toggle (default OFF, probed on-demand).
  * 3. Sequential cancellable --max-jobs 0 updates (never stopping on a single package failure).
@@ -139,6 +141,10 @@ final class StoreBatchUpdateHelper {
                         I18n.t(S.store_batch_preflight_step_line, idx, total, title, line), pct);
                     progress.onStage(I18n.t(S.store_batch_preflight_step, idx, total, title), pct);
 
+                    if (c.target != null) {
+                        items.add(new PreflightItem(c, null, null, STATUS_READY, I18n.t(S.store_channel_source), -1L));
+                        continue;
+                    }
                     String prevErr = sourceFetchErrs.get(c.spec.id);
                     if (prevErr != null) {
                         items.add(new PreflightItem(c, c.state, null, STATUS_ERROR, prevErr, -1L));
@@ -367,7 +373,8 @@ final class StoreBatchUpdateHelper {
         head.addView(UiKit.pill(act, pillLbl, pillBg, pillFg, 0, 20, 10.5f, 999f), UiKit.lpWrap(act, 6, 0, 0, 0));
         row.addView(head);
 
-        String srcPrefix = NixStoreLogic.DEFAULT_SOURCE_ID.equals(it.cand.spec.id) ? "" : ("[" + it.cand.spec.id + "] ");
+        String srcPrefix = it.cand.spec == null || NixStoreLogic.DEFAULT_SOURCE_ID.equals(it.cand.spec.id)
+            ? "" : ("[" + it.cand.spec.id + "] ");
         int subColor = (it.status == STATUS_ERROR || it.status == STATUS_LOCAL_BUILD) ? p.danger : p.textSecondary;
         TextView subTv = UiKit.text(act, srcPrefix + it.note, 12f, subColor, UiKit.SANS);
         subTv.setPadding(0, UiKit.dp(act, 3), 0, 0);
@@ -415,6 +422,13 @@ final class StoreBatchUpdateHelper {
                         ? S.store_batch_preflight_step : S.store_batch_running_step, idx, qSize, title), basePct);
 
                     try {
+                        if (it.cand.target != null) {
+                            NixStoreRepo.installStorePath(app, inst, ChannelLogic.PACKAGES.sourceId(),
+                                it.cand.target, null, cancel, onStepLine);
+                            String verDelta = formatVersionDelta(it.cand);
+                            succeeded.add(verDelta.isEmpty() ? title : (title + " (" + verDelta + ")"));
+                            continue;
+                        }
                         NixStoreLogic.SourceState effState = it.effState;
                         NixStoreLogic.DryRunPlan effPlan = it.plan;
                         String flakeRef = NixStoreRepo.resolveFlakeRef(app, it.cand.spec, effState);
@@ -442,9 +456,7 @@ final class StoreBatchUpdateHelper {
                             app, inst, it.cand.spec, effState, flakeRef,
                             it.cand.pkg.attr, it.cand.row.version,
                             false /* strictly enforce --max-jobs 0 */,
-                            false, null, it.cand.pkg.unfree,
-                            false /* never strip fallback substituters */,
-                            allowFallback, cancel, onStepLine);
+                            it.cand.pkg.unfree, allowFallback, null, cancel, onStepLine);
                         String verDelta = formatVersionDelta(it.cand);
                         succeeded.add(verDelta.isEmpty() ? title : (title + " (" + verDelta + ")"));
                     } catch (HttpClient.CancelledException ce) {

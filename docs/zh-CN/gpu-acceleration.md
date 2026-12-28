@@ -93,7 +93,7 @@ GPU 驱动包、机型匹配规则与 Catalog v2 签名均维护在独立仓库 
 
 ## 实验性 ARM64 Windows 应用（Box64 + Wine + DXVK）
 
-在已配置 Turnip 与 Zink 的 `arm64-v8a` 高通 Adreno 设备上，你可以通过 [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages) 提供的 **Windows 应用 (Box64 + Wine · 实验性)** 一键预设来体验 Windows 程序。
+在已配置 Turnip 与 Zink 的 `arm64-v8a` 高通 Adreno 设备上，你可以通过软件包频道 [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages) 提供的 **Windows 应用 (Box64 + Wine · 实验性)** 一键预设来体验 Windows 程序。
 
 - **工作原理**：结合 `janux` 的异构架构 ELF `binfmt` 路由、Box64、x86_64 Wine WoW64（原生 Wayland 驱动）与 DXVK（Direct3D 转 Vulkan）。首次启动会初始化 Wine 前缀与 DXVK，通常需要 1–2 分钟。
 - **运行要求**：高通 Adreno GPU，且已启用宿主与客体 Turnip 以及 Zink。

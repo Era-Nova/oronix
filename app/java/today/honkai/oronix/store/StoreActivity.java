@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,6 +21,7 @@ import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -33,10 +35,13 @@ import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.R;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixStoreLogic;
+import today.honkai.oronix.core.StoreCatalogLogic;
 import today.honkai.oronix.core.StorePrefs;
+import today.honkai.oronix.distro.ChannelStore;
 import today.honkai.oronix.distro.DistroPrefs;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
@@ -50,6 +55,7 @@ import today.honkai.oronix.widget.UiKit;
 /** Thin Nix GUI store: zero-wait curated catalog, direct-attr probe, TSV search, batch updates & whitelist. */
 public final class StoreActivity extends OronixActivity {
     static final String EXTRA_INSTANCE_ID = "instance_id";
+    private static final String TAG = "OronixStore";
 
     private static final int TAB_BROWSE = StoreListAdapter.TAB_BROWSE;
     private static final int TAB_INSTALLED = StoreListAdapter.TAB_INSTALLED;
@@ -77,11 +83,11 @@ public final class StoreActivity extends OronixActivity {
     private String searchQuery = "";
     private Runnable pendingSearch;
 
-    private StoreFeaturedLogic.Catalog featuredCatalog = StoreFeaturedLogic.Catalog.EMPTY;
-    private String selectedCategoryId = StoreFeaturedLogic.CATEGORY_ALL;
+    private StoreCatalogLogic.Catalog featuredCatalog = StoreCatalogLogic.Catalog.EMPTY;
+    private String selectedCategoryId = StoreCatalogLogic.CATEGORY_ALL;
     private boolean curatedBrowseMode;
     private List<NixStoreLogic.PkgRow> browseRows = Collections.emptyList();
-    private List<StoreFeaturedLogic.FeaturedItem> featuredRows = Collections.emptyList();
+    private List<StoreCatalogLogic.Item> featuredRows = Collections.emptyList();
     private List<StoreListAdapter.ActionItem> browseActions = Collections.emptyList();
     private List<NixStoreLogic.InstalledPkg> installedAll = Collections.emptyList();
     private List<NixStoreLogic.InstalledPkg> installedFiltered = Collections.emptyList();
@@ -90,7 +96,6 @@ public final class StoreActivity extends OronixActivity {
     private Map<String, NixStoreRepo.UpdateInfo> installedUpdates = Collections.emptyMap();
     private NixStoreLogic.UpdateSummary updateSummary = NixStoreLogic.classifyUpdates(Collections.emptyList());
     private Map<String, List<NixStoreLogic.PkgVersion>> installedHistory = Collections.emptyMap();
-    private Map<String, String> sourceNames = Collections.emptyMap();
     private final Set<String> whitelist = new TreeSet<>();
     private List<String> whitelistList = Collections.emptyList();
 
@@ -180,7 +185,7 @@ public final class StoreActivity extends OronixActivity {
             @Override public void onBrowseClick(NixStoreLogic.PkgRow row) {
                 StorePackageDialog.showPackageDialog(StoreActivity.this, row);
             }
-            @Override public void onFeaturedClick(StoreFeaturedLogic.FeaturedItem item) {
+            @Override public void onFeaturedClick(StoreCatalogLogic.Item item) {
                 openFeaturedItem(item);
             }
             @Override public void onInstalledClick(NixStoreLogic.InstalledPkg pkg) {
@@ -205,7 +210,6 @@ public final class StoreActivity extends OronixActivity {
 
         updateTabs();
         reloadStateAsync();
-        triggerSilentFeaturedRefresh();
     }
 
     private LinearLayout buildTopBar() {
@@ -393,31 +397,18 @@ public final class StoreActivity extends OronixActivity {
         super.onDestroy();
     }
 
-    private void triggerSilentFeaturedRefresh() {
-        Context app = getApplicationContext();
-        String proxy = instance != null ? instance.effectiveProxy(app) : "";
-        StoreFeaturedStore.refreshIfStaleAsync(app, proxy, updated -> main.post(() -> {
-            if (!isAlive() || updated == null || updated.isEmpty()) return;
-            featuredCatalog = updated;
-            rebuildCategoryChips();
-            if (activeTab == TAB_BROWSE && isCuratedSource()) runBrowseSearch();
-        }));
-    }
-
     void reloadStateAsync() {
         int gen = loadGen.incrementAndGet();
         Context app = getApplicationContext();
         Instance inst = this.instance;
         String sid = this.sourceId;
         AsyncActionRunner.runBackground(() -> {
-            Map<String, String> srcNameMap = new HashMap<>();
-            for (NixStoreLogic.SourceSpec s : NixStoreRepo.allSources(app)) srcNameMap.put(s.id, s.name);
             NixStoreLogic.SourceSpec spec = NixStoreRepo.findSource(app, sid);
             if (!spec.id.equals(sid)) StorePrefs.setLastStoreSource(app, spec.id);
             NixStoreLogic.SourceState st = NixStoreRepo.loadSource(app, spec.id);
             NixStoreRepo.ensureDefaultSourcePinned(app, st);
             int cnt = NixStoreRepo.countIndexedPackages(app, st);
-            StoreFeaturedLogic.Catalog catalog = StoreFeaturedStore.load(app);
+            StoreCatalogLogic.Catalog catalog = loadCatalog(app);
             List<NixStoreLogic.InstalledPkg> installed = NixStoreRepo.listInstalled(app, inst);
             Map<String, NixStoreRepo.UpdateInfo> updates = NixStoreRepo.loadInstalledUpdates(app, installed);
             NixStoreLogic.UpdateSummary summary = NixStoreRepo.summarizeUpdates(installed, updates);
@@ -430,7 +421,6 @@ public final class StoreActivity extends OronixActivity {
                 sourceId = spec.id;
                 sourceState = st;
                 indexedCount = cnt;
-                sourceNames = srcNameMap;
                 featuredCatalog = catalog;
                 installedAll = installed;
                 installedUpdates = updates;
@@ -448,6 +438,16 @@ public final class StoreActivity extends OronixActivity {
                 applyFilterNow();
             });
         });
+    }
+
+    private static StoreCatalogLogic.Catalog loadCatalog(Context app) {
+        try {
+            ChannelStore.Channel channel = SharedNixStore.channel(app, ChannelLogic.PACKAGES).current();
+            if (channel != null) return channel.store();
+        } catch (IOException e) {
+            Log.w(TAG, "packages channel store catalog unreadable", e);
+        }
+        return StoreCatalogLogic.Catalog.EMPTY;
     }
 
     private void rebuildInstalledMap() {
@@ -501,17 +501,17 @@ public final class StoreActivity extends OronixActivity {
 
     private void rebuildCategoryChips() {
         categoryRow.removeAllViews();
-        List<StoreFeaturedLogic.Category> cats = StoreFeaturedLogic.visibleCategories(featuredCatalog, NixStoreRepo.currentSystem());
-        boolean selectedValid = StoreFeaturedLogic.CATEGORY_ALL.equals(selectedCategoryId);
+        List<StoreCatalogLogic.Category> cats = StoreCatalogLogic.visibleCategories(featuredCatalog);
+        boolean selectedValid = StoreCatalogLogic.CATEGORY_ALL.equals(selectedCategoryId);
         if (!selectedValid) {
-            for (StoreFeaturedLogic.Category c : cats) {
+            for (StoreCatalogLogic.Category c : cats) {
                 if (c.id.equals(selectedCategoryId)) { selectedValid = true; break; }
             }
-            if (!selectedValid) selectedCategoryId = StoreFeaturedLogic.CATEGORY_ALL;
+            if (!selectedValid) selectedCategoryId = StoreCatalogLogic.CATEGORY_ALL;
         }
-        addCategoryChip(StoreFeaturedLogic.CATEGORY_ALL, I18n.t(S.store_cat_all), true);
+        addCategoryChip(StoreCatalogLogic.CATEGORY_ALL, I18n.t(S.store_cat_all), true);
         boolean zh = I18n.isChinese();
-        for (StoreFeaturedLogic.Category c : cats) {
+        for (StoreCatalogLogic.Category c : cats) {
             addCategoryChip(c.id, c.displayName(zh), false);
         }
     }
@@ -647,8 +647,8 @@ public final class StoreActivity extends OronixActivity {
             boolean emptyQ = searchQuery.isEmpty();
             curatedBrowseMode = true;
             browseRows = Collections.emptyList();
-            featuredRows = StoreFeaturedLogic.filter(featuredCatalog, NixStoreRepo.currentSystem(),
-                emptyQ ? selectedCategoryId : StoreFeaturedLogic.CATEGORY_ALL,
+            featuredRows = StoreCatalogLogic.filter(featuredCatalog,
+                emptyQ ? selectedCategoryId : StoreCatalogLogic.CATEGORY_ALL,
                 emptyQ ? "" : searchQuery);
             browseActions = emptyQ ? Collections.emptyList() : buildUnfetchedSearchActions(searchQuery);
             setCountHint(featuredRows.size(), S.store_curated_count_one, S.store_curated_count_other);
@@ -709,29 +709,16 @@ public final class StoreActivity extends OronixActivity {
         StorePackageDialog.showPackageDialog(this, spec, st, row, findInstalledFor(spec.id, attr), "", false);
     }
 
-    private void openFeaturedItem(StoreFeaturedLogic.FeaturedItem item) {
-        if (!isAlive() || item == null) return;
-        NixStoreLogic.PkgRow row = item.toPkgRow(I18n.isChinese());
-        NixStoreLogic.InstalledPkg existing = findInstalledFor(item.sourceId, item.attr);
-        if (item.sourceId.equals(sourceId) && sourceSpec != null && sourceState != null) {
-            StorePackageDialog.showPackageDialog(this, sourceSpec, sourceState, row, existing, "", false);
-            return;
-        }
-        Context app = getApplicationContext();
-        String targetSid = item.sourceId;
-        AsyncActionRunner.runBackground(() -> {
-            NixStoreLogic.SourceSpec targetSpec = NixStoreRepo.findSource(app, targetSid);
-            NixStoreLogic.SourceState targetState = NixStoreRepo.loadSource(app, targetSpec.id);
-            main.post(() -> {
-                if (isAlive()) StorePackageDialog.showPackageDialog(this, targetSpec, targetState, row, existing, "", false);
-            });
-        });
+    private void openFeaturedItem(StoreCatalogLogic.Item item) {
+        if (!isAlive()) return;
+        StorePackageDialog.showChannelItemDialog(this, item,
+            findInstalledFor(ChannelLogic.PACKAGES.sourceId(), item.attr));
     }
 
     private void pushAdapterData() {
         adapter.updateData(activeTab, curatedBrowseMode, browseRows, featuredRows, browseActions,
             installedFiltered, whitelistList, installedByAttr, installedBySourceAttr,
-            installedUpdates, whitelist, sourceNames);
+            installedUpdates, whitelist);
     }
 
     private void addEmptyText(String msg, float sp) {

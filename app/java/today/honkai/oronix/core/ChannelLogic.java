@@ -172,6 +172,37 @@ public final class ChannelLogic {
         }
     }
 
+    /** One package a channel serves: its store path, built on the device from {@code drv} when that is set. */
+    public static final class Package {
+        public final String attr;
+        public final String out;
+        public final String drv;
+        public final String version;
+
+        Package(String attr, String out, String drv, String version) {
+            this.attr = attr;
+            this.out = out;
+            this.drv = drv;
+            this.version = version;
+        }
+    }
+
+    /** The package a Store catalog item installs. */
+    public static Package packageOf(StoreCatalogLogic.Item item) {
+        return new Package(item.attr, item.out, item.drv, item.version);
+    }
+
+    /**
+     * The package named {@code attr}: the store catalog's item when it lists one, else {@code packages.<attr>}
+     * of the root's outputs; {@code null} when the channel serves neither.
+     */
+    public static Package resolvePackage(Map<String, String> outputs, StoreCatalogLogic.Catalog store, String attr) {
+        StoreCatalogLogic.Item it = store.item(attr);
+        if (it != null) return packageOf(it);
+        String out = outputs.get("packages." + attr);
+        return out != null ? new Package(attr, out, "", "") : null;
+    }
+
     /** GC root name → channel attribute of the base for {@code profile}. */
     public static Map<String, String> baseAttrs(String profile) {
         String p = GuestConfigLogic.normalizeBaseProfile(profile);

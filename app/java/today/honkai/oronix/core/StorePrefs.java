@@ -15,7 +15,6 @@ public final class StorePrefs {
     static final String KEY_CUSTOM_SOURCES = "nix_custom_sources";
     static final String KEY_LAST_STORE_SOURCE = "store_last_source";
     static final String KEY_BUILD_WHITELIST = "nix_build_whitelist";
-    static final String KEY_FEATURED_LAST_CHECK_MS = "store_featured_last_check_ms";
 
     private StorePrefs() {}
 
@@ -72,14 +71,6 @@ public final class StorePrefs {
     public static void setLastStoreSource(Context ctx, String sourceId) {
         String sid = NixStoreLogic.isValidSourceId(sourceId) ? sourceId : NixStoreLogic.DEFAULT_SOURCE_ID;
         PrefsStore.prefs(ctx).edit().putString(KEY_LAST_STORE_SOURCE, sid).apply();
-    }
-
-    public static long getFeaturedLastCheckMs(Context ctx) {
-        return PrefsStore.prefs(ctx).getLong(KEY_FEATURED_LAST_CHECK_MS, 0L);
-    }
-
-    public static void setFeaturedLastCheckMs(Context ctx, long ms) {
-        PrefsStore.prefs(ctx).edit().putLong(KEY_FEATURED_LAST_CHECK_MS, Math.max(0L, ms)).apply();
     }
 
     public static String sourcesSummary(Context ctx) {

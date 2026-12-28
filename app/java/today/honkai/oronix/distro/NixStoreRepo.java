@@ -2,6 +2,7 @@ package today.honkai.oronix.distro;
 
 import android.content.Context;
 import android.system.Os;
+import android.util.Log;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -24,6 +25,7 @@ import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.PtyBridge;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.GuestPathResolver;
 import today.honkai.oronix.core.HttpClient;
@@ -45,6 +47,7 @@ public final class NixStoreRepo {
     private static final int MAX_CMD_BYTES = 4 * 1024 * 1024;
     private static final int MAX_PROFILE_GENS_SCAN = 30;
     private static final Object STATE_LOCK = new Object();
+    private static final String TAG = "OronixNixStore";
 
     static File storeDir(Context ctx) {
         return new File(ctx.getApplicationContext().getFilesDir(), "store");
@@ -197,20 +200,23 @@ public final class NixStoreRepo {
         }
     }
 
+    /** See {@link NixStoreLogic.UpdateCandidate}: {@code target} is set for channel packages, else spec and state. */
     public static final class UpdateInfo {
         public final NixStoreLogic.SourceSpec spec;
         public final NixStoreLogic.SourceState state;
         public final NixStoreLogic.PkgRow row;
         public final boolean sameVersion;
         public final boolean isForward;
+        public final ChannelLogic.Package target;
 
-        public UpdateInfo(NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceState state,
-                   NixStoreLogic.PkgRow row, boolean sameVersion, boolean isForward) {
+        UpdateInfo(NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceState state,
+                   NixStoreLogic.PkgRow row, boolean sameVersion, boolean isForward, ChannelLogic.Package target) {
             this.spec = spec;
             this.state = state;
             this.row = row;
             this.sameVersion = sameVersion;
             this.isForward = isForward;
+            this.target = target;
         }
     }
 
@@ -296,7 +302,7 @@ public final class NixStoreRepo {
         if (idxFile != null && idxFile.isFile() && idxFile.length() > 0) {
             count = countIndexedPackages(ctx, new NixStoreLogic.SourceState(sid, newRev, narHash, storePath, 0L));
         } else {
-            File tmpBr = new File(tmpDir, "oronix-packages-" + System.nanoTime() + ".json.br");
+            File tmpBr = new File(tmpDir, "nixpkgs-packages-" + System.nanoTime() + ".json.br");
             File tmpTsv = new File(dir, idxFile.getName() + ".part");
             try {
                 status(onStatus, I18n.t(S.repo_stage_dl_index));
@@ -694,15 +700,6 @@ public final class NixStoreRepo {
         }
     }
 
-    /** Shared guard for official zero-compile glue installs from built-in oronix-packages (Store UI + Templates). */
-    public static boolean canBuildVerifiedOronixGlue(NixStoreLogic.SourceSpec spec,
-                                              String attr, NixStoreLogic.DryRunPlan plan) {
-        if (plan == null) return false;
-        if (!NixStoreLogic.isBuiltinOronixPackagesSource(spec)) return false;
-        if (!NixStoreLogic.isTrustedOronixGlueAttr(attr)) return false;
-        return plan.isOnlyOronixGlueBuilds();
-    }
-
     /** Two-stage dry-run: probe only the chosen mirror first to avoid ~15s timeout on unreachable cache.nixos.org. */
     public static NixStoreLogic.DryRunPlan probePackage(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,
                                                  NixStoreLogic.SourceState src, String overrideFlakeRef,
@@ -728,10 +725,7 @@ public final class NixStoreRepo {
                     GuestCommandRunner.CmdResult r1 = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy, cmd1, MAX_CMD_BYTES, cancel, onStatus);
                     if (r1.exitCode == 137) GuestCommandRunner.recordGuestSigkill(ctx, "nix", inst.id, r1);
                     NixStoreLogic.DryRunPlan p1 = NixStoreLogic.parseDryRun(r1.exitCode, r1.output, false);
-                    boolean oronixGlueOnly = NixStoreLogic.isBuiltinOronixPackagesSource(effSpec)
-                        && NixStoreLogic.isTrustedOronixGlueAttr(attr)
-                        && p1.isOnlyOronixGlueBuilds();
-                    if (p1.isCacheHit() || oronixGlueOnly || p1.unfreeBlocked
+                    if (p1.isCacheHit() || p1.unfreeBlocked
                             || NixStoreLogic.isFatalOrEvalProbeError(p1)) {
                         return p1;
                     }
@@ -775,31 +769,10 @@ public final class NixStoreRepo {
         }
     }
 
-    static NixStoreLogic.InstalledPkg installPackage(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,
-                                                     NixStoreLogic.SourceState src, String overrideFlakeRef,
-                                                     String attr, String version, boolean allowLocalBuild,
-                                                     boolean allowUnfree, boolean primaryOnly, boolean allowFallback,
-                                                     HttpClient.CancelToken cancel, Consumer<String> onStatus) throws IOException {
-        return installPackage(ctx, inst, spec, src, overrideFlakeRef, attr, version,
-            allowLocalBuild, false, null, allowUnfree, primaryOnly, allowFallback, null, cancel, onStatus);
-    }
-
     public static NixStoreLogic.InstalledPkg installPackage(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,
                                                      NixStoreLogic.SourceState src, String overrideFlakeRef,
                                                      String attr, String version, boolean allowLocalBuild,
-                                                     boolean localGlueOffline, List<String> preFetchPaths,
-                                                     boolean allowUnfree, boolean primaryOnly, boolean allowFallback,
-                                                     HttpClient.CancelToken cancel, Consumer<String> onStatus) throws IOException {
-        return installPackage(ctx, inst, spec, src, overrideFlakeRef, attr, version,
-            allowLocalBuild, localGlueOffline, preFetchPaths, allowUnfree, primaryOnly, allowFallback,
-            null, cancel, onStatus);
-    }
-
-    public static NixStoreLogic.InstalledPkg installPackage(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,
-                                                     NixStoreLogic.SourceState src, String overrideFlakeRef,
-                                                     String attr, String version, boolean allowLocalBuild,
-                                                     boolean localGlueOffline, List<String> preFetchPaths,
-                                                     boolean allowUnfree, boolean primaryOnly, boolean allowFallback,
+                                                     boolean allowUnfree, boolean allowFallback,
                                                      Integer profilePriority,
                                                      HttpClient.CancelToken cancel, Consumer<String> onStatus) throws IOException {
         SharedNixStore.ensureSharedNix(ctx);
@@ -809,8 +782,8 @@ public final class NixStoreRepo {
             ? overrideFlakeRef : resolveFlakeRef(ctx, effSpec, src);
         if (flakeRef.isEmpty()) throw new IOException(I18n.t(S.repo_err_source_not_imported));
         String safeId = SharedNixStore.safeNixId(inst.id);
-        /* Never strip fallback substituters during install (primaryOnly kept for binary signature compatibility):
-         * rely on nix.conf's priority chain (primary -> backup domestic -> cache.nixos.org + extra caches). */
+        /* Never strip fallback substituters during install: rely on nix.conf's priority chain
+         * (primary -> backup domestic -> cache.nixos.org + extra caches). */
         File rootfs = inst.rootfsDir();
         String sid = src != null && !src.sourceId.isEmpty() ? src.sourceId : effSpec.id;
         String rev = src != null ? src.rev : "";
@@ -819,13 +792,6 @@ public final class NixStoreRepo {
             SharedNixStore.enterNixLock();
             try {
                 if (cancel != null) cancel.check();
-                boolean twoPhaseOronixGlue = allowLocalBuild && localGlueOffline;
-                if (twoPhaseOronixGlue) {
-                    if (!NixStoreLogic.isBuiltinOronixPackagesSource(effSpec)
-                            || !NixStoreLogic.isTrustedOronixGlueAttr(attr)) {
-                        throw new IOException("Untrusted Oronix glue build target: " + attr);
-                    }
-                }
                 SharedNixStore.syncInstanceNixLinks(ctx, inst);
                 Map<String, NixStoreLogic.ProfileElem> before = readManifest(rootfs, safeId);
                 List<NixStoreLogic.InstalledPkg> mergedBefore = NixStoreLogic.mergeInstalled(readInstalled(inst), before);
@@ -834,10 +800,8 @@ public final class NixStoreRepo {
                 String existingSp = prev != null ? prev.storePath : "";
                 Integer effPriority = resolveEffectivePriority(profilePriority, before, replaceKey);
                 status(onStatus, allowLocalBuild ? I18n.t(S.repo_stage_local_build_install) : I18n.t(S.repo_stage_cache_dl_install));
-                boolean effAllowFallback = allowFallback || !allowLocalBuild || twoPhaseOronixGlue;
-                String cmd = NixStoreLogic.buildInstallCmd(
-                    safeId, flakeRef, attr, allowLocalBuild, twoPhaseOronixGlue, preFetchPaths,
-                    allowUnfree, null, effAllowFallback, replaceKey, existingSp, effPriority);
+                String cmd = NixStoreLogic.buildInstallCmd(safeId, flakeRef, attr, allowLocalBuild, allowUnfree,
+                    allowFallback || !allowLocalBuild, replaceKey, existingSp, effPriority);
                 GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, inst.effectiveProxy(ctx),
                     cmd, MAX_CMD_BYTES, cancel, onStatus);
                 if (r.exitCode != 0) {
@@ -882,13 +846,16 @@ public final class NixStoreRepo {
     }
 
     /**
-     * Installs a store path a channel lists, substituting it from the configured caches, and records it as
-     * {@code attr} of {@code sourceId}; an earlier install of the same item is replaced in place.
+     * Installs a channel package by store path, substituting it from the configured caches (building its
+     * {@code drv} on the device first when it has one), and records it as {@code attr} of {@code sourceId};
+     * an earlier install of the same item is replaced in place.
      */
-    public static NixStoreLogic.InstalledPkg installChannelPath(Context ctx, Instance inst, String sourceId,
-                                                                 String attr, String storePath, String version,
-                                                                 HttpClient.CancelToken cancel,
-                                                                 Consumer<String> onStatus) throws IOException {
+    public static NixStoreLogic.InstalledPkg installStorePath(Context ctx, Instance inst, String sourceId,
+                                                              ChannelLogic.Package pkg, Integer profilePriority,
+                                                              HttpClient.CancelToken cancel,
+                                                              Consumer<String> onStatus) throws IOException {
+        String attr = pkg.attr;
+        String storePath = pkg.out;
         SharedNixStore.ensureSharedNix(ctx);
         FlakeAssetSync.syncRuntimeConfig(ctx, inst);
         String safeId = SharedNixStore.safeNixId(inst.id);
@@ -902,10 +869,10 @@ public final class NixStoreRepo {
                 List<NixStoreLogic.InstalledPkg> mergedBefore = NixStoreLogic.mergeInstalled(readInstalled(inst), before);
                 NixStoreLogic.InstalledPkg prev = findExistingPkg(mergedBefore, sourceId, attr);
                 String replaceKey = prev != null ? prev.profileKey : "";
-                Integer effPriority = resolveEffectivePriority(null, before, replaceKey);
-                status(onStatus, I18n.t(S.repo_stage_cache_dl_install));
+                Integer effPriority = resolveEffectivePriority(profilePriority, before, replaceKey);
+                status(onStatus, I18n.t(pkg.drv.isEmpty() ? S.repo_stage_cache_dl_install : S.repo_stage_local_build_install));
                 GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, inst.effectiveProxy(ctx),
-                    NixStoreLogic.buildInstallStorePathCmd(safeId, storePath, replaceKey, effPriority),
+                    NixStoreLogic.buildInstallStorePathCmd(safeId, storePath, pkg.drv, replaceKey, effPriority),
                     MAX_CMD_BYTES, cancel, onStatus);
                 if (r.exitCode != 0) {
                     NixCommonLogic.ProfileConflict conflict = NixCommonLogic.parseProfileConflict(r.output);
@@ -924,7 +891,7 @@ public final class NixStoreRepo {
                 int livePriority = elem != null ? elem.priority
                     : (effPriority != null ? NixCommonLogic.clampProfilePriority(effPriority) : NixStoreLogic.DEFAULT_PROFILE_PRIORITY);
                 NixStoreLogic.InstalledPkg entry = new NixStoreLogic.InstalledPkg(
-                    sourceId, attr, "", storePath, desktopKeys, profileKey, version, "", "", false,
+                    sourceId, attr, "", storePath, desktopKeys, profileKey, pkg.version, "", "", !pkg.drv.isEmpty(),
                     NixStoreLogic.pushPkgHistory(prev, storePath, System.currentTimeMillis()),
                     "", "", livePriority);
                 upsertInstalledEntry(inst, entry, replaceKey);
@@ -1022,7 +989,7 @@ public final class NixStoreRepo {
                 }
                 if (conflict == null && (r == null || r.exitCode != 0)) {
                     r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy,
-                        NixStoreLogic.buildInstallStorePathCmd(safeId, target.storePath, replaceKey, effPriority),
+                        NixStoreLogic.buildInstallStorePathCmd(safeId, target.storePath, "", replaceKey, effPriority),
                         MAX_CMD_BYTES, cancel, onStatus);
                     if (r.exitCode != 0) {
                         conflict = NixCommonLogic.parseProfileConflict(r.output);
@@ -1189,9 +1156,30 @@ public final class NixStoreRepo {
             NixStoreLogic.SourceState st = statesBySrc.get(p.sourceId);
             boolean sameVer = NixStoreLogic.isSameVersion(p, row);
             boolean isForward = st.historyIndexOf(p.rev) >= 0;
-            out.put(p.profileKey, new UpdateInfo(specs.get(p.sourceId), st, row, sameVer, isForward));
+            out.put(p.profileKey, new UpdateInfo(specs.get(p.sourceId), st, row, sameVer, isForward, null));
         }
+        addChannelUpdates(ctx, installed, out);
         return out;
+    }
+
+    /** Channel packages whose store path moved in the current packages channel root. */
+    private static void addChannelUpdates(Context ctx, List<NixStoreLogic.InstalledPkg> installed,
+                                          Map<String, UpdateInfo> out) {
+        String sid = ChannelLogic.PACKAGES.sourceId();
+        try {
+            ChannelStore.Channel channel = SharedNixStore.channel(ctx, ChannelLogic.PACKAGES).current();
+            if (channel == null) return;
+            for (NixStoreLogic.InstalledPkg p : installed) {
+                if (p.profileKey.isEmpty() || !sid.equals(p.sourceId)) continue;
+                ChannelLogic.Package target = channel.pkg(p.attr);
+                if (target == null || target.out.equals(p.storePath)) continue;
+                NixStoreLogic.PkgRow row = new NixStoreLogic.PkgRow(target.attr, target.attr, target.version,
+                    !target.drv.isEmpty(), "");
+                out.put(p.profileKey, new UpdateInfo(null, null, row, NixStoreLogic.isSameVersion(p, row), true, target));
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "packages channel unreadable", e);
+        }
     }
 
     public static NixStoreLogic.UpdateSummary summarizeUpdates(List<NixStoreLogic.InstalledPkg> installed,
@@ -1205,7 +1193,7 @@ public final class NixStoreRepo {
             UpdateInfo info = updates.get(p.profileKey);
             if (info == null) continue;
             candidates.add(new NixStoreLogic.UpdateCandidate(
-                p, info.spec, info.state, info.row, info.sameVersion, info.isForward));
+                p, info.spec, info.state, info.row, info.sameVersion, info.isForward, info.target));
         }
         return NixStoreLogic.classifyUpdates(candidates);
     }

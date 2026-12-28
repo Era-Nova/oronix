@@ -5,12 +5,9 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 
@@ -763,7 +760,7 @@ public final class MirrorLogic {
             + "extra-access-tokens = github.com=" + clean + "\n";
     }
 
-    /** Minimal pre-runtime fallback /etc/fonts/oronix-fonts.conf (initialized desktop instances use oronix-packages#bases.desktop.fonts-conf). */
+    /** Minimal pre-runtime fallback /etc/fonts/oronix-fonts.conf (initialized desktop instances use the packages channel's bases.desktop.fonts-conf). */
     public static String buildDefaultFontsConf(String runtimeState) {
         String rt = (runtimeState != null && !runtimeState.isEmpty())
             ? runtimeState : "/root/.local/state/oronix/runtime";

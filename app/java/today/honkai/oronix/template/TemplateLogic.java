@@ -166,7 +166,7 @@ public final class TemplateLogic {
         public boolean official = true;
         public final List<String> systems = new ArrayList<>();
         final List<TemplatePkg> packages = new ArrayList<>();
-        /** Store path an official channel template installs. */
+        /** Packages-channel attribute an official channel template installs. */
         public String channelPackage = "";
         final List<String> strippedDangerousEnvKeys = new ArrayList<>();
 
@@ -508,8 +508,8 @@ public final class TemplateLogic {
     }
 
     /**
-     * Finds currently disabled binary caches linked to built-in sources referenced by this preset's
-     * packages (e.g. {@code oronix-packages} / {@code qrzbing-nur-packages} -> {@code honkai}).
+     * Finds currently disabled binary caches linked to the sources this preset's packages come from
+     * (e.g. {@code qrzbing-nur-packages} -> {@code honkai}).
      */
     static List<MirrorLogic.ExtraCacheSpec> collectDisabledLinkedCaches(TemplateSpec template,
                                                                         String nixSystem,
@@ -541,8 +541,7 @@ public final class TemplateLogic {
     /** Formats a concise package summary shared by Presets browser, CreateInstance, and InstanceDetail. */
     public static String formatPackageSummary(TemplateSpec spec) {
         if (!spec.channelPackage.isEmpty()) {
-            return I18n.p(S.tpl_summary_some_one, S.tpl_summary_some_other, 1, 1,
-                NixStoreLogic.storePathDisplayName(spec.channelPackage));
+            return I18n.p(S.tpl_summary_some_one, S.tpl_summary_some_other, 1, 1, spec.channelPackage);
         }
         if (spec.packages.isEmpty()) return I18n.t(S.tpl_summary_zero);
         int n = spec.packages.size();

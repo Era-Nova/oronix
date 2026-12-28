@@ -78,14 +78,6 @@ public final class NixCommonLogicTest {
     }
 
     private static void testNixCommonLogic() throws Exception {
-        check("github:Era-Nova/oronix-packages".equals(NixCommonLogic.ORONIX_PACKAGES_FLAKE_URL), "flake url");
-        check("github:qrzbing/oronix-packages".equals(NixCommonLogic.LEGACY_ORONIX_PACKAGES_FLAKE_URL), "legacy flake url");
-        check(NixCommonLogic.isOfficialOronixPackagesFlakeUrl("github:Era-Nova/oronix-packages")
-            && NixCommonLogic.isOfficialOronixPackagesFlakeUrl("github:era-nova/oronix-packages")
-            && NixCommonLogic.isOfficialOronixPackagesFlakeUrl("github:qrzbing/oronix-packages")
-            && !NixCommonLogic.isOfficialOronixPackagesFlakeUrl("github:evil/oronix-packages")
-            && !NixCommonLogic.isOfficialOronixPackagesFlakeUrl("github:Era-Nova/oronix-packages/evil"),
-            "isOfficialOronixPackagesFlakeUrl accepts Era-Nova & legacy qrzbing only");
         check("https://raw.githubusercontent.com/Era-Nova/oronix-packages/master".equals(NixCommonLogic.ORONIX_PACKAGES_RAW_BASE), "raw base");
         check("default-opengl-driver".equals(NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_NAME), "default opengl-driver gcroot name");
         check("/nix/var/nix/gcroots/oronix/default-opengl-driver".equals(NixCommonLogic.DEFAULT_OPENGL_DRIVER_GCROOT_PATH),
@@ -364,7 +356,7 @@ public final class NixCommonLogicTest {
 
             /* 3. NixCommonLogic.buildFlakeMetadataCmd (refresh, no_write_lock=0) */
             Files.deleteIfExists(log);
-            String fmCmd = NixCommonLogic.buildFlakeMetadataCmd(NixCommonLogic.ORONIX_PACKAGES_FLAKE_URL);
+            String fmCmd = NixCommonLogic.buildFlakeMetadataCmd("github:qrzbing/nur-packages");
             ProcessBuilder pbFm = new ProcessBuilder("/bin/sh", "-c", rewriteNixQueryToRepo(fmCmd));
             pbFm.environment().put("PATH", bin + ":" + pbFm.environment().getOrDefault("PATH", "/usr/bin:/bin"));
             Process pFm = pbFm.start();
@@ -374,7 +366,7 @@ public final class NixCommonLogicTest {
             check(rcFm == 0
                 && logFm.contains("nix [flake] [metadata] [--refresh] [--json] [--option] [flake-registry] []"
                     + " [--option] [connect-timeout] [15] [--option] [stalled-download-timeout] [30]"
-                    + " [github:Era-Nova/oronix-packages]")
+                    + " [github:qrzbing/nur-packages]")
                 && !logFm.contains("[--no-write-lock-file]"),
                 "nix-query.sh flake-metadata (refresh, no_write_lock=0): " + logFm);
 
@@ -691,9 +683,9 @@ public final class NixCommonLogicTest {
                 "github:NixOS/nixpkgs/39b5f66b5e5b20ccd09f8bb68dfb44126068fe94?narHash=sha256-vrZ57D6py3H5lm1PIVOoIsn2MKetRMkXCz/YKuyb19A%3D"),
             "parseFlakeLockGithubInputs extracts locked github input and skips non-github nodes");
 
-        String fmCmd = NixCommonLogic.buildFlakeMetadataCmd(NixCommonLogic.ORONIX_PACKAGES_FLAKE_URL);
+        String fmCmd = NixCommonLogic.buildFlakeMetadataCmd("github:qrzbing/nur-packages");
         check(("exec /bin/sh '/etc/oronix/scripts/nix-query.sh' 'flake-metadata' 'refresh' '0' '15' '30'"
-                + " 'github:Era-Nova/oronix-packages'\n").equals(fmCmd),
+                + " 'github:qrzbing/nur-packages'\n").equals(fmCmd),
             "NixCommonLogic.buildFlakeMetadataCmd delegates to nix-query.sh with refresh + relaxed timeouts: " + fmCmd);
         boolean badFm = false;
         try { NixCommonLogic.buildFlakeMetadataCmd("file:///etc/passwd"); }

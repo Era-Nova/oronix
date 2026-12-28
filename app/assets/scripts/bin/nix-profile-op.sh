@@ -70,26 +70,13 @@ safe_replace_install() {
   fi
 }
 
-run_prefetch() {
-  if [ "$ALLOW_FALLBACK" -eq 1 ]; then
-    nix-store -r --option max-jobs 0 --option always-allow-substitutes true \
-      --option fallback true --option connect-timeout 8 --option download-attempts 2 "$@" >/dev/null
-  else
-    nix-store -r --option max-jobs 0 --option always-allow-substitutes true "$@" >/dev/null
-  fi
+realise_substituted() {
+  nix-store -r --option max-jobs 0 --option always-allow-substitutes true "$1" >/dev/null
 }
 
-run_build_glue_offline() {
-  set -- build --max-jobs 1 --offline --no-link --print-out-paths --option flake-registry ''
-  if [ "$ALLOW_UNFREE" -eq 1 ]; then
-    set -- "$@" --impure
-  fi
-  set -- "$@" "$TARGET"
-  if [ "$ALLOW_UNFREE" -eq 1 ]; then
-    NIXPKGS_ALLOW_UNFREE=1 nix "$@"
-  else
-    nix "$@"
-  fi
+# Builds the outputs of a derivation on this device; its inputs come from the binary caches.
+build_drv_outputs() {
+  nix build --max-jobs 1 --no-link --option always-allow-substitutes true "$1^*"
 }
 
 run_build_cached() {
@@ -147,6 +134,7 @@ HAS_PRIO=0
 PRIO=""
 REPLACE_KEY=""
 EXISTING_PATH=""
+DRV=""
 
 case "$OP" in
   install)
@@ -160,21 +148,16 @@ case "$OP" in
         --priority) [ "$#" -ge 2 ] || { echo 'missing --priority value' >&2; exit 2; }; HAS_PRIO=1; PRIO="$2"; shift 2 ;;
         --replace-key) [ "$#" -ge 2 ] || { echo 'missing --replace-key value' >&2; exit 2; }; REPLACE_KEY="$2"; shift 2 ;;
         --existing-path) [ "$#" -ge 2 ] || { echo 'missing --existing-path value' >&2; exit 2; }; EXISTING_PATH="$2"; shift 2 ;;
-        --) shift; break ;;
         *) echo "unknown install option: $1" >&2; exit 2 ;;
       esac
     done
     [ -n "$PROF" ] && [ -n "$TARGET" ] || { echo 'missing --profile or --target' >&2; exit 2; }
     case "$MODE" in
-      cached|local|glue-offline) ;;
+      cached|local) ;;
       *) echo "invalid --mode: $MODE" >&2; exit 2 ;;
     esac
     if [ "$MODE" = local ] && [ "$ALLOW_FALLBACK" -eq 1 ]; then
       echo 'refusing --fallback with --mode local (--max-jobs 1)' >&2
-      exit 2
-    fi
-    if [ "$MODE" != glue-offline ] && [ "$#" -gt 0 ]; then
-      echo 'pre-fetch paths are only valid with --mode glue-offline' >&2
       exit 2
     fi
     if [ "$HAS_PRIO" -eq 1 ]; then
@@ -183,22 +166,8 @@ case "$OP" in
     if [ -n "$EXISTING_PATH" ]; then
       validate_store_path "$EXISTING_PATH" || { echo "invalid --existing-path: $EXISTING_PATH" >&2; exit 2; }
     fi
-    if [ "$MODE" = glue-offline ] && [ "$#" -gt 0 ]; then
-      for p in "$@"; do
-        validate_store_path "$p" || { echo "invalid pre-fetch store path: $p" >&2; exit 2; }
-        case "$p" in
-          *.drv) echo "refusing .drv pre-fetch path: $p" >&2; exit 2 ;;
-        esac
-      done
-    fi
     mkdir -p "$(dirname "$PROF")"
     case "$MODE" in
-      glue-offline)
-        if [ "$#" -gt 0 ]; then
-          run_prefetch "$@"
-        fi
-        OUT=$(run_build_glue_offline)
-        ;;
       cached)
         OUT=$(run_build_cached)
         ;;
@@ -263,15 +232,23 @@ case "$OP" in
         --store-path) [ "$#" -ge 2 ] || { echo 'missing --store-path value' >&2; exit 2; }; STORE_PATH="$2"; shift 2 ;;
         --priority) [ "$#" -ge 2 ] || { echo 'missing --priority value' >&2; exit 2; }; HAS_PRIO=1; PRIO="$2"; shift 2 ;;
         --replace-key) [ "$#" -ge 2 ] || { echo 'missing --replace-key value' >&2; exit 2; }; REPLACE_KEY="$2"; shift 2 ;;
+        --drv) [ "$#" -ge 2 ] || { echo 'missing --drv value' >&2; exit 2; }; DRV="$2"; shift 2 ;;
         *) echo "unknown install-store-path option: $1" >&2; exit 2 ;;
       esac
     done
     [ -n "$PROF" ] || { echo 'missing --profile' >&2; exit 2; }
     validate_store_path "$STORE_PATH" || { echo "invalid --store-path: $STORE_PATH" >&2; exit 2; }
+    if [ -n "$DRV" ]; then
+      validate_store_path "$DRV" || { echo "invalid --drv: $DRV" >&2; exit 2; }
+    fi
     if [ "$HAS_PRIO" -eq 1 ]; then
       validate_int "$PRIO" || { echo "invalid --priority: $PRIO" >&2; exit 2; }
     fi
     mkdir -p "$(dirname "$PROF")"
+    if [ -n "$DRV" ]; then
+      build_drv_outputs "$DRV"
+    fi
+    realise_substituted "$STORE_PATH"
     if [ -n "$REPLACE_KEY" ]; then
       safe_replace_install "$STORE_PATH"
     else

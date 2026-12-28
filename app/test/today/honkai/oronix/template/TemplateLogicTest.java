@@ -24,6 +24,8 @@ public final class TemplateLogicTest {
 
     private static final TemplateSourceLogic.TemplateSourceSpec CUSTOM_SRC = new TemplateSourceLogic.TemplateSourceSpec(
         "community", "Community Presets", "github:alice/oronix-community");
+    /** Flake sources the user has added, which third-party catalogs may reference. */
+    private static final Set<String> USER_SOURCES = Set.of("qrzbing-nur-packages", "community-flake");
 
     private static void check(boolean cond, String msg) {
         if (!cond) throw new AssertionError("FAIL: " + msg);
@@ -50,7 +52,7 @@ public final class TemplateLogicTest {
         + "    \"name\": {\"en\": \"Box64 + Wine\", \"zh-CN\": \"Box64 + Wine 预设\"},\n"
         + "    \"description\": {\"en\": \"Windows apps\", \"zh-CN\": \"Windows 应用\"},\n"
         + "    \"instanceName\": \"Windows (Box64)\",\n"
-        + "    \"package\": \"/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-oronix-preset-box64-wine\",\n"
+        + "    \"package\": \"preset-box64-wine\",\n"
         + "    \"instance\": {\"compatSandbox\": true, \"fakeRoot\": false, \"username\": \"wine\", \"zink\": true},\n"
         + "    \"launchers\": {\n"
         + "      \"wine-cfg\": {\"exec\": \"oronix-wine winecfg\", \"name\": \"Wine Configuration\", \"terminal\": false},\n"
@@ -67,33 +69,33 @@ public final class TemplateLogicTest {
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"Creative Suite\", \"zh-CN\": \"创意套件\"},\n"
         + "    \"instanceName\": \"Creative\",\n"
-        + "    \"package\": \"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-oronix-preset-creative\",\n"
+        + "    \"package\": \"preset-creative\",\n"
         + "    \"instance\": {\"zink\": true}\n"
         + "  },\n"
         + "  \"dev-workspace\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"Dev Workspace\", \"zh-CN\": \"开发工作站\"},\n"
         + "    \"instanceName\": \"Dev\",\n"
-        + "    \"package\": \"/nix/store/cccccccccccccccccccccccccccccccc-oronix-preset-dev\",\n"
+        + "    \"package\": \"preset-dev\",\n"
         + "    \"instance\": {\"compatSandbox\": true, \"fakeRoot\": false, \"username\": \"dev\", \"zink\": true}\n"
         + "  },\n"
         + "  \"gpu-benchmark\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"GPU Demo\", \"zh-CN\": \"GPU 演示\"},\n"
         + "    \"instanceName\": \"GPU Demo\",\n"
-        + "    \"package\": \"/nix/store/dddddddddddddddddddddddddddddddd-oronix-preset-gpu-benchmark\"\n"
+        + "    \"package\": \"preset-gpu-benchmark\"\n"
         + "  },\n"
         + "  \"kde-desktop\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"KDE Desktop\", \"zh-CN\": \"KDE 桌面\"},\n"
         + "    \"instanceName\": \"KDE Desktop\",\n"
-        + "    \"package\": \"/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-oronix-preset-kde\"\n"
+        + "    \"package\": \"preset-kde\"\n"
         + "  },\n"
         + "  \"starter-desktop\": {\n"
         + "    \"base\": \"desktop\",\n"
         + "    \"name\": {\"en\": \"Starter Desktop\", \"zh-CN\": \"桌面入门套件\"},\n"
         + "    \"instanceName\": \"Starter\",\n"
-        + "    \"package\": \"/nix/store/ffffffffffffffffffffffffffffffff-oronix-preset-starter\",\n"
+        + "    \"package\": \"preset-starter\",\n"
         + "    \"instance\": {\"zink\": true},\n"
         + "    \"futureField\": [1, {\"nested\": true}],\n"
         + "    \"launchers\": {\n"
@@ -111,7 +113,7 @@ public final class TemplateLogicTest {
         + "     \"packages\": [{\"attr\": \"kitty\"}],\n"
         + "     \"customApps\": [{\"key\": \"custom:htop\", \"name\": \"htop\", \"exec\": \"htop\", \"terminal\": true}]},\n"
         + "    {\"id\": \"kde\", \"name\": \"KDE\", \"baseProfile\": \"desktop\",\n"
-        + "     \"packages\": [{\"sourceId\": \"oronix-packages\", \"attr\": \"preset-kde\"}]},\n"
+        + "     \"packages\": [{\"sourceId\": \"community-flake\", \"attr\": \"preset-kde\"}]},\n"
         + "    {\"id\": \"dev\", \"name\": \"Dev\",\n"
         + "     \"instance\": {\"username\": \"dev\", \"fakeRoot\": false, \"zink\": true, \"compatSandbox\": true},\n"
         + "     \"packages\": [{\"attr\": \"git\"}]},\n"
@@ -120,7 +122,7 @@ public final class TemplateLogicTest {
         + "     \"appOverrides\": {\"wps-office-diagnostictool.desktop\": {\"hidden\": true}},\n"
         + "     \"packages\": [\n"
         + "       {\"sourceId\": \"qrzbing-nur-packages\", \"attr\": \"wpsoffice-365\", \"allowUnfree\": true},\n"
-        + "       {\"sourceId\": \"oronix-packages\", \"attr\": \"preset-office-fonts\"}\n"
+        + "       {\"sourceId\": \"community-flake\", \"attr\": \"preset-office-fonts\"}\n"
         + "     ]},\n"
         + "    {\"id\": \"wine\", \"name\": \"Wine\", \"systems\": [\"aarch64-linux\"],\n"
         + "     \"instance\": {\"zink\": true},\n"
@@ -171,9 +173,9 @@ public final class TemplateLogicTest {
             check(expectedIds.get(i).equals(en.id) && en.id.equals(zh.id), "template order & id: " + expectedIds.get(i));
             check(en.official && "Oronix".equals(en.author)
                 && TemplateSourceLogic.OFFICIAL_SOURCE_ID.equals(en.sourceId)
-                && en.packages.isEmpty() && en.channelPackage.startsWith("/nix/store/")
+                && en.packages.isEmpty() && en.channelPackage.startsWith("preset-")
                 && en.channelPackage.equals(zh.channelPackage) && en.hasAnythingToApply(),
-                "official template installs one channel store path: " + en.id);
+                "official template installs one packages-channel attribute: " + en.id);
             check(!en.name.isEmpty() && !zh.name.isEmpty() && !en.name.equals(zh.name),
                 "bilingual name resolved: " + en.id);
             check(GuestConfigLogic.BASE_PROFILE_DESKTOP.equals(en.baseProfile), "base parsed: " + en.id);
@@ -221,8 +223,8 @@ public final class TemplateLogicTest {
 
         I18n.setLanguage(I18n.TAG_EN, Locale.US);
         String kdeSum = TemplateLogic.formatPackageSummary(chKde);
-        check(kdeSum.contains("1") && kdeSum.contains("oronix-preset-kde") && !kdeSum.contains("/nix/store"),
-            "formatPackageSummary names the channel store path without its hash");
+        check(kdeSum.contains("1") && kdeSum.contains("preset-kde"),
+            "formatPackageSummary names the channel package");
 
         /* 3. Hostile / invalid third-party catalog JSON */
         expectParseFail(null, "null json");
@@ -262,7 +264,7 @@ public final class TemplateLogicTest {
             + "       {\"sourceId\": \"evil-repo\", \"attr\": \"malware\"},\n"
             + "       {\"sourceId\": \"nixos-unstable\", \"attr\": \"bad attr\"},\n"
             + "       {\"sourceId\": \"nixos-unstable\", \"attr\": \"hello\"},\n"
-            + "       {\"sourceId\": \"oronix-packages\", \"attr\": \"preset-kde\"}\n"
+            + "       {\"sourceId\": \"community-flake\", \"attr\": \"preset-kde\"}\n"
             + "     ]},\n"
             + "    {\"id\": \"dup\", \"name\": \"Duplicate Ignored\",\n"
             + "     \"packages\": [{\"sourceId\": \"nixos-unstable\", \"attr\": \"git\"}]},\n"
@@ -271,7 +273,7 @@ public final class TemplateLogicTest {
             + "  ]\n"
             + "}";
         List<TemplateLogic.TemplateSpec> hardened = TemplateLogic.parseCustomCatalogJson(
-            hardeningJson, true, CUSTOM_SRC, Collections.emptySet());
+            hardeningJson, true, CUSTOM_SRC, USER_SOURCES);
         check(hardened.size() == 2, "duplicate id dropped, 2 valid presets kept");
         TemplateLogic.TemplateSpec h0 = hardened.get(0);
         check("community:dup".equals(h0.id) && "Only English".equals(h0.name),
@@ -289,7 +291,7 @@ public final class TemplateLogicTest {
         /* 4. System filtering */
         Map<String, TemplateLogic.TemplateSpec> tpById = new HashMap<>();
         for (TemplateLogic.TemplateSpec s : TemplateLogic.parseCustomCatalogJson(
-                THIRD_PARTY_CATALOG, false, CUSTOM_SRC, Collections.emptySet())) {
+                THIRD_PARTY_CATALOG, false, CUSTOM_SRC, USER_SOURCES)) {
             tpById.put(s.id, s);
         }
         TemplateLogic.TemplateSpec starter = tpById.get("community:starter");
@@ -299,7 +301,7 @@ public final class TemplateLogicTest {
         TemplateLogic.TemplateSpec wine = tpById.get("community:wine");
         check(tpById.size() == 5 && starter != null && kde != null && dev != null && wps != null && wine != null,
             "third-party fixture catalog parses");
-        check(NixStoreLogic.QRZ_NUR_SOURCE_ID.equals(wps.packages.get(0).sourceId)
+        check("qrzbing-nur-packages".equals(wps.packages.get(0).sourceId)
             && wps.packages.get(0).allowUnfree && !wps.packages.get(1).allowUnfree
             && Arrays.asList("aarch64-linux", "x86_64-linux").equals(wps.packages.get(1).systems),
             "packages inherit the preset's systems and keep allowUnfree");
@@ -321,11 +323,11 @@ public final class TemplateLogicTest {
 
         /* 5. Installed & missing package filtering */
         List<NixStoreLogic.InstalledPkg> installed = Arrays.asList(
-            new NixStoreLogic.InstalledPkg(NixStoreLogic.QRZ_NUR_SOURCE_ID, "wpsoffice-365", "rev1",
+            new NixStoreLogic.InstalledPkg("qrzbing-nur-packages", "wpsoffice-365", "rev1",
                 "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-wpsoffice-365",
                 Collections.emptyList(), "wpsoffice-365", "", "", "", false,
                 Collections.emptyList(), "", "", NixStoreLogic.DEFAULT_PROFILE_PRIORITY),
-            new NixStoreLogic.InstalledPkg(NixStoreLogic.ORONIX_PACKAGES_SOURCE_ID,
+            new NixStoreLogic.InstalledPkg("community-flake",
                 "packages.aarch64-linux.preset-kde", "rev2",
                 "/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-oronix-preset-kde",
                 Collections.emptyList(), "preset-kde", "", "", "", false,
@@ -341,26 +343,30 @@ public final class TemplateLogicTest {
         check(kdeMiss.missing.isEmpty() && kdeMiss.alreadyInstalled.size() == 1,
             "selectMissingPackages detects installed preset-kde");
 
-        /* 6. Disabled built-in honkai cache detection */
-        List<NixStoreLogic.SourceSpec> builtinSources = NixStoreLogic.builtinSources();
+        /* 6. Disabled linked honkai cache detection */
+        List<NixStoreLogic.SourceSpec> linkedSources = Arrays.asList(
+            new NixStoreLogic.SourceSpec("qrzbing-nur-packages", "qrzbing/nur-packages", NixStoreLogic.SOURCE_TYPE_FLAKE,
+                "github:qrzbing/nur-packages", "", "", MirrorLogic.EXTRA_CACHE_ID_HONKAI, false),
+            new NixStoreLogic.SourceSpec("community-flake", "Community", NixStoreLogic.SOURCE_TYPE_FLAKE,
+                "github:community/flake", "", "", MirrorLogic.EXTRA_CACHE_ID_HONKAI, false));
         MirrorLogic.ExtraCacheSpec honkaiEnabled = MirrorLogic.BUILTIN_HONKAI_CACHE;
         MirrorLogic.ExtraCacheSpec honkaiDisabled = new MirrorLogic.ExtraCacheSpec(
             honkaiEnabled.id, honkaiEnabled.name, honkaiEnabled.url,
             honkaiEnabled.publicKey, honkaiEnabled.priority, false, true);
 
         check(TemplateLogic.collectDisabledLinkedCaches(
-                kde, "aarch64-linux", builtinSources, Collections.singletonList(honkaiEnabled)).isEmpty(),
+                kde, "aarch64-linux", linkedSources, Collections.singletonList(honkaiEnabled)).isEmpty(),
             "enabled honkai cache needs no prompt");
         List<MirrorLogic.ExtraCacheSpec> kdeDisabled = TemplateLogic.collectDisabledLinkedCaches(
-            kde, "aarch64-linux", builtinSources, Collections.singletonList(honkaiDisabled));
+            kde, "aarch64-linux", linkedSources, Collections.singletonList(honkaiDisabled));
         check(kdeDisabled.size() == 1 && MirrorLogic.EXTRA_CACHE_ID_HONKAI.equals(kdeDisabled.get(0).id),
-            "disabled honkai cache detected for oronix-packages package");
+            "disabled honkai cache detected for a package from a linked source");
         List<MirrorLogic.ExtraCacheSpec> wpsDisabled = TemplateLogic.collectDisabledLinkedCaches(
-            wps, "aarch64-linux", builtinSources, Collections.singletonList(honkaiDisabled));
+            wps, "aarch64-linux", linkedSources, Collections.singletonList(honkaiDisabled));
         check(wpsDisabled.size() == 1 && MirrorLogic.EXTRA_CACHE_ID_HONKAI.equals(wpsDisabled.get(0).id),
-            "disabled honkai cache deduplicated across qrzbing-nur-packages + oronix-packages");
+            "disabled honkai cache deduplicated across two linked sources");
         check(TemplateLogic.collectDisabledLinkedCaches(
-                wine, "x86_64-linux", builtinSources, Collections.singletonList(honkaiDisabled)).isEmpty(),
+                wine, "x86_64-linux", linkedSources, Collections.singletonList(honkaiDisabled)).isEmpty(),
             "preset skipped on x86_64 does not prompt to re-enable honkai cache");
 
         /* 7. deduplicateInstanceName & formatPackageSummary */
@@ -614,8 +620,8 @@ public final class TemplateLogicTest {
             + "      \"description\": \"Attempts to shadow official starter-desktop\",\n"
             + "      \"baseProfile\": \"desktop\",\n"
             + "      \"packages\": [\n"
-            + "        {\"sourceId\": \"oronix-packages\", \"attr\": \"preset-starter\"},\n"
-            + "        {\"sourceId\": \"oronix-packages\", \"attr\": \"box64-wine\"},\n"
+            + "        {\"sourceId\": \"nixos-unstable\", \"attr\": \"foot\"},\n"
+            + "        {\"sourceId\": \"nixos-unstable\", \"attr\": \"zenity\"},\n"
             + "        {\"sourceId\": \"alice-nur\", \"attr\": \"cool-app\", \"allowUnfree\": true},\n"
             + "        {\"sourceId\": \"unknown-evil-flake\", \"attr\": \"malware\"}\n"
             + "      ],\n"
@@ -651,7 +657,7 @@ public final class TemplateLogicTest {
         check(!tp.official
             && "community".equals(tp.sourceId) && "Community Presets".equals(tp.sourceName),
             "third-party preset trust metadata set");
-        check(tp.packages.size() == 3, "unknown Nix source dropped; builtin + known user Nix source kept");
+        check(tp.packages.size() == 3, "unknown Nix source dropped; built-in and known user Nix sources kept");
         check("alice-nur".equals(tp.packages.get(2).sourceId) && "cool-app".equals(tp.packages.get(2).attr)
             && tp.packages.get(2).allowUnfree,
             "known user custom Nix source package accepted");

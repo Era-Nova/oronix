@@ -5,7 +5,7 @@
 
 ## Ownership and runtime layout
 
-- `distro/` provisions instances, projects guest config and runs per-instance Nix profile and source operations (`NixStoreRepo`). `core/` holds their pure command and source logic (`NixStoreLogic`, `StorePrefs`). `store/` is only the package store screens and featured catalog. `template/` owns presets and reviewed imports.
+- `distro/` provisions instances, projects guest config and runs per-instance Nix profile and source operations (`NixStoreRepo`). `core/` holds their pure command and source logic (`NixStoreLogic`, `StorePrefs`). `store/` is only the package store and source screens. `template/` owns presets and reviewed imports.
 - Before provisioning cross-check `Os.uname().machine`, `Build.SUPPORTED_64_BIT_ABIS` and packaged `libjanux.so` ELF64 `e_machine`. Reject translated or x86_64 emulators and missing libraries. Verify the `oronix-seed` SHA-256 even on cache hits. The seed's Nix substitutes `core` from the packages channel into GC root `oronix/core` and is then deleted. `syncCoreLinks` links core `bin/*` into `/usr/bin` on each launch.
 - Share `<filesDir>/nix` at `/nix`. Isolate `<filesDir>/instances/<id>`, `/nix/var/nix/profiles/oronix/<safeId>/profile` and `/nix/var/nix/gcroots/oronix/<safeId>/{runtime,opengl-driver,fonts-conf,config}`.
 - Core and bases come from the packages channel `Era-Nova/oronix-channel-packages` (`ChannelLogic`, `ChannelStore`). Fetch the unsigned pointer, realise the root trusting only the channel key, require `ca` null and `seq` at least the current root and the APK floor `Spec.minSeq`, then `nix-env --set` `/nix/var/nix/profiles/oronix/channels/packages`.
@@ -32,8 +32,9 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 
 ## Substitution and profile transactions
 
-- Run `nix build --dry-run` then substitute with `--max-jobs 0`. Never enable fallback with `--max-jobs 1`. Only use `--max-jobs 1 --offline` after fetching dependencies and validating the entire build set.
-- Store glue allowlist covers `oronix-preset-*`, `oronix-box64-*`, `oronix-wine*`, `oronix-gpu-{tools,info,smoke}`, `oronix-ai-tools`, `oronix-fonts.conf`, `builder.pl` and `oronix-opengl-driver*`.
+- Run `nix build --dry-run` then substitute with `--max-jobs 0`. Never enable fallback with `--max-jobs 1`. Flake packages build locally only when whitelisted and confirmed.
+- The Store home lists the packages channel's `store.json` (`StoreCatalogLogic`). Channel packages install by store path under `channel:packages` (`install-store-path`): realise with `--max-jobs 0`, or for unfree items build the listed `.drv` with `--max-jobs 1` and substituted inputs.
+- A channel package updates when the current root names another path for its attr. Installed lists load `oronix-packages` flake installs as `channel:packages` with the system prefix stripped.
 - Accept a channel root only when signed by that channel's key alone, input-addressed and not older than the current root. The pointer is unsigned, so never trust another key for a root.
 - For `nix profile install` or `add` conflicts retain the path, both packages and store paths, removal key, priority and bounded indented error continuations. Log the summary. Offer removal or offline coexistence using collision-free priorities across the live profile excluding the replacement key.
 - Default priority is 5. Preserve custom values on single and batch updates and rollback. Emit two tokens `--priority <N>`. Nix rejects the equals form. Guard failed replacements after removal with `OLD_PROF`-verified `nix profile rollback`.
@@ -41,7 +42,8 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 ## Presets and migration
 
 - Cap custom catalogs at 16, cache per source under `<filesDir>/template-sources` and namespace IDs as `<sourceId>:<rawId>`. Require HTTPS, reject userinfo and SSRF. Reserve defaults and quick start for official sources.
-- Official presets come from the packages channel's `templates.json`: one store path installed under `channel:packages`, plus settings and `builtin:` launchers. Third-party presets never build locally and require review with custom apps, extra env and arguments unchecked. Defer app customization until the install succeeds to prevent broken launchers. Migrate `vkcube-wayland` to `vkcube --wsi wayland` only in existing instance data.
+- Official presets come from the packages channel's `templates.json`: one attribute of the channel's packages, resolved to its store path at install time under `channel:packages`, plus settings and `builtin:` launchers.
+- Third-party presets never build locally and require review with custom apps, extra env and arguments unchecked. Defer app customization until the install succeeds to prevent broken launchers. Migrate `vkcube-wayland` to `vkcube --wsi wayland` only in existing instance data.
 - Schema v1 `instance` shares strip proxy, binds, Vulkan ICD and secrets. `backup` normalizes pinned GPU to default and retains Mesa. Exclude GitHub tokens, privacy settings, driver breakers, rootfs paths, Nix blobs and home files.
 - Allow SAF, HTTPS/GitHub Raw with mirror failover and SSRF checks, or one sync target. Preview sensitive fields expanded verbatim and unchecked, including apps, env, arguments, network/sources, host binds and ICD. Never overwrite a rootfs. Apply as unofficial.
 
@@ -58,7 +60,7 @@ make test-java
 # Focused domain test runs (core, distro, store, template)
 for cls in core.ChannelLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
            core.GuestConfigLogicTest core.TarGzLogicTest distro.AppCompatLogicTest \
-           distro.DesktopEntryLogicTest core.NixStoreLogicTest store.StoreFeaturedLogicTest \
+           distro.DesktopEntryLogicTest core.NixStoreLogicTest core.StoreCatalogLogicTest \
            template.ConfigBundleLogicTest template.TemplateLogicTest template.TemplateSourceLogicTest; do
   java -cp build/test-classes "today.honkai.oronix.$cls"
 done

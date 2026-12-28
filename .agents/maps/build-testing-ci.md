@@ -13,7 +13,7 @@
 4. Run `tools/verify-dex-contracts.py` after either compiler. Preserve Manifest constructors, JNI anchors and native methods. Register new C `GetStaticMethodID` callbacks there and in `app/proguard-rules.pro`.
 5. Use deterministic ZIP times (1980), deflated release libraries and `zipalign -f -p -z 4`, stored debug libraries and `zipalign -f -p 4`. `tools/sign-apk.sh` accepts `KEYSTORE_PROPERTIES`, `KEYSTORE` or the debug keystore. Check the packaged Manifest for Accessibility declarations with `aapt2 dump`.
 
-`make sync-assets` imports recipes, presets and featured packages from `ORONIX_PACKAGES_DIR` (default `../oronix-packages`), migrating the preset flake owner from qrzbing to Era-Nova. Optional `ORONIX_GPU_DIR` and `ORONIX_MIRRORS_DIR` supply offline catalog seeds.
+`make sync-assets` copies the offline catalog seeds from `ORONIX_GPU_DIR` and `ORONIX_MIRRORS_DIR` when present.
 
 ## ELF and host gates
 

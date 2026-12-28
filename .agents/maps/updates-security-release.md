@@ -45,11 +45,12 @@ Increment `android:versionCode` once per RC and again for final. Match the tag m
 | :--- | :--- |
 | `Era-Nova/oronix-gpu` | Oronix Driver Spec v1 packs (Turnip, PanVK universal & Kirin 990), ECDSA P-256 signed `catalog/v2/index.json` & `rules-seed.json`. |
 | `Era-Nova/oronix-mirrors` | ECDSA P-256 signed official mirrors, Quick Profiles, GitHub proxies, extra caches & source catalog (`catalog/v1/index.json` & `mirrors-seed.json`). |
-| `Era-Nova/oronix-packages` | Managed `bases.{desktop,cli}`, zero-compile glue packages, presets, Store seeds, legacy `updates-v1.json`. |
+| `Era-Nova/oronix-channel-packages` | Nix-signed packages channel: core, managed bases, Oronix packages, Store catalog, presets, compat rules. |
+| `Era-Nova/oronix-packages` | Legacy `updates-v1.json`. |
 | `Era-Nova/oronix-keyboard` | Zero-network, zero-permission `Oronix KeyBridge` companion APK (`today.honkai.oronix.keybridge`, Binder IPC v1, same cert). |
 | `Era-Nova/oronix-usbbridge` | Zero-network `Oronix UsbBridge` companion APK (`today.honkai.oronix.usbbridge`, Binder IPC v1, policy ceiling) + Linux CLIs. |
 | `Era-Nova/oronix-api` | Zero-network `Oronix API` companion APK (`today.honkai.oronix.api`, Binder IPC v1, 5-domain policy ceiling) + `oronix-api-tools`. |
-| `qrzbing/nur-packages` | Built-in NUR Flake package source paired with Honkai Attic binary cache (`NixStoreLogic.QRZ_NUR_SOURCE_ID`). |
+| `qrzbing/nur-packages` | Third-party NUR Flake source with the Honkai Attic cache, offered as `NixStoreLogic.QRZBING_NUR_SUGGESTION`. |
 
 ## Verification
 

@@ -93,7 +93,7 @@ Driver builds, device matching rules, and Catalog v2 signing live in the dedicat
 
 ## Experimental ARM64 Windows Apps (Box64 + Wine + DXVK)
 
-On `arm64-v8a` Qualcomm Adreno devices with Turnip and Zink configured, you can test Windows applications via the one-click **Windows Apps (Box64 + Wine · Experimental)** preset from [`Era-Nova/oronix-packages`](https://github.com/Era-Nova/oronix-packages).
+On `arm64-v8a` Qualcomm Adreno devices with Turnip and Zink configured, you can test Windows applications via the one-click **Windows Apps (Box64 + Wine · Experimental)** preset from the packages channel [`Era-Nova/oronix-channel-packages`](https://github.com/Era-Nova/oronix-channel-packages).
 
 - **How it works**: Combines `janux`'s foreign-architecture ELF `binfmt` routing with Box64, x86_64 Wine WoW64 (native Wayland driver), and DXVK (Direct3D over Vulkan). The first launch initializes the Wine prefix and DXVK, which may take 1–2 minutes.
 - **Requirements**: Qualcomm Adreno GPU with Host & Guest Turnip and Zink enabled.

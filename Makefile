@@ -12,7 +12,6 @@ NDK_BIN ?= $(NDK_DIR)/toolchains/llvm/prebuilt/linux-x86_64/bin
 BUILD_TOOLS ?= $(shell ls -d $(ANDROID_SDK_ROOT)/build-tools/* 2>/dev/null | sort -V | tail -n 1)
 D8_JAR ?= $(if $(wildcard $(BUILD_TOOLS)/lib/d8.jar),$(BUILD_TOOLS)/lib/d8.jar,$(BUILD_TOOLS)/d8.jar)
 ANDROID_JAR ?= $(shell ls -d $(ANDROID_SDK_ROOT)/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n 1)
-ORONIX_PACKAGES_DIR ?= ../oronix-packages
 ORONIX_GPU_DIR ?= ../oronix-gpu
 ORONIX_MIRRORS_DIR ?= $(if $(wildcard ../Era-Nova/oronix-mirrors),../Era-Nova/oronix-mirrors,../oronix-mirrors)
 KEYSTORE_PROPERTIES ?=
@@ -401,18 +400,6 @@ test:
 
 sync-assets:
 	@set -e; \
-	for pair in \
-		"store/featured.json:app/assets/store-featured.json"; do \
-		src="$(ORONIX_PACKAGES_DIR)/$${pair%%:*}"; \
-		dst="$${pair#*:}"; \
-		if [ ! -f "$$src" ]; then \
-			echo "ERROR: missing upstream asset $$src (set ORONIX_PACKAGES_DIR=/path/to/oronix-packages)" >&2; \
-			exit 1; \
-		fi; \
-		mkdir -p "$$(dirname "$$dst")"; \
-		cp "$$src" "$$dst"; \
-		echo "Synced $$src -> $$dst"; \
-	done; \
 	gpu_rules="$(ORONIX_GPU_DIR)/catalog/v2/rules-seed.json"; \
 	if [ -f "$$gpu_rules" ]; then \
 		mkdir -p app/assets/gpu; \

@@ -494,6 +494,8 @@ public final class InstanceProvisioner {
             new File(app.getFilesDir(), "app-recipes.etag").delete();
             new File(app.getFilesDir(), "presets-index.json").delete();
             new File(app.getFilesDir(), "presets-index.etag").delete();
+            new File(app.getFilesDir(), "store-featured.json").delete();
+            new File(app.getFilesDir(), "store-featured.etag").delete();
             File[] instances = InstanceStore.instancesRoot(app).listFiles();
             if (instances != null) {
                 for (File rootfs : instances) new File(rootfs, "etc/oronix/base-rev").delete();
