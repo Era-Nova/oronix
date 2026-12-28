@@ -258,18 +258,12 @@ public final class WaylandServer {
 
     /** Read-only OEM probe, exclusively on a Binder thread in the probe process. */
     public static String probeSystemVulkan() {
-        if (!"today.honkai.oronix:gpu_probe".equals(android.app.Application.getProcessName())) {
-            throw new IllegalStateException("GPU probe requires the probe process");
-        }
         Native.ensureLoaded();
         return nativeProbeSystemVulkan();
     }
 
     /** Empty on success, otherwise the native initialization error. Never starts a compositor. */
     public static String preflightHostGpuForProbe(String driverPath, int targetMode) {
-        if (!"today.honkai.oronix:gpu_probe".equals(android.app.Application.getProcessName())) {
-            throw new IllegalStateException("GPU preflight requires the probe process");
-        }
         Native.ensureLoaded();
         try {
             if (nativeInitGpu(driverPath, targetMode)) return "";
