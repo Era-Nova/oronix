@@ -1882,9 +1882,6 @@ public final class NixStoreLogic {
         return out;
     }
 
-    /** Source id of installs from the {@code github:Era-Nova/oronix-packages} flake, whose packages the packages channel serves. */
-    private static final String LEGACY_ORONIX_PACKAGES_SOURCE_ID = "oronix-packages";
-
     public static List<InstalledPkg> parseInstalledJson(String json) {
         List<InstalledPkg> out = new ArrayList<>();
         if (json == null || json.trim().isEmpty()) return out;
@@ -1928,10 +1925,6 @@ public final class NixStoreLogic {
                             }
                         } else js.skipValue(0);
                         if (!js.tryConsume(',')) { js.expect('}'); break; }
-                    }
-                    if (LEGACY_ORONIX_PACKAGES_SOURCE_ID.equals(sid)) {
-                        sid = ChannelLogic.PACKAGES.sourceId();
-                        attr = stripSystemAttrPrefix(attr);
                     }
                     if (!attr.isEmpty() || !sp.isEmpty() || !pk.isEmpty()) {
                         out.add(new InstalledPkg(sid, attr, rev, sp, dks, pk, ver, sref, lurl, unfree, hist,

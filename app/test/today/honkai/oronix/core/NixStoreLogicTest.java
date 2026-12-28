@@ -562,15 +562,6 @@ public final class NixStoreLogicTest {
             && ip2.get(0).history.size() == NixStoreLogic.MAX_PKG_HISTORY
             && "github:q/n/r6".equals(ip2.get(0).history.get(0).lockedUrl),
             "installed.json round-trips version, unfree, lockedUrl, and history");
-        List<NixStoreLogic.InstalledPkg> legacyFlake = NixStoreLogic.parseInstalledJson(
-            "[{\"sourceId\":\"oronix-packages\",\"attr\":\"packages.aarch64-linux.preset-kde\","
-            + "\"storePath\":\"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-oronix-preset-kde\",\"profileKey\":\"preset-kde\"},"
-            + "{\"sourceId\":\"nur\",\"attr\":\"packages.aarch64-linux.winc\",\"profileKey\":\"winc\"}]");
-        check(legacyFlake.size() == 2
-            && ChannelLogic.PACKAGES.sourceId().equals(legacyFlake.get(0).sourceId)
-            && "preset-kde".equals(legacyFlake.get(0).attr)
-            && "nur".equals(legacyFlake.get(1).sourceId) && "packages.aarch64-linux.winc".equals(legacyFlake.get(1).attr),
-            "installed.json maps oronix-packages flake installs to the packages channel attr");
         List<NixStoreLogic.PkgVersion> mergedHist = NixStoreLogic.mergePkgHistory(ip, Arrays.asList(
             new NixStoreLogic.PkgVersion("qrz", "winc", "", "", "", ip.storePath, "", false, 0L),
             new NixStoreLogic.PkgVersion("qrz", "winc", "", "", "", ip.history.get(0).storePath, "", false, 0L),
