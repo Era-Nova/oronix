@@ -21,7 +21,9 @@ import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
+import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.core.PosixFs;
+import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.core.TarGzExtractor;
 import today.honkai.oronix.core.VerifiedFetch;
 import today.honkai.oronix.gpu.TurnipLogic;
@@ -496,6 +498,12 @@ public final class InstanceProvisioner {
             new File(app.getFilesDir(), "presets-index.etag").delete();
             new File(app.getFilesDir(), "store-featured.json").delete();
             new File(app.getFilesDir(), "store-featured.etag").delete();
+            List<NixStoreLogic.SourceSpec> custom = StorePrefs.getCustomSources(app);
+            for (String sid : new String[] {"oronix-packages", "qrzbing-nur-packages"}) {
+                boolean kept = false;
+                for (NixStoreLogic.SourceSpec spec : custom) kept |= spec.id.equals(sid);
+                if (!kept) NixStoreRepo.deleteCustomSourceState(app, sid);
+            }
             File[] instances = InstanceStore.instancesRoot(app).listFiles();
             if (instances != null) {
                 for (File rootfs : instances) new File(rootfs, "etc/oronix/base-rev").delete();
