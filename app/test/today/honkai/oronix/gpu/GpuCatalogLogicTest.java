@@ -243,13 +243,14 @@ public final class GpuCatalogLogicTest {
             && upd.host == null && !upd.needsHostAction, "Mali: System Vulkan host, guest updated");
 
         GpuCatalogLogic.Installed localG = c.identify(S + H + "-oronix-gpu-guest-local", GpuCatalogLogic.Side.GUEST, true);
-        GpuCatalogLogic.OneTapGpuPlan kept = plan(c, mali, auto, 34, false, none, localG, true);
-        check(kept.guestKeptLocal && kept.guest == null && !kept.needsGuestAction
-            && kept.actionType == GpuCatalogLogic.OneTapActionType.UP_TO_DATE, "local guest import stays");
+        GpuCatalogLogic.OneTapGpuPlan overLocalG = plan(c, mali, auto, 34, false, none, localG, true);
+        check(overLocalG.guest != null && overLocalG.needsGuestAction && !overLocalG.guestIsUpdate
+            && overLocalG.actionType == GpuCatalogLogic.OneTapActionType.INSTALL, "default guest replaces a local import");
 
         GpuCatalogLogic.Installed localH = c.identify(S + H + "-oronix-gpu-host-local", GpuCatalogLogic.Side.HOST, true);
-        GpuCatalogLogic.OneTapGpuPlan keptHost = plan(c, s740, auto, 34, false, localH, g, true);
-        check(keptHost.host == null && !keptHost.needsHostAction, "local host import stays");
+        GpuCatalogLogic.OneTapGpuPlan overLocalH = plan(c, s740, auto, 34, false, localH, g, true);
+        check(overLocalH.host != null && overLocalH.needsHostAction && !overLocalH.hostIsUpdate,
+            "default host replaces a local import");
 
         GpuCatalogLogic.OneTapGpuPlan sys = plan(c, s740, GuestConfigLogic.HOST_GPU_MODE_SYSTEM, 34, false, none, none, true);
         check(sys.hostUsesSystem && sys.host == null && sys.needsGuestAction, "system mode installs only the guest");

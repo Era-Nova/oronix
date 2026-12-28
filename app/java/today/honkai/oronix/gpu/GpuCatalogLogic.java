@@ -426,12 +426,10 @@ public final class GpuCatalogLogic {
         /** The host runs on Android System Vulkan: chosen by the host mode, or no default host driver matches. */
         public final boolean hostUsesSystem;
         public final int requiredHostMinApi;
-        /** A locally imported global guest driver stays in place. */
-        public final boolean guestKeptLocal;
 
         OneTapGpuPlan(OneTapActionType actionType, Choice host, Choice guest, boolean needsHostAction,
                       boolean hostIsUpdate, boolean needsGuestAction, boolean guestIsUpdate, boolean hostUsesSystem,
-                      int requiredHostMinApi, boolean guestKeptLocal) {
+                      int requiredHostMinApi) {
             this.actionType = actionType;
             this.host = host;
             this.guest = guest;
@@ -441,17 +439,17 @@ public final class GpuCatalogLogic {
             this.guestIsUpdate = guestIsUpdate;
             this.hostUsesSystem = hostUsesSystem;
             this.requiredHostMinApi = requiredHostMinApi;
-            this.guestKeptLocal = guestKeptLocal;
         }
     }
 
     private static OneTapGpuPlan plan(OneTapActionType type) {
-        return new OneTapGpuPlan(type, null, null, false, false, false, false, false, 0, false);
+        return new OneTapGpuPlan(type, null, null, false, false, false, false, false, 0);
     }
 
     /**
      * Plans one-tap setup: install the default host driver unless the host mode picks System Vulkan, and the
-     * default guest driver as the global guest driver when an instance follows it. A local import stays.
+     * default guest driver as the global guest driver when an instance follows it. Whatever is installed instead,
+     * a local import included, is replaced.
      */
     public static OneTapGpuPlan planOneTapGpu(GpuCatalog catalog, OneTapGpuInput input) {
         String mode = GuestConfigLogic.normalizeHostGpuMode(input.hostGpuMode);
@@ -470,8 +468,6 @@ public final class GpuCatalogLogic {
             if (host == null) {
                 requiredMinApi = catalog.lowestDefaultHostMinApi(input.id);
                 hostUsesSystem = requiredMinApi == 0;
-            } else if (curH.isLocal() && !input.hostCrashedOnLoad) {
-                host = null;
             } else {
                 needsHost = input.hostCrashedOnLoad || !host.version.hostOut.equals(curH.out);
                 hostUpdate = needsHost && host.driver.id.equals(curH.driverId);
@@ -481,14 +477,10 @@ public final class GpuCatalogLogic {
         Choice guest = null;
         boolean needsGuest = false;
         boolean guestUpdate = false;
-        boolean guestKeptLocal = false;
         Installed curG = input.installedGlobalGuest;
         if (input.hasAnyGuestConsumer) {
             guest = catalog.defaultFor(input.id, Side.GUEST, input.deviceSdkInt);
-            if (guest != null && curG.isLocal()) {
-                guest = null;
-                guestKeptLocal = true;
-            } else if (guest != null) {
+            if (guest != null) {
                 needsGuest = !guest.version.guestOut.equals(curG.out);
                 guestUpdate = needsGuest && guest.driver.id.equals(curG.driverId);
             }
@@ -505,7 +497,7 @@ public final class GpuCatalogLogic {
             type = OneTapActionType.INSTALL;
         }
         return new OneTapGpuPlan(type, host, guest, needsHost, hostUpdate, needsGuest, guestUpdate, hostUsesSystem,
-            requiredMinApi, guestKeptLocal);
+            requiredMinApi);
     }
 
     /* ======================== PARSING ======================== */

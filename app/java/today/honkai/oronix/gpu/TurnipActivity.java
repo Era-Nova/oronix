@@ -455,8 +455,6 @@ public final class TurnipActivity extends OronixActivity {
                             ls.defaultFollowCount, gLine, plan.guest.version.version, ls.defaultFollowCount)
                         : I18n.t(upd ? S.turnip_onetap_line_guest_default_update : S.turnip_onetap_line_guest_default_install,
                             gLine, plan.guest.version.version));
-                } else if (plan.guestKeptLocal) {
-                    lines.append(I18n.t(S.turnip_onetap_line_guest_default_custom, globalGuestName(ls)));
                 } else {
                     lines.append(I18n.t(S.turnip_onetap_line_guest_default_ready));
                 }
@@ -569,10 +567,8 @@ public final class TurnipActivity extends OronixActivity {
                 ? S.turnip_onetap_dlg_guest_default_update_cb : S.turnip_onetap_dlg_guest_default_install_cb,
                 plan.guest.driver.name, plan.guest.version.version) : null,
             I18n.t(S.turnip_onetap_dlg_store_sub),
-            plan.guestKeptLocal
-                ? I18n.t(S.turnip_onetap_dlg_guest_default_custom_note, globalGuestName(ls))
-                : I18n.t(S.turnip_onetap_dlg_guest_default_ready_note),
-            plan.guestKeptLocal ? p.textSecondary : p.greenPillText);
+            I18n.t(S.turnip_onetap_dlg_guest_default_ready_note),
+            p.greenPillText);
 
         ScrollView sv = UiKit.cappedScrollView(this, 0.62f);
         sv.addView(box);
@@ -1482,10 +1478,6 @@ public final class TurnipActivity extends OronixActivity {
             addFull(wrap, descTv);
         }
         form.addView(wrap, 0);
-    }
-
-    private String globalGuestName(LocalGpuState ls) {
-        return ls.globalGuest != null ? ls.globalGuest.displayName(catalog) : I18n.t(S.turnip_pill_local);
     }
 
     private String guestModeShortLabel(String mode) {
