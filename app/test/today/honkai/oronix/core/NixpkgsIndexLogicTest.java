@@ -46,7 +46,7 @@ public final class NixpkgsIndexLogicTest {
 
         NixpkgsIndexLogic.Meta meta = NixpkgsIndexLogic.parseNixpkgsJson(
             "{\"branch\":\"nixos-unstable\",\"glibc\":\"2.44\",\"narHash\":\"" + HASH + "\",\"rev\":\"" + REV + "\"}");
-        check(REV.equals(meta.rev) && HASH.equals(meta.narHash) && "2.44".equals(meta.glibc), "nixpkgs.json read");
+        check(REV.equals(meta.rev) && HASH.equals(meta.narHash), "nixpkgs.json read");
         checkRejected("{\"narHash\":\"" + HASH + "\",\"rev\":\"main\"}", "rev must be a commit");
         checkRejected("{\"narHash\":\"md5-x\",\"rev\":\"" + REV + "\"}", "narHash must be valid");
 

@@ -237,7 +237,7 @@ public final class SharedNixStore {
                 if (listener != null) listener.onStage(I18n.t(S.distro_stage_gc_running), 50);
                 Consumer<String> onLine = listener != null ? (line -> listener.onStage(line, 50)) : null;
                 GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdChecked(
-                    ctx, runner.rootfsDir(), "", "nix-collect-garbage -d", cancel, onLine);
+                    ctx, runner.rootfsDir(), "", ReliabilityLogic.NIX_GC_CMD, cancel, onLine);
                 clearCachedSharedNixSize();
                 if (listener != null) listener.onStage(I18n.t(S.distro_stage_gc_done), 100);
                 ReliabilityLogic.NixGcSummary sum = ReliabilityLogic.parseNixGcSummary(r.output);

@@ -10,6 +10,7 @@
 - Share `<filesDir>/nix` at `/nix`. Isolate `<filesDir>/instances/<id>`, `/nix/var/nix/profiles/oronix/<safeId>/profile` and `/nix/var/nix/gcroots/oronix/<safeId>/{runtime,opengl-driver,fonts-conf,config}`.
 - Core and bases come from the packages channel `Era-Nova/oronix-channel-packages` (`ChannelLogic`, `ChannelStore`). Fetch the unsigned pointer, realise the root trusting only the channel key, require `ca` null and `seq` at least the current root and the APK floor `Spec.minSeq`, then `nix-env --set` `/nix/var/nix/profiles/oronix/channels/packages`.
 - `InstanceProvisioner` links `outputs.json` `bases.<profile>.{runtime,config[,fonts-conf,opengl-driver]}` as the instance GC roots with `nix-store -r --max-jobs 0`; nothing is evaluated on the device. A base is outdated when its roots differ from the current channel or the cached pointer moved. Desktop supplies WSI in `/run/current-system/sw/share/nix-ld/lib`, CLI supplies unzip and both supply patchelf.
+- Before moving the roots, `GlibcLogic` finds the oldest glibc in each installed package's closure and keeps the base when one is older than `channel.json` `glibc`.
 - Install guest GPU packs without Nix at `/run/oronix/gpu:ro`. Without active hardware, use `lvp_icd.aarch64.json` to avoid DRM-only Mesa ICDs. Software ICDs cannot activate Zink, its preload shim, Electron ANGLE-Vulkan or vGBM.
 
 ## Guest configuration
@@ -25,13 +26,14 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 2. Fetch GitHub archives **outside** `NIX_LOCK`. Retry transient 502/503/504. Direct fallback allows 15 s connect and 30 s stalled. Limit archives to 64 MiB, validate gzip and bound revision probing. Reject HTTPS downgrades and redirects from non-loopback to loopback.
 3. Keep extraction inside the canonical root including parents. Require `lstat` regular files for hardlink fallback. Drain PAX metadata over 1 MiB without losing tar framing.
 4. Serialize shared store writes. For prefetch, lock around `nix store prefetch-file --unpack --json`, canonical non-symlink checks on guest tmp, unpack directory, `flake.nix` and `flake.lock`, and atomic GC pinning.
-5. Preserve `?narHash=`, verify explicit 40-hex SHAs and historical hash pins, and retain store-path revision fallback, exit 137 and `extra-substituters`. Align Store’s default revision, NAR hash and path with the nixpkgs input of the packages channel's `flake.lock`.
+5. Preserve `?narHash=`, verify explicit 40-hex SHAs and historical hash pins, and retain store-path revision fallback, exit 137 and `extra-substituters`. Store’s default revision, NAR hash and path are a nixos-unstable revision the built-in source starts at; the packages channel follows the index channel's `latest` daily.
 
 - Recheck PAT eligibility **on every hop**. Only direct HTTPS port 443 without userinfo to `api.github.com`, `github.com`, `codeload.github.com`, `raw.githubusercontent.com` or `gist.githubusercontent.com` may receive Bearer auth. Exclude mirrors and presigned CDNs. Disable redirects on rate-limit probes.
 - Keep PATs in private `oronix_secrets` outside backups. After the `nix.local.conf` include, emit `!include /etc/nix/oronix-access-tokens.conf`. Write `extra-access-tokens = github.com=<token>` only to that 0600 `O_NOFOLLOW` file and delete it when cleared. Keep secrets out of the config editor.
 
 ## Substitution and profile transactions
 
+- GC (`ReliabilityLogic.NIX_GC_CMD`) keeps the current and previous generation of every instance and channel profile, then runs `nix-store --gc`.
 - Run `nix build --dry-run` then substitute with `--max-jobs 0`. Never enable fallback with `--max-jobs 1`. Flake packages build locally only when whitelisted and confirmed.
 - The Store home lists the packages channel's `store.json` (`StoreCatalogLogic`). Channel packages install by store path under `channel:packages` (`install-store-path`): realise with `--max-jobs 0`, or for unfree items build the listed `.drv` with `--max-jobs 1` and substituted inputs.
 - A channel package updates when the current root names another path for its attr.
@@ -60,7 +62,7 @@ The process-wide `SharedNixStore.NIX_LOCK` couples all instances. Keep HTTP pref
 make test-java
 
 # Focused domain test runs (core, distro, store, template)
-for cls in core.ChannelLogicTest core.NixpkgsIndexLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
+for cls in core.ChannelLogicTest core.NixpkgsIndexLogicTest core.GlibcLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
            core.GuestConfigLogicTest core.TarGzLogicTest distro.AppCompatLogicTest \
            distro.DesktopEntryLogicTest core.NixStoreLogicTest core.StoreCatalogLogicTest \
            template.ConfigBundleLogicTest template.TemplateLogicTest; do

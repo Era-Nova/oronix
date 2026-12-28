@@ -367,5 +367,6 @@
   "channel.err_pointer": "Could not read the %s channel pointer",
   "channel.err_rollback": "Rejected the %s channel: it is older than the one already installed",
   "channel.stage_check": "Checking the %s channel...",
-  "channel.stage_fetch": "Fetching the %s channel..."
+  "channel.stage_fetch": "Fetching the %s channel...",
+  "distro.err_base_glibc": "This base needs glibc %1$s, but these packages run on an older one: %2$s. Update or remove them, then update the base again; the instance keeps its current base until then."
 }

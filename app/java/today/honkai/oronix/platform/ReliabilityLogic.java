@@ -4,10 +4,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import today.honkai.oronix.core.ChannelLogic;
+import today.honkai.oronix.core.MirrorLogic;
 
 /**
  * Pure-JVM reliability heuristics for rc=137 (SIGKILL) diagnosis, battery-whitelist gating,
- * /proc/meminfo & nix-collect-garbage output parsing, and post-delete GC reclaim mode selection.
+ * /proc/meminfo & Nix garbage collection output parsing, and post-delete GC reclaim mode selection.
  *
  * Intentionally has zero android.* or org.json.* imports so it runs directly under `make test`.
  */
@@ -485,6 +487,15 @@ public final class ReliabilityLogic {
         }
         return v;
     }
+
+    /**
+     * Garbage collection keeping each Oronix profile's current and previous generation (instances and channels),
+     * so every profile can still roll back once; older generations and paths nothing references are deleted.
+     */
+    public static final String NIX_GC_CMD = "for p in " + MirrorLogic.NIX_PROFILES_ROOT + "/*/profile "
+        + ChannelLogic.PROFILES_DIR + "/*; do case \"$p\" in *-link) continue ;; esac; "
+        + "[ -L \"$p\" ] || continue; nix-env -p \"$p\" --delete-generations +2 || exit 1; done; "
+        + "exec nix-store --gc";
 
     public static NixGcSummary parseNixGcSummary(String raw) {
         if (raw == null || raw.isEmpty()) return new NixGcSummary(false, 0, -1L);

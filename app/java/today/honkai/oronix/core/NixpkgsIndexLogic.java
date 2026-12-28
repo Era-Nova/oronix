@@ -36,19 +36,17 @@ public final class NixpkgsIndexLogic {
     public static final class Meta {
         public final String rev;
         public final String narHash;
-        public final String glibc;
 
-        Meta(String rev, String narHash, String glibc) {
+        Meta(String rev, String narHash) {
             this.rev = rev;
             this.narHash = narHash;
-            this.glibc = glibc;
         }
     }
 
     public static Meta parseNixpkgsJson(String json) throws IOException {
         if (json == null || json.isEmpty()) throw new IOException("Empty nixpkgs.json");
         JsonStream js = new JsonStream(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
-        String rev = "", narHash = "", glibc = "";
+        String rev = "", narHash = "";
         js.expect('{');
         boolean first = true;
         while (!js.tryConsume('}')) {
@@ -58,12 +56,11 @@ public final class NixpkgsIndexLogic {
             js.expect(':');
             if ("rev".equals(key)) rev = js.readString();
             else if ("narHash".equals(key)) narHash = js.readString();
-            else if ("glibc".equals(key)) glibc = js.readString();
             else js.skipValue(0);
         }
         if (!NixStoreLogic.isValidRev(rev)) throw new IOException("Invalid nixpkgs rev in index root");
         if (!NixStoreLogic.isValidNarHash(narHash)) throw new IOException("Invalid nixpkgs narHash in index root");
-        return new Meta(rev, narHash, glibc);
+        return new Meta(rev, narHash);
     }
 
     /** Copies the index into the search index format of {@link NixStoreLogic#searchIndex}; returns the row count. */

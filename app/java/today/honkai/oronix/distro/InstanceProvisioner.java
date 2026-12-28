@@ -17,6 +17,7 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 import today.honkai.oronix.core.AppLogStore;
 import today.honkai.oronix.core.ChannelLogic;
+import today.honkai.oronix.core.GlibcLogic;
 import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.MirrorLogic;
@@ -258,6 +259,7 @@ public final class InstanceProvisioner {
             SharedNixStore.enterNixLock();
             try {
                 if (cancel != null) cancel.check();
+                if (isBaseOutdated(ctx, inst, channel)) requireGlibcCompatible(ctx, inst, channel, cancel);
                 if (listener != null) listener.onStage(I18n.t(S.distro_stage_install_runtime), 96);
                 runStageCmd(ctx, inst.rootfsDir(), inst.effectiveProxy(ctx),
                     ChannelLogic.buildLinkCmd(links, removed,
@@ -267,6 +269,35 @@ public final class InstanceProvisioner {
             } finally {
                 SharedNixStore.exitNixLock();
             }
+        }
+    }
+
+    /**
+     * Refuses a base whose glibc is newer than one an installed package runs on: the base's graphics driver,
+     * loaded into that package's programs, would not find its glibc symbols.
+     */
+    private static void requireGlibcCompatible(Context ctx, Instance inst, ChannelStore.Channel channel,
+                                               HttpClient.CancelToken cancel) throws IOException {
+        Map<String, String> names = new LinkedHashMap<>();
+        for (NixStoreLogic.InstalledPkg p : NixStoreRepo.listInstalled(ctx, inst)) {
+            if (NixCommonLogic.isValidStorePath(p.storePath)) {
+                names.put(p.storePath, !p.attr.isEmpty() ? p.attr : p.profileKey);
+            }
+        }
+        if (names.isEmpty()) return;
+        if (!GlibcLogic.isValidVersion(channel.glibc)) throw new IOException("Channel root lacks glibc");
+        GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, inst.rootfsDir(), "",
+            GlibcLogic.buildClosureGlibcCmd(new ArrayList<>(names.keySet())), 1024 * 1024, cancel, null);
+        if (r.exitCode != 0) {
+            throw GuestCommandRunner.guestCommandFailed(ctx, "nix-store", inst.id, r,
+                NixStoreLogic.extractError(r.exitCode, r.output));
+        }
+        List<String> older = new ArrayList<>();
+        for (String path : GlibcLogic.olderThan(GlibcLogic.parseClosureGlibc(r.output), channel.glibc)) {
+            older.add(names.get(path));
+        }
+        if (!older.isEmpty()) {
+            throw new IOException(I18n.t(S.distro_err_base_glibc, channel.glibc, String.join(", ", older)));
         }
     }
 

@@ -80,13 +80,26 @@ public final class ChannelLogic {
         return p;
     }
 
-    /** Returns the root's seq after checking it belongs to {@code spec} on {@code system}. */
-    public static long parseChannelJson(String json, Spec spec, String system) throws IOException {
+    /** What a root's {@link #CHANNEL_JSON} declares. */
+    public static final class Root {
+        public final long seq;
+        /** The glibc version of the nixpkgs the root's packages are built from, or {@code ""} if not declared. */
+        public final String glibc;
+
+        Root(long seq, String glibc) {
+            this.seq = seq;
+            this.glibc = glibc;
+        }
+    }
+
+    /** Reads a root's {@link #CHANNEL_JSON} after checking it belongs to {@code spec} on {@code system}. */
+    public static Root parseChannelJson(String json, Spec spec, String system) throws IOException {
         JsonStream js = new JsonStream(new ByteArrayInputStream(utf8(json)));
         long schemaVersion = -1;
         long seq = -1;
         String channel = "";
         String sys = "";
+        String glibc = "";
         js.expect('{');
         boolean first = true;
         while (!js.tryConsume('}')) {
@@ -98,13 +111,15 @@ public final class ChannelLogic {
             else if ("seq".equals(key)) seq = js.readStrictLong();
             else if ("channel".equals(key)) channel = js.readString();
             else if ("system".equals(key)) sys = js.readString();
+            else if ("glibc".equals(key)) glibc = js.readString();
             else js.skipValue(0);
         }
         if (schemaVersion != SCHEMA_VERSION) throw new IOException("Unsupported channel schemaVersion: " + schemaVersion);
         if (!spec.name.equals(channel)) throw new IOException("Root belongs to channel " + channel);
         if (system == null || !system.equals(sys)) throw new IOException("Root is for " + sys);
         if (seq < 0) throw new IOException("Root lacks seq");
-        return seq;
+        if (!glibc.isEmpty() && !GlibcLogic.isValidVersion(glibc)) throw new IOException("Invalid glibc: " + glibc);
+        return new Root(seq, glibc);
     }
 
     /** The UTC date of a root's seq (the commit time it was built from). */

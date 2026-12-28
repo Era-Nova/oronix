@@ -29,7 +29,7 @@ public final class NixStoreLogic {
     public static final String DEFAULT_SOURCE_ID = MirrorLogic.DEFAULT_SOURCE_ID;
     static final String SOURCE_TYPE_CHANNEL = "channel";
     public static final String SOURCE_TYPE_FLAKE = "flake";
-    /* The nixpkgs input of oronix-channel-packages' flake.lock, so a fresh install shares the bases' nixpkgs. */
+    /* A nixos-unstable revision the built-in source starts at, until its first refresh locks a newer one. */
     public static final String DEFAULT_REV = "39b5f66b5e5b20ccd09f8bb68dfb44126068fe94";
     public static final String DEFAULT_NAR_HASH = "sha256-vrZ57D6py3H5lm1PIVOoIsn2MKetRMkXCz/YKuyb19A=";
     public static final String DEFAULT_STORE_PATH = "/nix/store/vgmdc5mrvn9byp027m0pyj4rixgciw5r-source";

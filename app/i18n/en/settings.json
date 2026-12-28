@@ -593,7 +593,7 @@
   "setsec.stor_calc_hint": "Tap to calculate usage",
   "setsec.stor_calc_running": "Scanning...",
   "setsec.stor_gc_btn": "Clean",
-  "setsec.stor_gc_confirm_msg": "Deletes old generations and unreferenced paths; older versions cannot roll back offline.",
+  "setsec.stor_gc_confirm_msg": "Deletes generations older than the previous one and unreferenced paths; each profile can still roll back once.",
   "setsec.stor_gc_confirm_title": "Clean Unused Paths?",
   "setsec.stor_gc_prog_title": "Cleaning Unused Paths",
   "setsec.stor_gc_sub": "Remove old generations & unused paths",

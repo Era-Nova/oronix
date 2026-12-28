@@ -23,14 +23,17 @@ public final class ChannelStore {
     public static final class Channel {
         public final String root;
         public final long seq;
+        /** The glibc version the root's packages are built against, or {@code ""} if the root does not say. */
+        public final String glibc;
         public final Map<String, String> outputs;
         private final File dir;
         private StoreCatalogLogic.Catalog store;
         private Map<String, List<String>> templatePackages;
 
-        Channel(String root, long seq, Map<String, String> outputs, File dir) {
+        Channel(String root, ChannelLogic.Root meta, Map<String, String> outputs, File dir) {
             this.root = root;
-            this.seq = seq;
+            this.seq = meta.seq;
+            this.glibc = meta.glibc;
             this.outputs = Collections.unmodifiableMap(outputs);
             this.dir = dir;
         }
@@ -124,9 +127,9 @@ public final class ChannelStore {
     Channel read(String root) throws IOException {
         File dir = hostFile(root);
         File channelJson = rootFile(dir, ChannelLogic.CHANNEL_JSON);
-        long seq = ChannelLogic.parseChannelJson(PosixFs.readTrimmed(channelJson), spec, system);
+        ChannelLogic.Root meta = ChannelLogic.parseChannelJson(PosixFs.readTrimmed(channelJson), spec, system);
         try (InputStream in = openRootFile(dir, ChannelLogic.OUTPUTS_JSON)) {
-            return new Channel(root, seq, ChannelLogic.parseOutputs(in), dir);
+            return new Channel(root, meta, ChannelLogic.parseOutputs(in), dir);
         }
     }
 

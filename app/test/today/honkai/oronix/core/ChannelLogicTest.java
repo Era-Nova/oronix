@@ -49,7 +49,15 @@ public final class ChannelLogicTest {
         check("/nix/var/nix/profiles/oronix/channels/packages".equals(spec.profilePath()), "channel profile path");
 
         check(ChannelLogic.parseChannelJson(channelJson(1, "packages", "aarch64-linux", 42L), spec,
-            "aarch64-linux") == 42L, "seq read from channel.json");
+            "aarch64-linux").seq == 42L, "seq read from channel.json");
+        check(ChannelLogic.parseChannelJson(channelJson(1, "packages", "aarch64-linux", 42L), spec,
+            "aarch64-linux").glibc.isEmpty(), "glibc is optional");
+        check("2.42".equals(ChannelLogic.parseChannelJson(
+            "{\"channel\":\"packages\",\"glibc\":\"2.42\",\"schemaVersion\":1,\"seq\":1,\"system\":\"aarch64-linux\"}",
+            spec, "aarch64-linux").glibc), "glibc read from channel.json");
+        checkRejected(() -> ChannelLogic.parseChannelJson(
+            "{\"channel\":\"packages\",\"glibc\":\"two\",\"schemaVersion\":1,\"seq\":1,\"system\":\"aarch64-linux\"}",
+            spec, "aarch64-linux"), "malformed glibc");
         checkRejected(() -> ChannelLogic.parseChannelJson(channelJson(2, "packages", "aarch64-linux", 1L), spec,
             "aarch64-linux"), "unknown schemaVersion");
         checkRejected(() -> ChannelLogic.parseChannelJson(channelJson(1, "gpu", "aarch64-linux", 1L), spec,

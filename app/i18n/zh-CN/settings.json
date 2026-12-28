@@ -593,7 +593,7 @@
   "setsec.stor_calc_hint": "点击计算占用",
   "setsec.stor_calc_running": "扫描中…",
   "setsec.stor_gc_btn": "清理",
-  "setsec.stor_gc_confirm_msg": "删除旧代次与未引用共享包，清理后旧版本将无法离线回滚。",
+  "setsec.stor_gc_confirm_msg": "删除上一代之前的旧代和无引用的路径；每个 profile 仍可回滚一次。",
   "setsec.stor_gc_confirm_title": "清理闲置依赖？",
   "setsec.stor_gc_prog_title": "清理闲置依赖",
   "setsec.stor_gc_sub": "回收旧代次与未引用依赖",

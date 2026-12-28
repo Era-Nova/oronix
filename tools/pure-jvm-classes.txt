@@ -19,6 +19,7 @@ app/java/today/honkai/oronix/core/MirrorLogic.java
 app/java/today/honkai/oronix/core/NixCommonLogic.java
 app/java/today/honkai/oronix/core/NixStoreLogic.java
 app/java/today/honkai/oronix/core/NixpkgsIndexLogic.java
+app/java/today/honkai/oronix/core/GlibcLogic.java
 app/java/today/honkai/oronix/core/PrivacyModeLogic.java
 app/java/today/honkai/oronix/core/SharedServiceLease.java
 app/java/today/honkai/oronix/core/StoreCatalogLogic.java
