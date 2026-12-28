@@ -29,7 +29,7 @@ public final class NixStoreLogic {
     public static final String DEFAULT_SOURCE_ID = MirrorLogic.DEFAULT_SOURCE_ID;
     static final String SOURCE_TYPE_CHANNEL = "channel";
     public static final String SOURCE_TYPE_FLAKE = "flake";
-    /* Keep in sync with app/assets/nix/flake.lock (verified by NixStoreLogicTest). */
+    /* The nixpkgs input of oronix-channel-packages' flake.lock, so a fresh install shares the bases' nixpkgs. */
     public static final String DEFAULT_REV = "39b5f66b5e5b20ccd09f8bb68dfb44126068fe94";
     public static final String DEFAULT_NAR_HASH = "sha256-vrZ57D6py3H5lm1PIVOoIsn2MKetRMkXCz/YKuyb19A=";
     public static final String DEFAULT_STORE_PATH = "/nix/store/vgmdc5mrvn9byp027m0pyj4rixgciw5r-source";
@@ -222,14 +222,19 @@ public final class NixStoreLogic {
             return NixStoreLogic.shortRev(rev);
         }
 
-        /** Prefer local path+narHash so Nix never queries GitHub or re-hashes the whole nixpkgs tree. */
+        /**
+         * Prefer local path+narHash so Nix never queries GitHub or re-hashes the whole nixpkgs tree. A
+         * revision locked from the nixpkgs index has no local source yet: its narHash is that of the GitHub
+         * tree, so Nix fetches the source from GitHub the first time something evaluates it.
+         */
         public String flakeRef(boolean storePathExists) {
             if (!isValidNarHash(narHash)) return "";
             if (storePathExists) {
                 String local = NixCommonLogic.buildLocalFlakeRef(storePath, narHash);
                 if (!local.isEmpty()) return local;
             }
-            if (DEFAULT_SOURCE_ID.equals(sourceId) && DEFAULT_REV.equals(rev) && DEFAULT_NAR_HASH.equals(narHash)) {
+            boolean fromIndex = storePath.isEmpty() || DEFAULT_REV.equals(rev) && DEFAULT_NAR_HASH.equals(narHash);
+            if (DEFAULT_SOURCE_ID.equals(sourceId) && isValidRev(rev) && fromIndex) {
                 return "github:NixOS/nixpkgs/" + rev + "?narHash=" + encodeQueryValue(narHash);
             }
             return "";
@@ -242,7 +247,9 @@ public final class NixStoreLogic {
         List<SourceRev> hist = new ArrayList<>();
         HashSet<String> seen = new HashSet<>();
         if (next != null && !next.rev.isEmpty()) seen.add(next.rev);
-        if (cur != null && !cur.rev.isEmpty() && isValidStorePath(cur.storePath) && seen.add(cur.rev)) {
+        /* A revision without a local source stays switchable when its narHash is known (locked from the nixpkgs index). */
+        if (cur != null && !cur.rev.isEmpty() && (isValidStorePath(cur.storePath) || isValidNarHash(cur.narHash))
+                && seen.add(cur.rev)) {
             hist.add(cur.toRev());
         }
         if (cur != null) {
@@ -1331,14 +1338,21 @@ public final class NixStoreLogic {
         return NixCommonLogic.buildPrefetchStorePathsCmd(storePaths, substitutersOrNull);
     }
 
-    public static String buildDryRunCmd(String flakeRef, String attr, String substitutersOrNull, boolean allowUnfree) {
+    /** The installable of {@code attr} in {@code flakeRef}. */
+    public static String flakeInstallable(String flakeRef, String attr) {
         if (flakeRef == null || flakeRef.isEmpty()) throw new IllegalArgumentException("empty flakeRef");
         if (!isValidAttr(attr)) throw new IllegalArgumentException("invalid attr: " + attr);
+        return flakeRef + "#" + attr;
+    }
+
+    /** Dry-runs a {@link #flakeInstallable} or a store path. */
+    public static String buildDryRunCmd(String installable, String substitutersOrNull, boolean allowUnfree) {
+        if (installable == null || installable.isEmpty()) throw new IllegalArgumentException("empty installable");
         return GuestScriptAssets.buildExecCmd("nix-query.sh", Arrays.asList(
             "dry-run",
             allowUnfree ? "1" : "0",
             substitutersOrNull != null ? substitutersOrNull : "",
-            flakeRef + "#" + attr));
+            installable));
     }
 
     /**
@@ -1489,7 +1503,7 @@ public final class NixStoreLogic {
         List<String> toFetch = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         String fetchSummary = "";
-        int mode = 0; /* 0 = none, 1 = build, 2 = fetch */
+        int mode = 0; /* 0 = none, 1 = build, 2 = fetch, 3 = no way to obtain */
         int declaredBuildCount = -1;
         boolean buildHeaderMalformed = false;
         String lastError = "";
@@ -1521,6 +1535,11 @@ public final class NixStoreLogic {
                 mode = 1;
                 continue;
             }
+            /* A store path that no substituter serves and that has no known derivation. */
+            if (trimmed.equals("don't know how to build these paths:")) {
+                mode = 3;
+                continue;
+            }
             if (trimmed.startsWith("these ") && trimmed.endsWith(buildManySuffix)) {
                 int n = parsePositiveCount(trimmed.substring(6, trimmed.length() - buildManySuffix.length()).trim());
                 if (n > 0 && (declaredBuildCount < 0 || declaredBuildCount <= Integer.MAX_VALUE - n)) {
@@ -1541,8 +1560,12 @@ public final class NixStoreLogic {
                 continue;
             }
             if (mode != 0 && (line.startsWith("  ") || line.startsWith("\t")) && trimmed.startsWith("/nix/store/")) {
-                if (mode == 1) toBuild.add(trimmed);
-                else toFetch.add(trimmed);
+                if (mode == 2) {
+                    toFetch.add(trimmed);
+                } else {
+                    toBuild.add(trimmed);
+                    if (mode == 3) declaredBuildCount = Math.max(declaredBuildCount, 0) + 1;
+                }
                 continue;
             }
             mode = 0;

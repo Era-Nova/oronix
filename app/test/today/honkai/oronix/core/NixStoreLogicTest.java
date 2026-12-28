@@ -43,12 +43,9 @@ public final class NixStoreLogicTest {
     }
 
     public static void main(String[] args) throws Exception {
-        /* 1. Default rev/narHash/storePath consistency & removal of legacy bundled per-instance flake assets */
-        check(!Files.exists(Path.of("app/assets/nix/flake.nix"))
-            && !Files.exists(Path.of("app/assets/nix/flake.lock")),
-            "legacy app/assets/nix/flake.{nix,lock} removed");
+        /* 1. Default rev/narHash/storePath consistency */
         check("39b5f66b5e5b20ccd09f8bb68dfb44126068fe94".equals(NixStoreLogic.DEFAULT_REV),
-            "DEFAULT_REV matches pinned oronix-packages nixpkgs");
+            "DEFAULT_REV matches the nixpkgs the packages channel pins");
         check("sha256-vrZ57D6py3H5lm1PIVOoIsn2MKetRMkXCz/YKuyb19A=".equals(NixStoreLogic.DEFAULT_NAR_HASH),
             "DEFAULT_NAR_HASH matches pinned oronix-packages nixpkgs");
         check(NixCommonLogic.fixedOutputSourceStorePath(NixStoreLogic.DEFAULT_NAR_HASH, "source")
@@ -86,6 +83,12 @@ public final class NixStoreLogicTest {
         check(unpacked.flakeRef(true).contains("narHash=sha256-HdEanAha7Eka0V3X9gimwgH%2BrRwNQfgO/2MKego1Xoc%3D"),
             "encodes + and = in narHash");
         check(unpacked.flakeRef(false).isEmpty(), "non-default missing storePath requires refresh");
+        NixStoreLogic.SourceState indexed = new NixStoreLogic.SourceState(
+            "nixos-unstable", "08188e72276848880a783b2a36619fe3766f3173",
+            "sha256-RyqXT19cGiIB62mtaHsO+FqelbvC+LbF0q211xQyCxY=", "", 1234L);
+        check(indexed.flakeRef(false).equals("github:NixOS/nixpkgs/08188e72276848880a783b2a36619fe3766f3173"
+            + "?narHash=sha256-RyqXT19cGiIB62mtaHsO%2BFqelbvC%2BLbF0q211xQyCxY%3D"),
+            "revision locked from the index evaluates from GitHub");
 
         /* 3. Streaming packages.json trimmer */
         String sampleJson = "{\n"
@@ -166,13 +169,14 @@ public final class NixStoreLogicTest {
         check(NixStoreLogic.searchIndex(bytes(idx), "   ", 10).rows.isEmpty(), "empty query returns empty");
 
         /* 5. CLI builders & dry-run parser */
-        String dryCmd = NixStoreLogic.buildDryRunCmd(def.flakeRef(true), "foot",
+        String dryCmd = NixStoreLogic.buildDryRunCmd(NixStoreLogic.flakeInstallable(def.flakeRef(true), "foot"),
             "https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=10", false);
         check(("exec /bin/sh '/etc/oronix/scripts/nix-query.sh' 'dry-run' '0'"
                 + " 'https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store?priority=10'"
                 + " '" + def.flakeRef(true) + "#foot'\n").equals(dryCmd),
             "primary dry-run cmd delegates cleanly to nix-query.sh: " + dryCmd);
-        String dryUnfree = NixStoreLogic.buildDryRunCmd(def.flakeRef(true), "unrar", null, true);
+        String dryUnfree = NixStoreLogic.buildDryRunCmd(NixStoreLogic.flakeInstallable(def.flakeRef(true), "unrar"),
+            null, true);
         check(("exec /bin/sh '/etc/oronix/scripts/nix-query.sh' 'dry-run' '1' ''"
                 + " '" + def.flakeRef(true) + "#unrar'\n").equals(dryUnfree),
             "stage-2 unfree dry-run cmd delegates cleanly to nix-query.sh: " + dryUnfree);
@@ -221,6 +225,12 @@ public final class NixStoreLogicTest {
             && pMixed.skippedCaches.size() == 1 && pMixed.skippedCaches.get(0).equals("cache.nixos.org")
             && pMixed.usedFallback && NixStoreLogic.drvDisplayName(pMixed.toBuild.get(0)).equals("unrar-7.3.2"),
             "singular mixed parse, skipped cache & drvDisplayName");
+
+        String unservedOut = "don't know how to build these paths:\n"
+            + "  /nix/store/1vhzx8157cv18hqsd1laps3x0nljxlkc-aclpubcheck-0.1-unstable-2026-09-11\n";
+        NixStoreLogic.DryRunPlan pUnserved = NixStoreLogic.parseDryRun(0, unservedOut, false);
+        check(!pUnserved.isCacheHit() && !pUnserved.truncated && pUnserved.toBuild.size() == 1,
+            "store path no cache serves is not a cache hit");
 
         String truncOut = "these 3 derivations will be built:\n"
             + "  /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-oronix-box64-0.4.4.drv\n"
@@ -821,7 +831,7 @@ public final class NixStoreLogicTest {
         String[] badLabels = {
             "buildFlakeMetadataCmd empty", "buildOfflineFlakeMetadataCmd null",
             "buildFlakeSearchCmd empty flakeRef", "buildFlakeSearchCmd empty guestOutPath",
-            "buildDryRunCmd empty flakeRef", "buildDryRunCmd # in attr",
+            "flakeInstallable empty flakeRef", "flakeInstallable # in attr", "buildDryRunCmd empty installable",
             "buildInstallCmd empty flakeRef", "buildInstallCmd ^ in attr",
             "buildRestoreFlakeCmd empty flakeRef", "buildRestoreFlakeCmd space in attr",
             "buildInstallStorePathCmd non-store path",
@@ -832,8 +842,9 @@ public final class NixStoreLogicTest {
             () -> NixStoreLogic.buildOfflineFlakeMetadataCmd(null),
             () -> NixStoreLogic.buildFlakeSearchCmd("", "/tmp/s.json"),
             () -> NixStoreLogic.buildFlakeSearchCmd("path:/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-source", ""),
-            () -> NixStoreLogic.buildDryRunCmd("", "foot", null, false),
-            () -> NixStoreLogic.buildDryRunCmd(def.flakeRef(true), "bad#attr", null, false),
+            () -> NixStoreLogic.flakeInstallable("", "foot"),
+            () -> NixStoreLogic.flakeInstallable(def.flakeRef(true), "bad#attr"),
+            () -> NixStoreLogic.buildDryRunCmd("", null, false),
             () -> NixStoreLogic.buildInstallCmd("nix", "", "hello", false, false, false, "", "", null),
             () -> NixStoreLogic.buildInstallCmd("nix", def.flakeRef(true), "bad^attr", false, false, false, "", "", null),
             () -> NixStoreLogic.buildRestoreFlakeCmd("nix", "", "htop", false, "", null),

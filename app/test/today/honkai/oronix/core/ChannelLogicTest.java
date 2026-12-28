@@ -107,6 +107,11 @@ public final class ChannelLogicTest {
         check(fetch.contains(" --option trusted-public-keys '" + spec.publicKey + "' '" + ROOT + "' >/dev/null"),
             "root fetched trusting only the channel key");
         check(fetch.contains("--option max-jobs 0"), "root is never built");
+        check(fetch.contains(" --option extra-substituters '" + spec.cacheUrl + "'"), "root fetched from the channel cache");
+        check(ChannelLogic.NIXPKGS_INDEX.pointerUrl("aarch64-linux/latest").equals(
+            "https://raw.githubusercontent.com/Era-Nova/oronix-channel-nixpkgs-index/pointer/aarch64-linux/latest"),
+            "index pointer per revision");
+        check(!conf.contains(ChannelLogic.NIXPKGS_INDEX.cacheUrl), "index cache serves only roots");
         check(fetch.endsWith("nix path-info --json --json-format 1 '" + ROOT + "' 2>/dev/null"),
             "path info printed for the ca check");
         check("{\"a\":1}".equals(ChannelLogic.lastLine("copying path x\n{\"a\":1}\n")), "last output line");

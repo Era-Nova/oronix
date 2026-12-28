@@ -208,6 +208,8 @@ public final class SourcesActivity extends OronixActivity {
             builtinCard.row(b.name, formatNixSourceSubtitle(b, extras, true),
                 makeRefreshButton(() -> refreshSingleNixSource(b)), () -> showBuiltinInfo(b));
         }
+        builtinCard.toggle(I18n.t(S.source_nixpkgs_index), I18n.t(S.source_nixpkgs_index_sub),
+            StorePrefs.usesNixpkgsIndex(this), on -> StorePrefs.setUsesNixpkgsIndex(this, on));
 
         /* 2. Custom Nix Flake Sources */
         FormBuilder.CardBuilder customCard = fb.addSectionCard(I18n.t(S.source_sec_custom));

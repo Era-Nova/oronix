@@ -43,8 +43,9 @@ public final class ChannelLogic {
             this.minSeq = minSeq;
         }
 
-        public String pointerUrl(String system) {
-            return "https://raw.githubusercontent.com/" + repo + "/pointer/" + system;
+        /** URL of {@code file} on the pointer branch: the system for most channels, {@code <system>/<rev>} for the index. */
+        public String pointerUrl(String file) {
+            return "https://raw.githubusercontent.com/" + repo + "/pointer/" + file;
         }
 
         public String profilePath() {
@@ -61,6 +62,12 @@ public final class ChannelLogic {
         "https://oronix-channel-packages.cachix.org",
         "oronix-channel-packages.cachix.org-1:Kh+eXrNUup8YnJEG3eH+rZvBWPdVfy2NkOmmUH67UWM=",
         1798427511L);
+
+    /** Not in {@link #OFFICIAL}: its cache serves only index roots, which {@link #buildFetchRootCmd} adds itself. */
+    public static final Spec NIXPKGS_INDEX = new Spec("nixpkgs-index", "Era-Nova/oronix-channel-nixpkgs-index",
+        "https://oronix-channel-nixpkgs-index.cachix.org",
+        "oronix-channel-nixpkgs-index.cachix.org-1:RBZoWmFH4bEEuK/cUKSMI2imLAUHt/PUETgbBF4IhF8=",
+        0L);
 
     public static final List<Spec> OFFICIAL = Collections.singletonList(PACKAGES);
 
@@ -312,6 +319,7 @@ public final class ChannelLogic {
     public static String buildFetchRootCmd(Spec spec, String root, int connectTimeoutSec, int stalledTimeoutSec) {
         String r = GuestConfigLogic.shQuote(requireStorePath(root));
         return NIX_ENV + "nix-store -r" + fetchOptions(connectTimeoutSec, stalledTimeoutSec)
+            + " --option extra-substituters " + GuestConfigLogic.shQuote(spec.cacheUrl)
             + " --option trusted-public-keys " + GuestConfigLogic.shQuote(spec.publicKey)
             + " " + r + " >/dev/null && " + NIX_ENV + "nix path-info --json --json-format 1 " + r + " 2>/dev/null";
     }

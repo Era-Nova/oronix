@@ -25,7 +25,7 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 2. Fetch GitHub archives **outside** `NIX_LOCK`. Retry transient 502/503/504. Direct fallback allows 15 s connect and 30 s stalled. Limit archives to 64 MiB, validate gzip and bound revision probing. Reject HTTPS downgrades and redirects from non-loopback to loopback.
 3. Keep extraction inside the canonical root including parents. Require `lstat` regular files for hardlink fallback. Drain PAX metadata over 1 MiB without losing tar framing.
 4. Serialize shared store writes. For prefetch, lock around `nix store prefetch-file --unpack --json`, canonical non-symlink checks on guest tmp, unpack directory, `flake.nix` and `flake.lock`, and atomic GC pinning.
-5. Preserve `?narHash=`, verify explicit 40-hex SHAs and historical hash pins, and retain store-path revision fallback, exit 137 and `extra-substituters`. Align Store’s default revision, NAR hash and path with upstream `oronix-packages/flake.lock`.
+5. Preserve `?narHash=`, verify explicit 40-hex SHAs and historical hash pins, and retain store-path revision fallback, exit 137 and `extra-substituters`. Align Store’s default revision, NAR hash and path with the nixpkgs input of the packages channel's `flake.lock`.
 
 - Recheck PAT eligibility **on every hop**. Only direct HTTPS port 443 without userinfo to `api.github.com`, `github.com`, `codeload.github.com`, `raw.githubusercontent.com` or `gist.githubusercontent.com` may receive Bearer auth. Exclude mirrors and presigned CDNs. Disable redirects on rate-limit probes.
 - Keep PATs in private `oronix_secrets` outside backups. After the `nix.local.conf` include, emit `!include /etc/nix/oronix-access-tokens.conf`. Write `extra-access-tokens = github.com=<token>` only to that 0600 `O_NOFOLLOW` file and delete it when cleared. Keep secrets out of the config editor.
@@ -34,8 +34,9 @@ Project the config GC root into `$HOME/.local/state/oronix/config` for root and 
 
 - Run `nix build --dry-run` then substitute with `--max-jobs 0`. Never enable fallback with `--max-jobs 1`. Flake packages build locally only when whitelisted and confirmed.
 - The Store home lists the packages channel's `store.json` (`StoreCatalogLogic`). Channel packages install by store path under `channel:packages` (`install-store-path`): realise with `--max-jobs 0`, or for unfree items build the listed `.drv` with `--max-jobs 1` and substituted inputs.
-- A channel package updates when the current root names another path for its attr. Installed lists load `oronix-packages` flake installs as `channel:packages` with the system prefix stripped.
-- Accept a channel root only when signed by that channel's key alone, input-addressed and not older than the current root. The pointer is unsigned, so never trust another key for a root.
+- A channel package updates when the current root names another path for its attr.
+- With `StorePrefs.usesNixpkgsIndex` (default on), the built-in `nixos-unstable` source locks to the `latest` revision of the nixpkgs index channel `Era-Nova/oronix-channel-nixpkgs-index` (`NixpkgsIndexStore`); off, it follows the official channel and evaluates on the device. Pointer `aarch64-linux/<rev>` names a root signed by the index key alone whose `nixpkgs.json` names that rev; GC root `nixpkgs-index-<sourceId>` keeps it.
+- With the index, search reads its `index.tsv.gz`, and probe and install use the listed store path. They evaluate the flake only for a local build when no cache serves the path; an indexed revision has no local source, so Nix fetches `github:NixOS/nixpkgs/<rev>?narHash=` then.
 - For `nix profile install` or `add` conflicts retain the path, both packages and store paths, removal key, priority and bounded indented error continuations. Log the summary. Offer removal or offline coexistence using collision-free priorities across the live profile excluding the replacement key.
 - Default priority is 5. Preserve custom values on single and batch updates and rollback. Emit two tokens `--priority <N>`. Nix rejects the equals form. Guard failed replacements after removal with `OLD_PROF`-verified `nix profile rollback`.
 
@@ -59,7 +60,7 @@ The process-wide `SharedNixStore.NIX_LOCK` couples all instances. Keep HTTP pref
 make test-java
 
 # Focused domain test runs (core, distro, store, template)
-for cls in core.ChannelLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
+for cls in core.ChannelLogicTest core.NixpkgsIndexLogicTest core.NixCommonLogicTest core.MirrorCatalogLogicTest core.MirrorLogicTest core.GithubMirrorPolicyTest \
            core.GuestConfigLogicTest core.TarGzLogicTest distro.AppCompatLogicTest \
            distro.DesktopEntryLogicTest core.NixStoreLogicTest core.StoreCatalogLogicTest \
            template.ConfigBundleLogicTest template.TemplateLogicTest template.TemplateSourceLogicTest; do

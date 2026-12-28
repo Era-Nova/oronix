@@ -15,8 +15,21 @@ public final class StorePrefs {
     static final String KEY_CUSTOM_SOURCES = "nix_custom_sources";
     static final String KEY_LAST_STORE_SOURCE = "store_last_source";
     static final String KEY_BUILD_WHITELIST = "nix_build_whitelist";
+    static final String KEY_NIXPKGS_INDEX = "nixpkgs_index";
 
     private StorePrefs() {}
+
+    /**
+     * Whether the built-in nixpkgs source follows the Oronix nixpkgs index (search and installs without
+     * evaluating nixpkgs) instead of the official channel evaluated on the device.
+     */
+    public static boolean usesNixpkgsIndex(Context ctx) {
+        return PrefsStore.prefs(ctx).getBoolean(KEY_NIXPKGS_INDEX, true);
+    }
+
+    public static void setUsesNixpkgsIndex(Context ctx, boolean use) {
+        PrefsStore.prefs(ctx).edit().putBoolean(KEY_NIXPKGS_INDEX, use).apply();
+    }
 
     public static Set<String> getBuildWhitelist(Context ctx) {
         Set<String> raw = PrefsStore.prefs(ctx).getStringSet(KEY_BUILD_WHITELIST, null);

@@ -33,6 +33,7 @@ import today.honkai.oronix.core.MirrorCatalogStore;
 import today.honkai.oronix.core.MirrorLogic;
 import today.honkai.oronix.core.NixCommonLogic;
 import today.honkai.oronix.core.NixStoreLogic;
+import today.honkai.oronix.core.NixpkgsIndexLogic;
 import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.core.StorePrefs;
 import today.honkai.oronix.core.VerifiedFetch;
@@ -148,6 +149,8 @@ public final class NixStoreRepo {
 
     public static int sourceRevAvailability(Context ctx, NixStoreLogic.SourceSpec spec, NixStoreLogic.SourceRev rev) {
         if (spec == null || rev == null || rev.rev.isEmpty()) return AVAIL_NONE;
+        /* With the nixpkgs index, a channel revision comes back through its index. */
+        if (spec.isChannel() && StorePrefs.usesNixpkgsIndex(ctx)) return AVAIL_REMOTE;
         if (isStorePathDir(ctx, rev.storePath) && NixStoreLogic.isValidNarHash(rev.narHash)) {
             if (spec.isChannel()) {
                 File idx = indexFile(ctx, spec.id, rev.rev, currentSystem());
@@ -235,6 +238,11 @@ public final class NixStoreRepo {
 
         if (spec.isFlake()) {
             return refreshFlakeSource(ctx, inst, spec, system, cancel, onStatus);
+        }
+        if (StorePrefs.usesNixpkgsIndex(ctx)) {
+            NixpkgsIndexStore.Root index = NixpkgsIndexStore.fetch(ctx, inst, NixpkgsIndexLogic.LATEST, cancel, onStatus);
+            if (index == null) throw new IOException(I18n.t(S.repo_err_nixpkgs_index_missing));
+            return lockIndexedRev(ctx, loadSource(ctx, sid), index, system);
         }
 
         MirrorLogic.MirrorSpec mirror = DistroPrefs.effectiveMirror(ctx, inst);
@@ -338,8 +346,32 @@ public final class NixStoreRepo {
         NixStoreLogic.SourceState next = NixStoreLogic.pushSourceRev(cur,
             new NixStoreLogic.SourceRev(newRev, narHash, storePath, "", System.currentTimeMillis()));
         saveSource(ctx, next);
+        NixpkgsIndexStore.unpin(ctx, sid);
         pruneOrphanedIndexesFor(ctx, next);
         return new RefreshResult(next, count, reused, cur.rev, !newRev.equals(cur.rev));
+    }
+
+    /**
+     * Locks a nixpkgs channel source to the revision {@code index} indexes. Search reads the index and
+     * packages install by store path; the nixpkgs source is fetched from GitHub only when something
+     * evaluates it.
+     */
+    private static RefreshResult lockIndexedRev(Context ctx, NixStoreLogic.SourceState cur,
+                                                NixpkgsIndexStore.Root index, String system) throws IOException {
+        String sid = cur.sourceId;
+        String rev = index.meta.rev;
+        File idxFile = indexFile(ctx, sid, rev, system);
+        storeDir(ctx).mkdirs();
+        int count = idxFile.isFile() && idxFile.length() > 0
+            ? countIndexedPackages(ctx, new NixStoreLogic.SourceState(sid, rev, "", "", 0L))
+            : NixpkgsIndexStore.writeSearchIndex(index, idxFile);
+        NixpkgsIndexStore.pin(ctx, sid, index);
+        SharedNixStore.unpinSharedGcRoot(ctx, NixStoreLogic.NIXPKGS_GCROOT_PREFIX + sid);
+        NixStoreLogic.SourceState next = NixStoreLogic.pushSourceRev(cur,
+            new NixStoreLogic.SourceRev(rev, index.meta.narHash, "", "", System.currentTimeMillis()));
+        saveSource(ctx, next);
+        pruneOrphanedIndexesFor(ctx, next);
+        return new RefreshResult(next, count, false, cur.rev, !rev.equals(cur.rev));
     }
 
     private static RefreshResult refreshFlakeSource(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,
@@ -379,6 +411,11 @@ public final class NixStoreRepo {
         NixStoreLogic.SourceState cur = loadSource(ctx, spec.id);
         int avail = sourceRevAvailability(ctx, spec, target);
         if (avail == AVAIL_NONE) throw new IOException(I18n.t(S.repo_err_history_gc));
+        if (spec.isChannel() && avail == AVAIL_REMOTE) {
+            NixpkgsIndexStore.Root index = NixpkgsIndexStore.fetch(ctx, inst, target.rev, cancel, onStatus);
+            if (index == null) throw new IOException(I18n.t(S.repo_err_history_index_missing));
+            return lockIndexedRev(ctx, cur, index, system);
+        }
 
         NixStoreLogic.SourceRev resolved;
         List<String> inputStorePaths = Collections.emptyList();
@@ -422,6 +459,7 @@ public final class NixStoreRepo {
             throw new IOException(I18n.t(S.repo_err_history_index_missing));
         }
         saveSource(ctx, next);
+        if (spec.isChannel()) NixpkgsIndexStore.unpin(ctx, spec.id);
         pruneOrphanedIndexesFor(ctx, next);
         return new RefreshResult(next, count, reused, cur.rev, !resolved.rev.equals(cur.rev));
     }
@@ -700,7 +738,11 @@ public final class NixStoreRepo {
         }
     }
 
-    /** Two-stage dry-run: probe only the chosen mirror first to avoid ~15s timeout on unreachable cache.nixos.org. */
+    /**
+     * Dry-runs the install of {@code attr}. A package the nixpkgs index lists is checked by store path, which
+     * needs no evaluation; when no cache serves that path the flake attribute is dry-run instead, so the plan
+     * lists what a local build would need.
+     */
     public static NixStoreLogic.DryRunPlan probePackage(Context ctx, Instance inst, NixStoreLogic.SourceSpec spec,
                                                  NixStoreLogic.SourceState src, String overrideFlakeRef,
                                                  String attr, boolean allowUnfree,
@@ -711,41 +753,67 @@ public final class NixStoreRepo {
         String flakeRef = (overrideFlakeRef != null && !overrideFlakeRef.isEmpty())
             ? overrideFlakeRef : resolveFlakeRef(ctx, effSpec, src);
         if (flakeRef.isEmpty()) throw new IOException(I18n.t(S.repo_err_source_not_imported));
+        ChannelLogic.Package indexed = indexedPackage(ctx, effSpec, src, overrideFlakeRef, attr);
         String primary = DistroPrefs.primarySubstituterIfFastPath(ctx, inst, effSpec != null && effSpec.isFlake());
-        String proxy = inst.effectiveProxy(ctx);
-        File rootfs = inst.rootfsDir();
-
         synchronized (SharedNixStore.NIX_LOCK) {
             SharedNixStore.enterNixLock();
             try {
-                if (cancel != null) cancel.check();
-                if (!primary.isEmpty()) {
-                    status(onStatus, I18n.t(S.repo_stage_check_primary_cache));
-                    String cmd1 = NixStoreLogic.buildDryRunCmd(flakeRef, attr, primary, allowUnfree);
-                    GuestCommandRunner.CmdResult r1 = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy, cmd1, MAX_CMD_BYTES, cancel, onStatus);
-                    if (r1.exitCode == 137) GuestCommandRunner.recordGuestSigkill(ctx, "nix", inst.id, r1);
-                    NixStoreLogic.DryRunPlan p1 = NixStoreLogic.parseDryRun(r1.exitCode, r1.output, false);
-                    if (p1.isCacheHit() || p1.unfreeBlocked
-                            || NixStoreLogic.isFatalOrEvalProbeError(p1)) {
-                        return p1;
-                    }
-
-                    if (cancel != null) cancel.check();
-                    status(onStatus, I18n.t(S.repo_stage_check_fallback_cache));
-                    String cmd2 = NixStoreLogic.buildDryRunCmd(flakeRef, attr, null, allowUnfree);
-                    GuestCommandRunner.CmdResult r2 = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy, cmd2, MAX_CMD_BYTES, cancel, onStatus);
-                    if (r2.exitCode == 137) GuestCommandRunner.recordGuestSigkill(ctx, "nix", inst.id, r2);
-                    return NixStoreLogic.parseDryRun(r2.exitCode, r2.output, true);
+                if (indexed != null) {
+                    NixStoreLogic.DryRunPlan plan = dryRun(ctx, inst, primary, indexed.out, allowUnfree, cancel, onStatus);
+                    if (plan.isCacheHit()) return plan;
                 }
-                status(onStatus, I18n.t(S.repo_stage_check_cache));
-                String cmd = NixStoreLogic.buildDryRunCmd(flakeRef, attr, null, allowUnfree);
-                GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy, cmd, MAX_CMD_BYTES, cancel, onStatus);
-                if (r.exitCode == 137) GuestCommandRunner.recordGuestSigkill(ctx, "nix", inst.id, r);
-                return NixStoreLogic.parseDryRun(r.exitCode, r.output, false);
+                return dryRun(ctx, inst, primary, NixStoreLogic.flakeInstallable(flakeRef, attr), allowUnfree,
+                    cancel, onStatus);
             } finally {
                 SharedNixStore.exitNixLock();
             }
         }
+    }
+
+    /** Two-stage dry-run: probe only the chosen mirror first to avoid ~15s timeout on unreachable cache.nixos.org. */
+    private static NixStoreLogic.DryRunPlan dryRun(Context ctx, Instance inst, String primary, String installable,
+                                                   boolean allowUnfree, HttpClient.CancelToken cancel,
+                                                   Consumer<String> onStatus) throws IOException {
+        String proxy = inst.effectiveProxy(ctx);
+        File rootfs = inst.rootfsDir();
+        if (cancel != null) cancel.check();
+        if (!primary.isEmpty()) {
+            status(onStatus, I18n.t(S.repo_stage_check_primary_cache));
+            String cmd1 = NixStoreLogic.buildDryRunCmd(installable, primary, allowUnfree);
+            GuestCommandRunner.CmdResult r1 = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy, cmd1, MAX_CMD_BYTES, cancel, onStatus);
+            if (r1.exitCode == 137) GuestCommandRunner.recordGuestSigkill(ctx, "nix", inst.id, r1);
+            NixStoreLogic.DryRunPlan p1 = NixStoreLogic.parseDryRun(r1.exitCode, r1.output, false);
+            if (p1.isCacheHit() || p1.unfreeBlocked || NixStoreLogic.isFatalOrEvalProbeError(p1)) {
+                return p1;
+            }
+            if (cancel != null) cancel.check();
+            status(onStatus, I18n.t(S.repo_stage_check_fallback_cache));
+            String cmd2 = NixStoreLogic.buildDryRunCmd(installable, null, allowUnfree);
+            GuestCommandRunner.CmdResult r2 = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy, cmd2, MAX_CMD_BYTES, cancel, onStatus);
+            if (r2.exitCode == 137) GuestCommandRunner.recordGuestSigkill(ctx, "nix", inst.id, r2);
+            return NixStoreLogic.parseDryRun(r2.exitCode, r2.output, true);
+        }
+        status(onStatus, I18n.t(S.repo_stage_check_cache));
+        String cmd = NixStoreLogic.buildDryRunCmd(installable, null, allowUnfree);
+        GuestCommandRunner.CmdResult r = GuestCommandRunner.runGuestCmdFull(ctx, rootfs, proxy, cmd, MAX_CMD_BYTES, cancel, onStatus);
+        if (r.exitCode == 137) GuestCommandRunner.recordGuestSigkill(ctx, "nix", inst.id, r);
+        return NixStoreLogic.parseDryRun(r.exitCode, r.output, false);
+    }
+
+    /**
+     * The package the nixpkgs index lists for {@code attr} at the revision {@code src} is locked to, or
+     * {@code null} when the install goes through the flake: the index is off, another source, a pinned
+     * flake ref, or a revision locked from the official channel.
+     */
+    private static ChannelLogic.Package indexedPackage(Context ctx, NixStoreLogic.SourceSpec spec,
+                                                       NixStoreLogic.SourceState src, String overrideFlakeRef,
+                                                       String attr) throws IOException {
+        if (spec == null || !spec.isChannel() || src == null || !StorePrefs.usesNixpkgsIndex(ctx)) return null;
+        if (overrideFlakeRef != null && !overrideFlakeRef.isEmpty()
+                && !overrideFlakeRef.equals(resolveFlakeRef(ctx, spec, src))) {
+            return null;
+        }
+        return NixpkgsIndexStore.lookup(ctx, src, Collections.singleton(attr)).get(attr);
     }
 
     public static final class ProfileConflictException extends GuestCommandRunner.GuestCommandException {
@@ -787,6 +855,12 @@ public final class NixStoreRepo {
         File rootfs = inst.rootfsDir();
         String sid = src != null && !src.sourceId.isEmpty() ? src.sourceId : effSpec.id;
         String rev = src != null ? src.rev : "";
+        /* A local build needs the derivation, which only evaluating the flake yields. */
+        ChannelLogic.Package indexed = allowLocalBuild ? null : indexedPackage(ctx, effSpec, src, overrideFlakeRef, attr);
+        if (indexed != null) {
+            return installStorePaths(ctx, inst, sid, rev, Collections.singletonList(indexed), null, profilePriority,
+                cancel, onStatus).get(0);
+        }
 
         synchronized (SharedNixStore.NIX_LOCK) {
             SharedNixStore.enterNixLock();
@@ -853,8 +927,8 @@ public final class NixStoreRepo {
                                                               Integer profilePriority,
                                                               HttpClient.CancelToken cancel,
                                                               Consumer<String> onStatus) throws IOException {
-        return installStorePaths(ctx, inst, Collections.singletonList(pkg), null, profilePriority, cancel, onStatus)
-            .get(0);
+        return installStorePaths(ctx, inst, ChannelLogic.PACKAGES.sourceId(), "", Collections.singletonList(pkg),
+            null, profilePriority, cancel, onStatus).get(0);
     }
 
     /**
@@ -878,17 +952,17 @@ public final class NixStoreRepo {
             removePackage(ctx, inst, bundle, cancel, onStatus);
             return Collections.emptyList();
         }
-        return installStorePaths(ctx, inst, todo, bundle, null, cancel, onStatus);
+        return installStorePaths(ctx, inst, ChannelLogic.PACKAGES.sourceId(), "", todo, bundle, null, cancel, onStatus);
     }
 
     /** Installs {@code pkgs} in one profile generation, replacing {@code bundle} or else each package's earlier install. */
     private static List<NixStoreLogic.InstalledPkg> installStorePaths(Context ctx, Instance inst,
+                                                                      String sourceId, String rev,
                                                                       List<ChannelLogic.Package> pkgs,
                                                                       NixStoreLogic.InstalledPkg bundle,
                                                                       Integer profilePriority,
                                                                       HttpClient.CancelToken cancel,
                                                                       Consumer<String> onStatus) throws IOException {
-        String sourceId = ChannelLogic.PACKAGES.sourceId();
         SharedNixStore.ensureSharedNix(ctx);
         FlakeAssetSync.syncRuntimeConfig(ctx, inst);
         String safeId = SharedNixStore.safeNixId(inst.id);
@@ -933,7 +1007,7 @@ public final class NixStoreRepo {
                     int livePriority = elem != null ? elem.priority
                         : (effPriority != null ? NixCommonLogic.clampProfilePriority(effPriority) : NixStoreLogic.DEFAULT_PROFILE_PRIORITY);
                     NixStoreLogic.InstalledPkg entry = new NixStoreLogic.InstalledPkg(
-                        sourceId, q.attr, "", q.out, desktopKeys, profileKey, q.version, "", "", !q.drv.isEmpty(),
+                        sourceId, q.attr, rev, q.out, desktopKeys, profileKey, q.version, "", "", !q.drv.isEmpty(),
                         NixStoreLogic.pushPkgHistory(prev, q.out, System.currentTimeMillis()),
                         "", "", livePriority);
                     upsertInstalledEntry(inst, entry, replaceKey);

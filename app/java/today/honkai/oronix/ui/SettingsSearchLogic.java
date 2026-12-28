@@ -328,7 +328,7 @@ public final class SettingsSearchLogic {
         entries.add(new Entry(
             TARGET_SOURCES, secNetSources, I18n.t(S.main_set_pkg_tpl_sources),
             I18n.t(S.source_subtitle),
-            "package template sources source channels channel nixpkgs flake nur store index custom template catalog 软件源 模板源 软件包源 频道 商店 索引 模板目录"));
+            "package template sources source channels channel nixpkgs flake nur store index custom template catalog oronix evaluate 软件源 模板源 软件包源 频道 商店 索引 模板目录 求值"));
         entries.add(new Entry(
             TARGET_TEMPLATES, secNetSources, I18n.t(S.main_set_presets_templates),
             I18n.t(S.inst_manage_apply_tpl_sub),
