@@ -133,6 +133,13 @@ public final class ChannelLogicTest {
         check(link.contains(" && ln -sfn '" + CORE + "' '/nix/var/nix/gcroots/oronix/core'"), "GC root linked");
         check(link.endsWith(" && rm -f '/nix/var/nix/gcroots/oronix/i/fonts-conf'"), "stale GC root removed");
 
+        ChannelLogic.Package pkg = new ChannelLogic.Package("box64-wine", CORE, "", "1.0");
+        check(!ChannelLogic.Target.of(pkg).replacesInstall()
+            && ChannelLogic.Target.split(Arrays.asList(pkg)).replacesInstall()
+            && ChannelLogic.Target.move(pkg).replacesInstall()
+            && ChannelLogic.Target.move(pkg).kind == ChannelLogic.Target.Kind.MOVE,
+            "splits and moves replace the installed element; updates do not");
+
         System.out.println("ChannelLogicTest: " + passed + " checks passed");
     }
 }

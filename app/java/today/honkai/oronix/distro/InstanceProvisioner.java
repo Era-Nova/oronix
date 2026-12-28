@@ -519,7 +519,7 @@ public final class InstanceProvisioner {
             new File(app.getFilesDir(), "updates-v1.json").delete();
             new File(app.getFilesDir(), "updates-v1.etag").delete();
             List<NixStoreLogic.SourceSpec> custom = StorePrefs.getCustomSources(app);
-            for (String sid : new String[] {"oronix-packages", "qrzbing-nur-packages"}) {
+            for (String sid : new String[] {ChannelLogic.RETIRED_FLAKE_SOURCE_ID, "qrzbing-nur-packages"}) {
                 boolean kept = false;
                 for (NixStoreLogic.SourceSpec spec : custom) kept |= spec.id.equals(sid);
                 if (!kept) NixStoreRepo.deleteCustomSourceState(app, sid);

@@ -973,14 +973,14 @@ public final class NixStoreRepo {
     }
 
     /**
-     * Replaces the bundled preset {@code bundle} with the packages of the split {@code target} in one profile
-     * generation, skipping packages the instance already has; a failed install restores the bundle.
+     * Replaces the installed {@code bundle} with the packages of {@code target} in one profile generation,
+     * skipping packages the instance already has; a failed install restores {@code bundle}.
      */
-    public static List<NixStoreLogic.InstalledPkg> splitBundle(Context ctx, Instance inst,
-                                                               NixStoreLogic.InstalledPkg bundle,
-                                                               ChannelLogic.Target target,
-                                                               HttpClient.CancelToken cancel,
-                                                               Consumer<String> onStatus) throws IOException {
+    public static List<NixStoreLogic.InstalledPkg> replaceInstall(Context ctx, Instance inst,
+                                                                  NixStoreLogic.InstalledPkg bundle,
+                                                                  ChannelLogic.Target target,
+                                                                  HttpClient.CancelToken cancel,
+                                                                  Consumer<String> onStatus) throws IOException {
         Set<String> have = new HashSet<>();
         for (NixStoreLogic.InstalledPkg p : listInstalled(ctx, inst)) {
             if (p.profileKey.equals(bundle.profileKey)) continue;
@@ -1345,7 +1345,14 @@ public final class NixStoreRepo {
                     }
                     NixStoreLogic.PkgRow row = new NixStoreLogic.PkgRow(p.displayTitle(), p.displayTitle(), "", false, "");
                     out.put(p.profileKey, new UpdateInfo(null, null, row, false, true,
-                        ChannelLogic.Target.split(template, parts)));
+                        ChannelLogic.Target.split(parts)));
+                    continue;
+                }
+                if (ChannelLogic.RETIRED_FLAKE_SOURCE_ID.equals(p.sourceId)) {
+                    ChannelLogic.Package q = channel.pkg(NixStoreLogic.stripSystemAttrPrefix(p.attr));
+                    if (q == null) continue;
+                    NixStoreLogic.PkgRow row = new NixStoreLogic.PkgRow(q.attr, q.attr, q.version, !q.drv.isEmpty(), "");
+                    out.put(p.profileKey, new UpdateInfo(null, null, row, false, true, ChannelLogic.Target.move(q)));
                     continue;
                 }
                 if (!sid.equals(p.sourceId)) continue;

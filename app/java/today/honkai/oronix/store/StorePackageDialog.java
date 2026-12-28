@@ -550,12 +550,14 @@ final class StorePackageDialog {
             err -> handleConflictOrError(act, name, err, prio -> startChannelInstall(act, pkg, name, prio)));
     }
 
-    private static void startSplit(StoreActivity act, NixStoreLogic.InstalledPkg bundle, ChannelLogic.Target target) {
+    private static void startReplace(StoreActivity act, NixStoreLogic.InstalledPkg bundle, ChannelLogic.Target target) {
         String name = bundle.displayTitle();
-        act.runCancellableOp(I18n.t(S.store_op_split, name), (cancel, onStatus) ->
-            NixStoreRepo.splitBundle(act.getApplicationContext(), act.instance, bundle, target, cancel, onStatus),
+        boolean split = target.kind == ChannelLogic.Target.Kind.SPLIT;
+        act.runCancellableOp(I18n.t(split ? S.store_op_split : S.store_op_move, name), (cancel, onStatus) ->
+            NixStoreRepo.replaceInstall(act.getApplicationContext(), act.instance, bundle, target, cancel, onStatus),
             entries -> {
-                Toast.makeText(act, I18n.t(S.store_split_done_toast, name, entries.size()), Toast.LENGTH_SHORT).show();
+                Toast.makeText(act, split ? I18n.t(S.store_split_done_toast, name, entries.size())
+                    : I18n.t(S.store_move_done_toast, name), Toast.LENGTH_SHORT).show();
                 act.reloadStateAsync();
             });
     }
@@ -682,13 +684,15 @@ final class StorePackageDialog {
         box.addView(infoTv);
 
         UiKit.StyledDialog sd = StoreUi.scrollDialog(act, p, pkg.displayTitle(), box, 0.6f);
-        if (upd != null && upd.target != null && upd.target.isSplit()) {
+        if (upd != null && upd.target != null && upd.target.replacesInstall()) {
             List<String> attrs = new ArrayList<>();
             for (ChannelLogic.Package q : upd.target.packages) attrs.add(q.attr);
-            box.addView(StoreUi.actionRow(act, p, I18n.t(S.store_split_into, attrs.size()),
-                I18n.t(S.store_split_sub, TextUtils.join(", ", attrs)), true, v -> {
+            boolean split = upd.target.kind == ChannelLogic.Target.Kind.SPLIT;
+            box.addView(StoreUi.actionRow(act, p,
+                split ? I18n.t(S.store_split_into, attrs.size()) : I18n.t(S.store_move_title),
+                I18n.t(split ? S.store_split_sub : S.store_move_sub, TextUtils.join(", ", attrs)), true, v -> {
                 sd.dismiss();
-                startSplit(act, pkg, upd.target);
+                startReplace(act, pkg, upd.target);
             }));
         } else if (upd != null && upd.target != null) {
             String title = upd.sameVersion ? I18n.t(S.store_update_install)

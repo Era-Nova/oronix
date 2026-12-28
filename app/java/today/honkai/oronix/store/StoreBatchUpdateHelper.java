@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
+import today.honkai.oronix.core.ChannelLogic;
 import today.honkai.oronix.core.HttpClient;
 import today.honkai.oronix.core.NixStoreLogic;
 import today.honkai.oronix.distro.AppCatalog;
@@ -145,8 +146,7 @@ final class StoreBatchUpdateHelper {
                     progress.onStage(I18n.t(S.store_batch_preflight_step, idx, total, title), pct);
 
                     if (c.target != null) {
-                        String note = c.target.isSplit() ? I18n.t(S.store_split_into, c.target.packages.size())
-                            : I18n.t(S.store_channel_source);
+                        String note = targetNote(c.target);
                         items.add(new PreflightItem(c, null, null, STATUS_READY, note, -1L));
                         continue;
                     }
@@ -429,9 +429,9 @@ final class StoreBatchUpdateHelper {
                         ? S.store_batch_preflight_step : S.store_batch_running_step, idx, qSize, title), basePct);
 
                     try {
-                        if (it.cand.target != null && it.cand.target.isSplit()) {
-                            installed.addAll(NixStoreRepo.splitBundle(app, inst, it.cand.pkg, it.cand.target, cancel, onStepLine));
-                            succeeded.add(title + " (" + I18n.t(S.store_split_into, it.cand.target.packages.size()) + ")");
+                        if (it.cand.target != null && it.cand.target.replacesInstall()) {
+                            installed.addAll(NixStoreRepo.replaceInstall(app, inst, it.cand.pkg, it.cand.target, cancel, onStepLine));
+                            succeeded.add(title + " (" + targetNote(it.cand.target) + ")");
                             continue;
                         }
                         if (it.cand.target != null) {
@@ -498,6 +498,14 @@ final class StoreBatchUpdateHelper {
                 Boolean.TRUE.equals(wasCancelled), onFinished),
             onFinished,
             t -> ReliabilityUi.showOperationErrorDialog(act, p, I18n.t(S.store_batch_running_title), t, onFinished));
+    }
+
+    private static String targetNote(ChannelLogic.Target target) {
+        switch (target.kind) {
+            case SPLIT: return I18n.t(S.store_split_into, target.packages.size());
+            case MOVE: return I18n.t(S.store_move_title);
+            default: return I18n.t(S.store_channel_source);
+        }
     }
 
     private static void markRemainingCancelled(List<PreflightItem> queue, int fromIdx, List<FailedUpdate> failed) {

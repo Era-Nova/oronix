@@ -245,8 +245,9 @@ final class StoreListAdapter extends BaseAdapter {
 
         NixStoreRepo.UpdateInfo upd = installedUpdates.get(pkg.profileKey);
         if (upd != null) {
-            if (upd.target != null && upd.target.isSplit()) {
-                h.updatePillTv.setText(I18n.t(S.store_badge_split));
+            if (upd.target != null && upd.target.replacesInstall()) {
+                h.updatePillTv.setText(I18n.t(upd.target.kind == ChannelLogic.Target.Kind.SPLIT
+                    ? S.store_badge_split : S.store_badge_move));
                 h.updatePillTv.setTextColor(p.accentText);
                 h.updatePill.setBackground(h.accentPillBg);
             } else if (!upd.sameVersion && !upd.row.version.isEmpty()) {

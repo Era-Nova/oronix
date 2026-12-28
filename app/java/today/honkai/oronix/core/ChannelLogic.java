@@ -209,29 +209,39 @@ public final class ChannelLogic {
         }
     }
 
+    /** The retired flake source whose packages the packages channel serves under the same attribute names. */
+    public static final String RETIRED_FLAKE_SOURCE_ID = "oronix-packages";
+
     /**
-     * What an installed package becomes in the current root: the same package again, or the packages of
-     * {@code splitTemplate} that replace a bundled preset.
+     * What an installed package becomes in the current root: the same package again, the template packages that
+     * replace a bundled preset, or the channel package that replaces an install from {@link #RETIRED_FLAKE_SOURCE_ID}.
      */
     public static final class Target {
-        public final List<Package> packages;
-        public final String splitTemplate;
+        public enum Kind { UPDATE, SPLIT, MOVE }
 
-        private Target(List<Package> packages, String splitTemplate) {
+        public final List<Package> packages;
+        public final Kind kind;
+
+        private Target(List<Package> packages, Kind kind) {
             this.packages = Collections.unmodifiableList(new ArrayList<>(packages));
-            this.splitTemplate = splitTemplate;
+            this.kind = kind;
         }
 
         public static Target of(Package pkg) {
-            return new Target(Collections.singletonList(pkg), "");
+            return new Target(Collections.singletonList(pkg), Kind.UPDATE);
         }
 
-        public static Target split(String template, List<Package> packages) {
-            return new Target(packages, template);
+        public static Target split(List<Package> packages) {
+            return new Target(packages, Kind.SPLIT);
         }
 
-        public boolean isSplit() {
-            return !splitTemplate.isEmpty();
+        public static Target move(Package pkg) {
+            return new Target(Collections.singletonList(pkg), Kind.MOVE);
+        }
+
+        /** Whether the packages replace the installed element instead of updating it in place. */
+        public boolean replacesInstall() {
+            return kind != Kind.UPDATE;
         }
     }
 
