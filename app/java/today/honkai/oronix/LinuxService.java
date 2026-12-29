@@ -28,7 +28,6 @@ import today.honkai.oronix.platform.AppProcessRunner;
 import today.honkai.oronix.platform.AudioFocusController;
 import today.honkai.oronix.platform.AudioFocusLogic;
 import today.honkai.oronix.platform.PlatformPrefs;
-import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.TerminalSessionManager;
 import today.honkai.oronix.platform.WakeLockController;
@@ -63,7 +62,6 @@ public final class LinuxService extends Service {
 
     private final WakeLockController wakeLocks = new WakeLockController();
     private final AudioFocusController audioFocus = new AudioFocusController();
-    private final PrivacyController.Listener privacyListener = this::onPrivacyStateChanged;
     private final PulseServer.ActiveStreamsListener recordStreamsListener = this::onRecordStreamsChanged;
     private final UsbServer.StatusListener usbStatusListener = this::onUsbStatusChanged;
     private final ApiServer.StatusListener apiStatusListener = this::onApiStatusChanged;
@@ -300,7 +298,6 @@ public final class LinuxService extends Service {
         UsbServer.addStatusListener(usbStatusListener);
         ApiServer.addStatusListener(apiStatusListener);
         syncMicPolicy(this);
-        PrivacyController.addListener(privacyListener);
         worker = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "OronixSvcWorker");
             t.setDaemon(true);
@@ -424,22 +421,6 @@ public final class LinuxService extends Service {
         });
     }
 
-    private void onPrivacyStateChanged(boolean locked) {
-        if (destroyed || instance != this) return;
-        MAIN.post(() -> {
-            try {
-                if (instance == this && !destroyed) {
-                    if (SessionManager.runningCount() > 0 || inFlightCommands > 0) {
-                        updateForegroundNotif(false);
-                    }
-                    audioFocus.refreshLocale();
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "onPrivacyStateChanged notif update failed: " + t.getMessage());
-            }
-        });
-    }
-
     private SessionManager.InstanceSession startSessionFor(Instance inst) {
         if (!SharedNixStore.isCoreInstalled(this)) {
             try {
@@ -553,7 +534,6 @@ public final class LinuxService extends Service {
         PulseServer.removeActiveRecordStreamsListener(recordStreamsListener);
         UsbServer.removeStatusListener(usbStatusListener);
         ApiServer.removeStatusListener(apiStatusListener);
-        PrivacyController.removeListener(privacyListener);
         List<SessionManager.InstanceSession> leftover = SessionManager.detachAllForDestroy(() -> {
             destroyed = true;
             if (instance == this) { instance = null; return true; }

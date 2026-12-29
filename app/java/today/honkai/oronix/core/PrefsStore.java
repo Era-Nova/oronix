@@ -119,14 +119,6 @@ public final class PrefsStore {
     static final String KEY_DISMISSED_HOME_UPDATE_FP = "dismissed_home_update_fp";
     private static final Object SKIP_VERSIONS_LOCK = new Object();
 
-    /* --- Privacy Mode (strictly device-local; never exported or imported in ConfigBundleLogic) --- */
-    static final String KEY_PRIVACY_APP_LOCK = "privacy_app_lock";
-    static final String KEY_PRIVACY_RELOCK_TIMEOUT_MS = "privacy_relock_timeout_ms";
-    static final String KEY_PRIVACY_LOCK_ON_SCREEN_OFF = "privacy_lock_on_screen_off";
-    static final String KEY_PRIVACY_SCREEN_SECURE = "privacy_screen_secure";
-    static final String KEY_PRIVACY_HIDE_NOTIFICATIONS = "privacy_hide_notifications";
-    static final String KEY_PRIVACY_PROTECT_EXPORTS = "privacy_protect_exports";
-
     private PrefsStore() {}
 
     public static SharedPreferences prefs(Context ctx) {
@@ -680,60 +672,5 @@ public final class PrefsStore {
         if (clean.isEmpty()) ed.remove(KEY_DISMISSED_HOME_UPDATE_FP);
         else ed.putString(KEY_DISMISSED_HOME_UPDATE_FP, clean);
         ed.apply();
-    }
-
-    /* ======================== PRIVACY MODE (DEVICE-LOCAL ONLY) ======================== */
-
-    public static boolean isPrivacyAppLockEnabled(Context ctx) {
-        return ctx != null && prefs(ctx).getBoolean(KEY_PRIVACY_APP_LOCK, false);
-    }
-
-    public static void setPrivacyAppLockEnabled(Context ctx, boolean enabled) {
-        if (ctx != null) prefs(ctx).edit().putBoolean(KEY_PRIVACY_APP_LOCK, enabled).apply();
-    }
-
-    public static long getPrivacyRelockTimeoutMs(Context ctx) {
-        if (ctx == null) return PrivacyModeLogic.DEFAULT_RELOCK_TIMEOUT_MS;
-        return PrivacyModeLogic.normalizeTimeoutMs(
-            prefs(ctx).getLong(KEY_PRIVACY_RELOCK_TIMEOUT_MS, PrivacyModeLogic.DEFAULT_RELOCK_TIMEOUT_MS));
-    }
-
-    public static void setPrivacyRelockTimeoutMs(Context ctx, long timeoutMs) {
-        if (ctx != null) {
-            prefs(ctx).edit().putLong(
-                KEY_PRIVACY_RELOCK_TIMEOUT_MS, PrivacyModeLogic.normalizeTimeoutMs(timeoutMs)).apply();
-        }
-    }
-
-    public static boolean isPrivacyLockOnScreenOffEnabled(Context ctx) {
-        return ctx == null || prefs(ctx).getBoolean(KEY_PRIVACY_LOCK_ON_SCREEN_OFF, true);
-    }
-
-    public static void setPrivacyLockOnScreenOffEnabled(Context ctx, boolean enabled) {
-        if (ctx != null) prefs(ctx).edit().putBoolean(KEY_PRIVACY_LOCK_ON_SCREEN_OFF, enabled).apply();
-    }
-
-    public static boolean isPrivacyScreenSecureEnabled(Context ctx) {
-        return ctx != null && prefs(ctx).getBoolean(KEY_PRIVACY_SCREEN_SECURE, false);
-    }
-
-    public static void setPrivacyScreenSecureEnabled(Context ctx, boolean enabled) {
-        if (ctx != null) prefs(ctx).edit().putBoolean(KEY_PRIVACY_SCREEN_SECURE, enabled).apply();
-    }
-
-    public static boolean isPrivacyHideNotificationsEnabled(Context ctx) {
-        return ctx != null && prefs(ctx).getBoolean(KEY_PRIVACY_HIDE_NOTIFICATIONS, false);
-    }
-
-    public static void setPrivacyHideNotificationsEnabled(Context ctx, boolean enabled) {
-        if (ctx != null) prefs(ctx).edit().putBoolean(KEY_PRIVACY_HIDE_NOTIFICATIONS, enabled).apply();
-    }
-
-    public static boolean isPrivacyProtectExportsEnabled(Context ctx) {
-        return ctx == null || prefs(ctx).getBoolean(KEY_PRIVACY_PROTECT_EXPORTS, true);
-    }
-
-    public static void setPrivacyProtectExportsEnabled(Context ctx, boolean enabled) {
-        if (ctx != null) prefs(ctx).edit().putBoolean(KEY_PRIVACY_PROTECT_EXPORTS, enabled).apply();
     }
 }

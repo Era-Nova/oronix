@@ -82,7 +82,6 @@ import today.honkai.oronix.input.WaylandImeHost;
 import today.honkai.oronix.input.WaylandInputController;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.portal.SafPathResolver;
-import today.honkai.oronix.widget.SecureWindows;
 import today.honkai.oronix.widget.UiKit;
 import today.honkai.oronix.x11.DndBridge;
 import today.honkai.oronix.x11.DndLogic;
@@ -217,7 +216,6 @@ public final class DesktopHostActivity extends Activity implements
         installWindowInsets(root);
 
         sv = new DesktopSurfaceView(this);
-        sv.setSecure(SecureWindows.isEnabled());
         sv.setFocusable(true);
         sv.setFocusableInTouchMode(true);
         sv.requestFocus();

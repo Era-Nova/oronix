@@ -15,12 +15,12 @@
 - Strip userinfo, path, query and fragment from OpenURI log labels. Retain ports only for loopback.
 - Keep FileChooser registered for portal-only clients like Zed. Default to native Wayland dialogs via zenity, then kdialog, then Android SAF. Support explicit SAF selection.
 - Prevent recursive portals in chooser children with `GTK_USE_PORTAL=0` and `GDK_DEBUG=no-portals`. Quote each argv token. Put `--` before kdialog paths and keep `*` in Qt name filters to avoid MIME interpretation. Guard cancellation against PID reuse. Read output using `O_NOFOLLOW` and fstat.
-- Serve `org.freedesktop.Notifications` 1.2 and portal Notification v1 on normal and urgent Android channels. Support replacement, bounded expiry, actions, flood limits and Privacy Mode redaction. Keep the receiver unexported, verify 128-bit session nonces in constant time and avoid notification trampolines on Android 12+.
+- Serve `org.freedesktop.Notifications` 1.2 and portal Notification v1 on normal and urgent Android channels. Support replacement, bounded expiry, actions and flood limits. Keep the receiver unexported, verify 128-bit session nonces in constant time and avoid notification trampolines on Android 12+.
 
 ## Oronix API
 
 - Per-instance `/run/user/0/api.sock` uses `SOCK_SEQPACKET` and `SCM_RIGHTS` under `BridgeEndpointRegistry` (`SharedServiceLease`). Require global enablement and verify exclusive UID and sole signer SHA-256 of zero-network `today.honkai.oronix.api` before binding. Disabled means zero threads or Binder wakeups. Close ParcelFileDescriptors on every broker and async client path.
-- Keep `api/` free of `platform/` imports. Inject host foreground and privacy-lock checks per endpoint/call via `ApiHostPolicy` (fail-closed when absent). Respect all five companion policy ceilings from `DOMAIN_DEVICE` through `DOMAIN_NEARBY`. Present `EVENT_ACTION_REQUIRED` only for a matching pending call while foreground and unlocked.
+- Keep `api/` free of `platform/` imports. Inject host foreground checks per endpoint/call via `ApiHostPolicy` (fail-closed when absent). Respect all five companion policy ceilings from `DOMAIN_DEVICE` through `DOMAIN_NEARBY`. Present `EVENT_ACTION_REQUIRED` only for a matching pending call while foreground.
 - Verify embedded `oronix-api-tools` offline through `core/` `CompanionToolsExtractor` (≤4 MiB static arm64 ELF64, no PT_INTERP or DT_NEEDED, exact `0555` binary and symlink inventory). Bind `/run/oronix/api-tools:ro` with `oronix-api` and only enable the 24 `termux-*` symlinks when compatibility is on.
 
 ## X11, drops and clipboard

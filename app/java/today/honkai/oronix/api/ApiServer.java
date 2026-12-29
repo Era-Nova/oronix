@@ -514,9 +514,6 @@ public final class ApiServer {
             if (ep.hostPolicy.isHostForeground()) {
                 invokeFlags |= ApiBridgeLogic.INVOKE_FLAG_HOST_FOREGROUND;
             }
-            if (ep.hostPolicy.isPrivacyLocked()) {
-                invokeFlags |= ApiBridgeLogic.INVOKE_FLAG_PRIVACY_LOCKED;
-            }
 
             ParcelFileDescriptor fdToPass = inPfd;
             inPfd = null; /* Ownership transferred to ApiBridgeClient.invokeAsync. */

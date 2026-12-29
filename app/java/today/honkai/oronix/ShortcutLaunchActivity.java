@@ -31,13 +31,11 @@ import today.honkai.oronix.distro.DesktopEntryLogic;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.platform.AppProcessRunner;
-import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.TerminalActivity;
 import today.honkai.oronix.ui.LogActivity;
-import today.honkai.oronix.ui.PrivacyLockActivity;
 import today.honkai.oronix.ui.SettingsSectionActivity;
 import today.honkai.oronix.widget.UiKit;
 
@@ -138,26 +136,6 @@ public final class ShortcutLaunchActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (PrivacyController.isLocked()) {
-            Intent orig = getIntent();
-            Intent lockIntent = new Intent(this, PrivacyLockActivity.class);
-            if (orig != null) {
-                Intent replay = new Intent(this, ShortcutLaunchActivity.class);
-                if (orig.getAction() != null) replay.setAction(orig.getAction());
-                if (orig.getData() != null) replay.setData(orig.getData());
-                if (orig.hasExtra(EXTRA_INSTANCE_ID)) {
-                    replay.putExtra(EXTRA_INSTANCE_ID, orig.getStringExtra(EXTRA_INSTANCE_ID));
-                }
-                if (orig.hasExtra(EXTRA_APP_KEY)) {
-                    replay.putExtra(EXTRA_APP_KEY, orig.getStringExtra(EXTRA_APP_KEY));
-                }
-                lockIntent.putExtra(PrivacyLockActivity.EXTRA_PENDING_SHORTCUT_INTENT, replay);
-            }
-            lockIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(lockIntent);
-            finish();
-            return;
-        }
         p = UiKit.applyThemeAndBars(this);
 
         Intent intent = getIntent();

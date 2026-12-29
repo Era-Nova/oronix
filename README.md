@@ -125,7 +125,7 @@ adb shell "settings put global settings_enable_monitor_phantom_procs false"
 | [Keyboard, IME & KeyBridge](docs/keyboard-and-ime.md) | Soft-keyboard modifier shortcuts, customizable shortcuts & remaps, optional zero-network KeyBridge companion APK |
 | [Benchmarks](docs/benchmarks.md) | Full 10-row CPU table, Adreno 830 GPU results, verified apps |
 | [Package Manager Benchmarks](docs/package-manager-benchmarks.md) | `git`, `npm`, `pnpm`, `bun`, `pip`, `uv` & `linkat` vs `tawcroot`/`proot` |
-| [Security & Limitations](docs/security-and-limitations.md) | Security model, `--no-sandbox` toggles, Privacy Mode, Known Limitations |
+| [Security & Limitations](docs/security-and-limitations.md) | Security model, `--no-sandbox` toggles, Known Limitations |
 | [Architecture](docs/architecture.md) | Diagram, subsystems, Wayland protocols, repo layout |
 | [Building from Source](docs/building.md) | Gradle-free APK build, signing, standalone Linux `janux` CLI, tests |
 

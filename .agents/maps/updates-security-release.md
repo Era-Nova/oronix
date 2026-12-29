@@ -26,8 +26,7 @@ Trace `platform/` refresh and installation through verification in `core/` to th
 ## Android privacy and packaging
 
 - Keep Accessibility services, `BIND_ACCESSIBILITY_SERVICE` and USB permissions out of `app/AndroidManifest.xml` and the APK. Discover KeyBridge, UsbBridge and API through `<queries>`. Companions use the same signing cert, enforce network, permission and DEX gates and check vendored IPC contracts with `make check-sync`.
-- Exclude `oronix_secrets.xml`, `instances`, `shared_ssh` and `ssh_keys` from cloud and device transfer in `app/res/xml/backup_rules.xml` and `app/res/xml/data_extraction_rules.xml`. Exclude all `privacy_*` keys from configuration bundles.
-- Cover every activity with application lifecycle callbacks. Use native `BiometricPrompt` with `USE_BIOMETRIC` on API 29+, scope deprecated calls to API 29 and retain `KeyguardManager` fallback. Keep `PrivacyLockActivity` `singleTop`, never `singleTask`. Never recreate `DesktopHostActivity` for privacy mode.
+- Exclude `oronix_secrets.xml`, `instances`, `shared_ssh` and `ssh_keys` from cloud and device transfer in `app/res/xml/backup_rules.xml` and `app/res/xml/data_extraction_rules.xml`.
 - Match `app/proguard-rules.pro` and `tools/verify-dex-contracts.py` for Manifest `<init>()V`, JNI anchors and native methods, and every `GetStaticMethodID` callback.
 
 ## Release workflow

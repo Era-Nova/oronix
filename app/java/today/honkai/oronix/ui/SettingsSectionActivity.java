@@ -61,7 +61,6 @@ public final class SettingsSectionActivity extends OronixActivity {
     public static final String SECTION_AUDIO = "audio";
     public static final String SECTION_COMPAT = "compat";
     public static final String SECTION_PERMISSIONS = "permissions";
-    public static final String SECTION_PRIVACY = "privacy";
     public static final String SECTION_RELIABILITY = "reliability";
     public static final String SECTION_BACKUP = "backup";
     public static final String SECTION_UPDATES = "updates";
@@ -212,10 +211,6 @@ public final class SettingsSectionActivity extends OronixActivity {
             : I18n.t(S.setsec_perm_summary_pending, cnt);
     }
 
-    public static String privacySummary(Context ctx) {
-        return SettingsPrivacySection.summary(ctx);
-    }
-
     public static String updatePolicyShortLabel(Context ctx) {
         if (!PrefsStore.isAutoCheckUpdatesEnabled(ctx)) {
             return I18n.t(S.setsec_upd_policy_manual);
@@ -299,8 +294,6 @@ public final class SettingsSectionActivity extends OronixActivity {
                 return new SettingsUsbSection(host);
             case SECTION_API:
                 return new SettingsApiSection(host);
-            case SECTION_PRIVACY:
-                return new SettingsPrivacySection(host);
             case SECTION_NETWORK:
             case SECTION_LANG:
             case SECTION_VK_ICD:

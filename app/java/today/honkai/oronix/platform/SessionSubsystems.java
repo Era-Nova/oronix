@@ -20,7 +20,6 @@ import today.honkai.oronix.PulseServer;
 import today.honkai.oronix.S;
 import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.api.ApiBridgeLogic;
-import today.honkai.oronix.api.ApiHostPolicy;
 import today.honkai.oronix.api.ApiServer;
 import today.honkai.oronix.api.ApiToolsLogic;
 import today.honkai.oronix.core.AppLogStore;
@@ -48,12 +47,6 @@ final class SessionSubsystems {
         new CompanionToolsExtractor(ApiToolsLogic.EXTRACTOR_SPEC);
 
     private SessionSubsystems() {}
-
-    private static final class PrivacyHostPolicy implements ApiHostPolicy {
-        @Override public boolean isHostForeground() { return PrivacyController.isHostForeground(); }
-        @Override public boolean isPrivacyLocked() { return PrivacyController.isLocked(); }
-        @Override public void beginExternalIntentGrace() { PrivacyController.beginExternalIntentGrace(); }
-    }
 
     static final class RuntimePaths {
         private final File base;
@@ -499,7 +492,7 @@ final class SessionSubsystems {
 
             ApiSubsystem open(Context ctx, RuntimePaths paths) {
                 dir = freshDir(paths.vapiRootDir());
-                return ApiServer.registerInstance(ctx, id, dir, new PrivacyHostPolicy()) ? this : null;
+                return ApiServer.registerInstance(ctx, id, dir, HostForeground::isForeground) ? this : null;
             }
 
             void prepareTools(Context ctx, Supplier<Set<String>> activeApiToolsDirs) {

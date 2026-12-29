@@ -101,7 +101,7 @@ public final class SettingsSearchLogicTest {
             && "host_turnip".equals(SettingsSearchLogic.TARGET_HOST_TURNIP),
             "legacy host/guest turnip target constants preserved");
 
-        Set<String> all35Targets = new HashSet<>(Arrays.asList(
+        Set<String> all34Targets = new HashSet<>(Arrays.asList(
             SettingsSearchLogic.TARGET_THEME,
             SettingsSearchLogic.TARGET_APP_LANG,
             SettingsSearchLogic.TARGET_STATUS_BAR,
@@ -132,13 +132,12 @@ public final class SettingsSearchLogicTest {
             SettingsSearchLogic.TARGET_TASKS,
             SettingsSearchLogic.TARGET_AUDIO,
             SettingsSearchLogic.TARGET_PERMISSIONS,
-            SettingsSearchLogic.TARGET_PRIVACY,
             SettingsSearchLogic.TARGET_RELIABILITY,
             SettingsSearchLogic.TARGET_LOGS,
             SettingsSearchLogic.TARGET_RESTART_WL,
             SettingsSearchLogic.TARGET_ABOUT
         ));
-        check(all35Targets.size() == 35, "35 distinct active target constants");
+        check(all34Targets.size() == 34, "34 distinct active target constants");
 
         Set<String> presentTargets = new HashSet<>();
         for (SettingsSearchLogic.Entry e : zhCat33) {
@@ -146,7 +145,7 @@ public final class SettingsSearchLogicTest {
                 "catalog entry has non-empty target/title/group: " + e.targetId);
             presentTargets.add(e.targetId);
         }
-        check(presentTargets.equals(all35Targets), "catalog covers all 35 active targets exactly");
+        check(presentTargets.equals(all34Targets), "catalog covers all 34 active targets exactly");
 
         /* 9. Bilingual search verification across BOTH zh-CN and en locales */
         String[][] expectedQueries = {
@@ -265,29 +264,7 @@ public final class SettingsSearchLogicTest {
             { "termux-location", SettingsSearchLogic.TARGET_API },
             { "termux-sensor", SettingsSearchLogic.TARGET_API },
             { "termux-camera-photo", SettingsSearchLogic.TARGET_API },
-            { "传感器", SettingsSearchLogic.TARGET_API },
-            { "privacy", SettingsSearchLogic.TARGET_PRIVACY },
-            { "隐私", SettingsSearchLogic.TARGET_PRIVACY },
-            { "隐私模式", SettingsSearchLogic.TARGET_PRIVACY },
-            { "app lock", SettingsSearchLogic.TARGET_PRIVACY },
-            { "应用锁", SettingsSearchLogic.TARGET_PRIVACY },
-            { "biometric", SettingsSearchLogic.TARGET_PRIVACY },
-            { "生物识别", SettingsSearchLogic.TARGET_PRIVACY },
-            { "fingerprint", SettingsSearchLogic.TARGET_PRIVACY },
-            { "指纹", SettingsSearchLogic.TARGET_PRIVACY },
-            { "face", SettingsSearchLogic.TARGET_PRIVACY },
-            { "面容", SettingsSearchLogic.TARGET_PRIVACY },
-            { "pin", SettingsSearchLogic.TARGET_PRIVACY },
-            { "锁屏", SettingsSearchLogic.TARGET_PRIVACY },
-            { "flag_secure", SettingsSearchLogic.TARGET_PRIVACY },
-            { "screenshot", SettingsSearchLogic.TARGET_PRIVACY },
-            { "防截屏", SettingsSearchLogic.TARGET_PRIVACY },
-            { "最近任务", SettingsSearchLogic.TARGET_PRIVACY },
-            { "通知脱敏", SettingsSearchLogic.TARGET_PRIVACY },
-            { "隐藏通知", SettingsSearchLogic.TARGET_PRIVACY },
-            { "自动锁定", SettingsSearchLogic.TARGET_PRIVACY },
-            { "timeout", SettingsSearchLogic.TARGET_PRIVACY },
-            { "敏感导出", SettingsSearchLogic.TARGET_PRIVACY }
+            { "传感器", SettingsSearchLogic.TARGET_API }
         };
 
         for (String tag : new String[]{ "zh-CN", "en" }) {
@@ -306,8 +283,6 @@ public final class SettingsSearchLogicTest {
             assertTopTarget(tag, cat, "vulkan icd", SettingsSearchLogic.TARGET_VK_ICD);
             assertTopTarget(tag, cat, "guest base", SettingsSearchLogic.TARGET_COMPONENTS);
             assertTopTarget(tag, cat, "auto update", SettingsSearchLogic.TARGET_UPDATES);
-            assertTopTarget(tag, cat, "privacy lock", SettingsSearchLogic.TARGET_PRIVACY);
-            assertTopTarget(tag, cat, "防截屏 模糊", SettingsSearchLogic.TARGET_PRIVACY);
             if ("zh-CN".equals(tag)) {
                 List<SettingsSearchLogic.Entry> extHits = SettingsSearchLogic.search("外接", cat);
                 check(!extHits.isEmpty() && "外接显示器".equals(extHits.get(0).title),

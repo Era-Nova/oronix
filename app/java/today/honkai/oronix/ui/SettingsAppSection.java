@@ -28,7 +28,6 @@ import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.core.ComponentHubLogic;
 import today.honkai.oronix.core.PrefsStore;
 import today.honkai.oronix.core.UpdateManifestLogic;
-import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.platform.UpdateHubStore;
 import today.honkai.oronix.template.ConfigBundleLogic;
 import today.honkai.oronix.template.ConfigSyncStore;
@@ -118,7 +117,6 @@ final class SettingsAppSection implements SettingsSectionActivity.SectionControl
     @Override
     public void onActivityResult(String section, int req, int res, Intent data) {
         if (!SettingsSectionActivity.SECTION_BACKUP.equals(section)) return;
-        PrivacyController.finishExternalIntentGrace();
         if (res != Activity.RESULT_OK || data == null || data.getData() == null) return;
         Activity act = host.activity();
         UiKit.Palette p = host.palette();
@@ -149,13 +147,10 @@ final class SettingsAppSection implements SettingsSectionActivity.SectionControl
 
         form.section(I18n.t(S.setsec_backup_sec_transfer), 6, card -> card
             .nav(I18n.t(S.setsec_backup_export_full_title), I18n.t(S.setsec_backup_export_full_sub),
-                () -> PrivacyController.requireExportAuth(act,
-                    I18n.t(S.privacy_auth_export_title),
-                    I18n.t(S.privacy_auth_export_backup_sub),
-                    () -> launchSafPicker(
-                        ConfigTransferHelper.createExportDocumentIntent(
-                            ConfigBundleLogic.suggestBackupFilename(System.currentTimeMillis())),
-                        REQ_EXPORT_BACKUP)))
+                () -> launchSafPicker(
+                    ConfigTransferHelper.createExportDocumentIntent(
+                        ConfigBundleLogic.suggestBackupFilename(System.currentTimeMillis())),
+                    REQ_EXPORT_BACKUP))
             .nav(I18n.t(S.setsec_backup_import_file_title), I18n.t(S.setsec_backup_import_file_sub),
                 () -> launchSafPicker(ConfigTransferHelper.createOpenDocumentIntent(false), REQ_IMPORT_FILE))
             .nav(I18n.t(S.setsec_backup_import_url_title), I18n.t(S.setsec_backup_import_url_sub),
@@ -194,10 +189,7 @@ final class SettingsAppSection implements SettingsSectionActivity.SectionControl
                 if (target.isSaf()) {
                     LinearLayout pushBtn = UiKit.tonalButton(act, I18n.t(S.setsec_backup_sync_push_btn), 0,
                         p.surfaceMuted, p.textPrimary, p.surfacePressed);
-                    pushBtn.setOnClickListener(v -> PrivacyController.requireExportAuth(act,
-                        I18n.t(S.privacy_auth_export_title),
-                        I18n.t(S.privacy_auth_export_backup_sub),
-                        () -> ConfigTransferHelper.pushToSyncTarget(act, p, host::render)));
+                    pushBtn.setOnClickListener(v -> ConfigTransferHelper.pushToSyncTarget(act, p, host::render));
                     btnRow.addView(pushBtn, UiKit.lpWrap(act, 8, 0, 0, 0));
                 }
                 statusBox.addView(btnRow, UiKit.lpMatchWrap(act, 12, 0));
@@ -233,13 +225,10 @@ final class SettingsAppSection implements SettingsSectionActivity.SectionControl
                 I18n.t(S.setsec_backup_sync_pick_existing_sub))
             .onSelect(opt -> {
                 if ("create".equals(opt.key)) {
-                    PrivacyController.requireExportAuth(act,
-                        I18n.t(S.privacy_auth_export_title),
-                        I18n.t(S.privacy_auth_export_backup_sub),
-                        () -> launchSafPicker(
-                            ConfigTransferHelper.createExportDocumentIntent(
-                                ConfigBundleLogic.suggestBackupFilename(System.currentTimeMillis())),
-                            REQ_SYNC_CREATE_FILE));
+                    launchSafPicker(
+                        ConfigTransferHelper.createExportDocumentIntent(
+                            ConfigBundleLogic.suggestBackupFilename(System.currentTimeMillis())),
+                        REQ_SYNC_CREATE_FILE);
                 } else {
                     launchSafPicker(ConfigTransferHelper.createOpenDocumentIntent(true), REQ_SYNC_PICK_EXISTING);
                 }
@@ -250,11 +239,9 @@ final class SettingsAppSection implements SettingsSectionActivity.SectionControl
     @SuppressWarnings("deprecation")
     private void launchSafPicker(Intent intent, int reqCode) {
         Activity act = host.activity();
-        PrivacyController.beginExternalIntentGrace();
         try {
             act.startActivityForResult(intent, reqCode);
         } catch (Throwable e) {
-            PrivacyController.clearExternalIntentGrace();
             Toast.makeText(act, I18n.t(S.setsec_backup_no_picker), Toast.LENGTH_LONG).show();
         }
     }

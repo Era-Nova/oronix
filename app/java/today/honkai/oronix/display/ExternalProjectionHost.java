@@ -9,15 +9,11 @@ import android.util.SparseBooleanArray;
 import android.view.Choreographer;
 import android.view.Display;
 import android.view.Surface;
-import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import today.honkai.oronix.I18n;
-import today.honkai.oronix.S;
 import today.honkai.oronix.ShortcutLaunchActivity;
 import today.honkai.oronix.WaylandServer;
-import today.honkai.oronix.widget.SecureWindows;
 import today.honkai.oronix.x11.WaylandClipboardBridge;
 
 /**
@@ -233,13 +229,6 @@ final class ExternalProjectionHost {
         if (!pres.showSafe()) {
             Log.w(WaylandServer.TAG, "WaylandPresentation.showSafe failed during attachController; rolling back");
             return false;
-        }
-        if (SecureWindows.isEnabled()
-                && display != null
-                && (display.getFlags() & Display.FLAG_SECURE) == 0
-                && controllerAct != null) {
-            Toast.makeText(controllerAct.getApplicationContext(),
-                I18n.t(S.privacy_ext_non_hdcp_toast), Toast.LENGTH_LONG).show();
         }
 
         presentation = pres;

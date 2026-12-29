@@ -44,7 +44,6 @@ public final class SettingsSearchLogic {
     public static final String TARGET_TASKS = "tasks";
     public static final String TARGET_AUDIO = "audio";
     public static final String TARGET_PERMISSIONS = "permissions";
-    public static final String TARGET_PRIVACY = "privacy";
     public static final String TARGET_RELIABILITY = "reliability";
     public static final String TARGET_LOGS = "logs";
     public static final String TARGET_RESTART_WL = "restart_wl";
@@ -370,10 +369,6 @@ public final class SettingsSearchLogic {
             I18n.t(S.setsec_perm_sec_android) + " / " + I18n.t(S.setsec_perm_sec_bg),
             "permissions storage all files notifications battery optimization keep alive background shortcut 权限 存储 文件 通知 电池 防杀 后台 保活 快捷方式"));
         entries.add(new Entry(
-            TARGET_PRIVACY, secServiceAbout, I18n.t(S.privacy_title),
-            I18n.t(S.privacy_app_lock_sub),
-            "privacy mode security app lock biometric fingerprint face pin pattern password screen off timeout flag_secure screenshot recents blur notification redact saf export 隐私模式 隐私 安全 应用锁 生物识别 指纹 面容 锁屏 密码 自动锁定 超时 熄屏 防截屏 最近任务 模糊 通知脱敏 敏感导出"));
-        entries.add(new Entry(
             TARGET_RELIABILITY, secServiceAbout,
             I18n.t(api31Plus ? S.main_set_phantom : S.rel_page_title),
             I18n.t(api31Plus ? S.main_set_phantom_sub : S.rel_page_sub),
@@ -591,21 +586,6 @@ public final class SettingsSearchLogic {
             TARGET_PERMISSIONS, grpPerm, I18n.t(S.inst_menu_shortcut_perm),
             I18n.t(S.setsec_perm_shortcut_sub),
             "shortcut desktop home screen pin icon launcher permission 快捷方式 桌面 固定 图标 权限"));
-
-        /* Privacy Mode sub-settings */
-        String grpPrivacy = I18n.t(S.privacy_title);
-        entries.add(new Entry(
-            TARGET_PRIVACY, grpPrivacy, I18n.t(S.privacy_app_lock_title),
-            I18n.t(S.privacy_app_lock_sub),
-            "app lock biometric fingerprint face pin pattern password screen lock unlock 应用锁 生物识别 指纹 面容 锁屏 密码 解锁"));
-        entries.add(new Entry(
-            TARGET_PRIVACY, grpPrivacy, I18n.t(S.privacy_screen_secure_title),
-            I18n.t(S.privacy_hide_notif_title),
-            "flag_secure screenshot screen capture recording blur recents recent apps hide notification redact lockscreen 防截屏 截屏 录屏 最近任务 模糊 隐藏通知 通知脱敏 锁屏详情"));
-        entries.add(new Entry(
-            TARGET_PRIVACY, grpPrivacy, I18n.t(S.privacy_timeout_title),
-            I18n.t(S.privacy_protect_exports_title),
-            "auto lock timeout immediate 1 minute 5 minutes screen off lock now saf documents provider export backup diagnostics 自动锁定 超时 立即锁定 熄屏 文件保护 敏感导出 备份 诊断"));
 
         /* Reliability sub-settings */
         String grpRel = I18n.t(S.rel_page_title);

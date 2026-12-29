@@ -36,14 +36,13 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.R;
 import today.honkai.oronix.S;
 import today.honkai.oronix.core.AppLogStore;
-import today.honkai.oronix.platform.PrivacyController;
 
 /**
  * Per-instance Android notification manager serving both {@code org.freedesktop.Notifications}
  * (Desktop Notifications Spec 1.2) and {@code org.freedesktop.portal.Notification} v1.
  *
  * Handles notification replacement, bounded expiry timers, action buttons, click/dismiss callbacks
- * secured with a per-session 128-bit nonce, Privacy Mode redaction, and flood rate-limiting.
+ * secured with a per-session 128-bit nonce, and flood rate-limiting.
  */
 final class PortalNotification {
     private static final String TAG = "Oronix";
@@ -746,7 +745,6 @@ final class PortalNotification {
             PendingIntent dismissPi = buildPendingIntent(
                 PortalNotificationReceiver.ACTION_DISMISS, snap.entryId, snap.generation, snap.slot, 1, -1);
 
-            boolean redact = PrivacyController.shouldRedactNotifications();
             Notification.Builder nb = new Notification.Builder(dbus.ctx, channelId)
                 .setSmallIcon(R.drawable.ic_terminal)
                 .setShowWhen(true)
@@ -755,31 +753,25 @@ final class PortalNotification {
                 .setContentIntent(clickPi)
                 .setDeleteIntent(dismissPi);
 
-            if (redact) {
-                nb.setContentTitle(I18n.t(S.privacy_notif_portal_title))
-                    .setContentText(I18n.t(S.privacy_notif_portal_text))
-                    .setVisibility(Notification.VISIBILITY_SECRET);
-            } else {
-                String title = !snap.title.isEmpty() ? snap.title : I18n.t(S.portal_notif_channel);
-                nb.setContentTitle(title);
-                if (!snap.body.isEmpty()) {
-                    nb.setContentText(snap.body);
-                    if (snap.body.indexOf('\n') >= 0 || snap.body.length() > 60) {
-                        nb.setStyle(new Notification.BigTextStyle().bigText(snap.body));
-                    }
+            String title = !snap.title.isEmpty() ? snap.title : I18n.t(S.portal_notif_channel);
+            nb.setContentTitle(title);
+            if (!snap.body.isEmpty()) {
+                nb.setContentText(snap.body);
+                if (snap.body.indexOf('\n') >= 0 || snap.body.length() > 60) {
+                    nb.setStyle(new Notification.BigTextStyle().bigText(snap.body));
                 }
-                String androidCat = mapAndroidCategory(snap.category);
-                if (androidCat != null) {
-                    nb.setCategory(androidCat);
-                }
-                int btnCount = Math.min(snap.buttonLabels.size(), PortalNotificationLogic.MAX_ACTIONS);
-                for (int i = 0; i < btnCount; i++) {
-                    PendingIntent btnPi = buildPendingIntent(
-                        PortalNotificationReceiver.ACTION_BUTTON, snap.entryId, snap.generation,
-                        snap.slot, 2 + i, i);
-                    nb.addAction(new Notification.Action.Builder(
-                        (Icon) null, snap.buttonLabels.get(i), btnPi).build());
-                }
+            }
+            String androidCat = mapAndroidCategory(snap.category);
+            if (androidCat != null) {
+                nb.setCategory(androidCat);
+            }
+            int btnCount = Math.min(snap.buttonLabels.size(), PortalNotificationLogic.MAX_ACTIONS);
+            for (int i = 0; i < btnCount; i++) {
+                PendingIntent btnPi = buildPendingIntent(
+                    PortalNotificationReceiver.ACTION_BUTTON, snap.entryId, snap.generation,
+                    snap.slot, 2 + i, i);
+                nb.addAction(new Notification.Action.Builder(
+                    (Icon) null, snap.buttonLabels.get(i), btnPi).build());
             }
             nm.notify(notifTag, snap.androidNotifId, nb.build());
             if (closed) {

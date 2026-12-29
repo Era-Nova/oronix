@@ -239,18 +239,14 @@ public final class AudioFocusController {
             PendingIntent restorePi = PendingIntent.getService(
                 svc, REQ_RESTORE_AUDIO, restoreIntent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            boolean redact = PrivacyController.shouldRedactNotifications();
             Notification.Builder nb = new Notification.Builder(svc, WakeLockController.CHANNEL_ID)
-                .setContentTitle(I18n.t(redact ? S.privacy_notif_audio_title : S.svc_notif_audio_muted_title))
-                .setContentText(I18n.t(redact ? S.privacy_notif_audio_text : S.svc_notif_audio_muted_text))
+                .setContentTitle(I18n.t(S.svc_notif_audio_muted_title))
+                .setContentText(I18n.t(S.svc_notif_audio_muted_text))
                 .setSmallIcon(R.drawable.ic_terminal)
                 .setContentIntent(restorePi)
                 .addAction(new Notification.Action.Builder(null, I18n.t(S.svc_notif_audio_restore), restorePi).build())
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true);
-            if (redact) {
-                nb.setVisibility(Notification.VISIBILITY_SECRET);
-            }
             nm.notify(NOTIF_ID_MUTED, nb.build());
             noisyNotifShowing = true;
         } catch (Throwable t) {

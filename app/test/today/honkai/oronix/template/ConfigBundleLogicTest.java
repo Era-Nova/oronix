@@ -1349,8 +1349,6 @@ public final class ConfigBundleLogicTest {
         for (ConfigBundleLogic.ScalarField f : fields) {
             check(declaredPrefsKeys.contains(f.prefKey),
                 "PrefsStore.java declares KEY_* = \"" + f.prefKey + "\" for scalar " + f.jsonKey);
-            check(!f.prefKey.startsWith("privacy_") && !f.jsonKey.toLowerCase(Locale.ROOT).contains("privacy"),
-                "ConfigBundleLogic scalar table must NEVER include privacy_* key: " + f.prefKey + " / " + f.jsonKey);
         }
         String[] removedCastPrefKeys = {
             "aquicast_codec",
@@ -1363,39 +1361,5 @@ public final class ConfigBundleLogicTest {
             check(!declaredPrefsKeys.contains(rpk), "PrefsStore.java no longer declares KEY_* for " + rpk);
             check(!seenPrefKeys.contains(rpk), "ConfigBundleLogic excludes retired cast prefKey: " + rpk);
         }
-
-        /* 6. Privacy Mode prefs are strictly device-local and excluded from config export/import */
-        String[] privacyPrefs = {
-            "privacy_app_lock",
-            "privacy_relock_timeout_ms",
-            "privacy_lock_on_screen_off",
-            "privacy_screen_secure",
-            "privacy_hide_notifications",
-            "privacy_protect_exports"
-        };
-        for (String pk : privacyPrefs) {
-            check(declaredPrefsKeys.contains(pk), "PrefsStore declares " + pk);
-            check(!seenPrefKeys.contains(pk), "ConfigBundleLogic excludes " + pk + " from SCALAR_FIELDS");
-            check(!ConfigBundleLogic.SCALAR_BY_KEY.containsKey(pk), "ConfigBundleLogic excludes " + pk + " from SCALAR_BY_KEY");
-        }
-        String hostilePrivacyJson = "{\n"
-            + "  \"schemaVersion\": 2, \"format\": \"oronix-config\", \"kind\": \"backup\",\n"
-            + "  \"globalSettings\": {\n"
-            + "    \"displayAndInput\": {\n"
-            + "      \"theme\": \"dark\",\n"
-            + "      \"privacy_app_lock\": false,\n"
-            + "      \"privacyAppLock\": false,\n"
-            + "      \"privacy_screen_secure\": false,\n"
-            + "      \"privacyScreenSecure\": false\n"
-            + "    },\n"
-            + "    \"privacy\": { \"appLock\": false }\n"
-            + "  },\n"
-            + "  \"instances\": []\n"
-            + "}";
-        ConfigBundleLogic.ConfigBundle parsedPriv = ConfigBundleLogic.parseJson(hostilePrivacyJson, false);
-        String reserializedPriv = ConfigBundleLogic.serialize(parsedPriv);
-        check("dark".equals(parsedPriv.globalSettings.getString("theme"))
-            && !reserializedPriv.toLowerCase(Locale.ROOT).contains("privacy"),
-            "hostile backup JSON privacy_* keys are ignored on parse and never re-serialized");
     }
 }

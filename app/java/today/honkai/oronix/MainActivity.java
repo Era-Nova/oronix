@@ -1191,9 +1191,6 @@ public final class MainActivity extends OronixActivity {
             case SettingsSearchLogic.TARGET_PERMISSIONS:
                 openSettingsSection(SettingsSectionActivity.SECTION_PERMISSIONS);
                 break;
-            case SettingsSearchLogic.TARGET_PRIVACY:
-                openSettingsSection(SettingsSectionActivity.SECTION_PRIVACY);
-                break;
             case SettingsSearchLogic.TARGET_RELIABILITY:
                 openSettingsSection(SettingsSectionActivity.SECTION_RELIABILITY);
                 break;
@@ -1376,9 +1373,6 @@ public final class MainActivity extends OronixActivity {
                         pendingPerms > 0 ? I18n.t(S.main_set_permissions_sub_pending, pendingPerms) : null,
                         SettingsSectionActivity.permissionsSummary(this),
                         () -> openSettingsSection(SettingsSectionActivity.SECTION_PERMISSIONS))
-                    .nav(I18n.t(S.privacy_title), null,
-                        SettingsSectionActivity.privacySummary(this),
-                        () -> openSettingsSection(SettingsSectionActivity.SECTION_PRIVACY))
                     .nav(I18n.t(S.main_set_all_logs), null, this::openAllLogs)
                     .action(I18n.t(S.main_set_restart_wl), null, false,
                         this::confirmRestartWayland)

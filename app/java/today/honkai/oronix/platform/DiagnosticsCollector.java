@@ -99,14 +99,6 @@ public final class DiagnosticsCollector {
     /** Collects a live snapshot off the UI thread and copies the redacted report to Android clipboard. */
     public static void copyToClipboardAsync(Activity act) {
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
-        PrivacyController.requireExportAuth(act,
-            I18n.t(S.privacy_auth_export_title),
-            I18n.t(S.privacy_auth_export_diag_sub),
-            () -> copyToClipboardVerified(act));
-    }
-
-    private static void copyToClipboardVerified(Activity act) {
-        if (act == null || act.isFinishing() || act.isDestroyed()) return;
         Context app = act.getApplicationContext();
         AsyncActionRunner.runAsync(act,
             () -> buildRedactedReport(app),
@@ -124,19 +116,6 @@ public final class DiagnosticsCollector {
 
     /** Collects a live redacted diagnostics report off the UI thread and writes it to {@code uri}. */
     public static void writeReportToUriAsync(Activity act, Uri uri, Runnable onDone) {
-        if (act == null || uri == null || act.isFinishing() || act.isDestroyed()) {
-            if (onDone != null) onDone.run();
-            return;
-        }
-        PrivacyController.requireExportAuth(act,
-            I18n.t(S.privacy_auth_export_title),
-            I18n.t(S.privacy_auth_export_diag_sub),
-            () -> writeReportToUriVerified(act, uri, onDone),
-            onDone);
-    }
-
-    /** Writes a redacted diagnostics report to {@code uri} after caller-verified export authentication. */
-    public static void writeReportToUriVerified(Activity act, Uri uri, Runnable onDone) {
         if (act == null || uri == null || act.isFinishing() || act.isDestroyed()) {
             if (onDone != null) onDone.run();
             return;
@@ -169,14 +148,6 @@ public final class DiagnosticsCollector {
      * POSTs it via HTTPS to {@code url}, and displays the returned {@code OX-XXXX} report code.
      */
     public static void uploadReportAsync(Activity act, String url) {
-        if (act == null || act.isFinishing() || act.isDestroyed()) return;
-        PrivacyController.requireExportAuth(act,
-            I18n.t(S.privacy_auth_export_title),
-            I18n.t(S.privacy_auth_export_diag_sub),
-            () -> uploadReportVerified(act, url));
-    }
-
-    private static void uploadReportVerified(Activity act, String url) {
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
         String endpoint = DiagnosticsLogic.resolveDiagEndpointUrl(url);
         if (endpoint.isEmpty()) {

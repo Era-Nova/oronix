@@ -14,7 +14,6 @@ import android.widget.ScrollView;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.core.HttpClient;
-import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.widget.FormBuilder;
 import today.honkai.oronix.widget.UiKit;
 
@@ -52,9 +51,6 @@ public abstract class OronixActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (PrivacyController.isLocked()) {
-            return;
-        }
         recreating = false;
         if (shouldAutoRecreate()) {
             recreating = true;

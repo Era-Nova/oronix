@@ -37,7 +37,6 @@ import today.honkai.oronix.core.GuestPathResolver;
 import today.honkai.oronix.core.GuestScriptAssets;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceProvisioner;
-import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 
 /**
@@ -595,16 +594,12 @@ final class PortalDbusSession {
                 CHANNEL_ID, I18n.t(S.portal_notif_channel), NotificationManager.IMPORTANCE_HIGH));
             PendingIntent pi = PendingIntent.getActivity(
                 ctx, notifId, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            boolean redact = PrivacyController.shouldRedactNotifications();
             Notification.Builder nb = new Notification.Builder(ctx, CHANNEL_ID)
-                .setContentTitle(redact ? I18n.t(S.privacy_notif_portal_title) : title)
-                .setContentText(redact ? I18n.t(S.privacy_notif_portal_text) : text)
+                .setContentTitle(title)
+                .setContentText(text)
                 .setSmallIcon(R.drawable.ic_terminal)
                 .setContentIntent(pi)
                 .setAutoCancel(true);
-            if (redact) {
-                nb.setVisibility(Notification.VISIBILITY_SECRET);
-            }
             nm.notify(notifId, nb.build());
         } catch (Throwable t) {
             Log.w(TAG, "Portal notification failed: " + t.getMessage());

@@ -14,7 +14,7 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - 接入独立零网络权限伴侣 `today.honkai.oronix.api`（`Era-Nova/oronix-api`）双向同签名 Binder 通信与按实例 `SOCK_SEQPACKET` + `SCM_RIGHTS` 代理（`/run/user/0/api.sock`），支持离线校验静态 arm64 `oronix-api-tools` 并只读挂载至 `/run/oronix/api-tools:ro`
   - 采用「全局总闸 + 按实例独立开启」双层隔离（默认关闭、零线程与零伴侣唤醒），在 **设置 → Android API**、**实例设置** 与 **扩展与组件** 完整展示伴侣状态、5 大能力域策略（只读跳转伴侣管理）、按实例快捷开关与可选 24 个 `termux-*` 兼容命令开关
 - 原生支持 Linux 桌面通知桥接至 Android 通知栏
-  - 按实例 D-Bus 统一承载 `org.freedesktop.Notifications`（1.2）与 `org.freedesktop.portal.Notification`（v1），支持通知替换、有界超时、操作按钮、洪泛限流、隐私模式脱敏与每会话 128 位 nonce 鉴权回调
+  - 按实例 D-Bus 统一承载 `org.freedesktop.Notifications`（1.2）与 `org.freedesktop.portal.Notification`（v1），支持通知替换、有界超时、操作按钮、洪泛限流与每会话 128 位 nonce 鉴权回调
 - Nix 镜像与 GitHub 加速节点改由 packages 频道的 `mirrors.json` 提供
   - 取得频道前使用 APK 内置的同一份 `mirrors.json`（`make sync-assets` 从频道求值写入），之后随频道更新，按语言选择首次安装的默认镜像
   - 加固镜像 URL / SSRF 校验（拦截 CGNAT、基准测试/Fake-IP、NAT64/6to4/Teredo、非规范八进制与纯数字顶级域，镜像候选无代理时启用公网 DNS 校验）
@@ -61,6 +61,9 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - 移除实验性 Aquicast 浏览器/VR 串流，电脑端串流推荐改用 `scrcpy --new-display`
   - 移除内置 `CastServer`、按需 Web 客户端下载管理及对应设置项、搜索索引与中英文 i18n 文案；完整保留外接显示器投屏（含数位板模式）与外部 Linux 桌面窗口管理器（`oronix-wm-v1` / Niri）
   - 兼容读取旧版 `schemaVersion: 1` 便携配置备份时静默忽略已废弃的串流字段，并在后台自动清理历史残留的本地缓存目录
+- 移除隐私模式与应用锁
+  - 移除应用锁、防截屏与最近任务模糊、隐藏通知详情、文件与导出保护及「设置 → 隐私模式」，不再申请 `USE_BIOMETRIC` 权限
+  - 升级后已开启的上述保护不再生效：实例文件可直接经系统文件选择器访问，通知显示实例名与窗口标题；`Oronix API` 不再因锁定拒绝调用，仍受伴侣的能力域策略限制
 - 移除「模板源」，第三方模板改由 flake 源的 `oronixTemplates` 输出提供
   - 便携配置备份不再包含自定义模板源
   - 不再内置 `oronix-packages` 与 `qrzbing/nur-packages` 源（后者在 **软件源** 中作为可一键添加的建议保留），WPS 模板随之移除；已安装的软件保留在实例中，并在更新列表中显示「迁移」，改从 packages 频道安装同名软件包
@@ -79,7 +82,7 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
   - Integrates mutually verified same-signer Binder IPC with the standalone zero-network `today.honkai.oronix.api` companion (`Era-Nova/oronix-api`), per-instance `SOCK_SEQPACKET` + `SCM_RIGHTS` brokering (`/run/user/0/api.sock`), and offline-verified static arm64 `oronix-api-tools` bind-mounted read-only at `/run/oronix/api-tools:ro`
   - Enforces global + per-instance opt-in isolation (off by default with zero threads and zero companion wake) across **Settings → Android API**, **Instance Settings**, and **Components**, showing companion status, read-only 5-domain capability policy ceilings, per-instance quick toggles, and an optional 24-command `termux-*` compatibility switch
 - Add native Linux desktop notifications bridged to Android
-  - Serves both `org.freedesktop.Notifications` (1.2) and `org.freedesktop.portal.Notification` (v1) over per-instance D-Bus with replacement, bounded expiry, action buttons, flood rate-limiting, Privacy Mode redaction, and 128-bit session-nonce verified callbacks
+  - Serves both `org.freedesktop.Notifications` (1.2) and `org.freedesktop.portal.Notification` (v1) over per-instance D-Bus with replacement, bounded expiry, action buttons, flood rate-limiting, and 128-bit session-nonce verified callbacks
 - Nix mirrors and GitHub accelerators come from the packages channel's `mirrors.json`
   - Until the channel is fetched, the copy bundled in the APK is used (`make sync-assets` evaluates it from the channel); after that it follows the channel, and the first-install default mirror is chosen by language
   - Hardens mirror/SSRF checks (blocking CGNAT, benchmarking/Fake-IP, NAT64/6to4/Teredo, malformed octal/numeric-TLD hosts, and enforcing public DNS on unproxied mirrored fetches)
@@ -126,6 +129,9 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - Remove experimental Aquicast browser/VR streaming in favor of `scrcpy --new-display`
   - Removes built-in `CastServer`, on-demand Web client management, settings, search entries, and bilingual i18n copy while fully preserving External Display projection (with Graphics Tablet Mode) and external Linux Desktop WMs (`oronix-wm-v1` / Niri)
   - Silently ignores retired streaming keys when importing legacy `schemaVersion: 1` portable config backups and cleans up leftover legacy local cache directories in the background
+- Remove Privacy Mode and App Lock
+  - Removes App Lock, screenshot blocking and Recents blur, hidden notification details, file and export protection, and **Settings → Privacy Mode**; the `USE_BIOMETRIC` permission is no longer requested
+  - Protections that were turned on stop applying after the upgrade: instance files are reachable through the system file picker and notifications show instance names and window titles; `Oronix API` calls are no longer refused by a lock and stay limited by the companion's domain policies
 - Template sources are removed; third-party templates come from flake sources' `oronixTemplates` output
   - Portable configuration backups no longer carry custom template sources
   - The built-in `oronix-packages` and `qrzbing/nur-packages` sources are gone (the latter stays as a one-tap suggestion under **Sources**), and so is the WPS template; installed software stays in the instance and shows **Move** in the update list to reinstall it from the packages channel

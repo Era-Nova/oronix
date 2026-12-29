@@ -26,7 +26,7 @@
 
 ## Search and localization
 
-1. For every added, moved, renamed or removed setting, update `SettingsSearchLogic` and its test, bilingual titles and old/new aliases, deep targets including privacy, and `MainActivity.openSettingsSearchTarget()`. Check where each result lands.
+1. For every added, moved, renamed or removed setting, update `SettingsSearchLogic` and its test, bilingual titles and old/new aliases, deep targets, and `MainActivity.openSettingsSearchTarget()`. Check where each result lands.
 2. Edit domain JSON under `app/i18n/en/` and `app/i18n/zh-CN/`. Keep `_meta.json`, key sets and `printf` specifiers aligned with canonical English. Remove unused keys symmetrically. `tools/I18nCompiler.java` rejects monolithic `<lang>.json`.
 3. `make i18n` generates integer IDs and `i18n/index.tsv` plus per-tag text assets. Keep `S.*` compile-time constants because the build strips `S.class` before R8/D8. Android loads assets into pure-JVM `I18n`. Keep search logic Android-free too and register new pure production classes in `tools/pure-jvm-classes.txt`.
 4. Check stale names in `AGENTS.md`, `README.md`, `README_zh.md` and paired `docs/` and `docs/zh-CN/` pages. Sync relevant getting-started, architecture/build, keyboard/IME, casting, GPU and security guidance. Preserve historical releases and `docs/comparisons/`.

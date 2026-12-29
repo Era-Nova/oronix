@@ -2,7 +2,7 @@
 
 # 安全模型、兼容性与已知限制
 
-本文档说明 Oronix 的安全边界、可配置的沙盒与剪贴板隔离开关、隐私模式，以及当前已知的运行时与平台限制。
+本文档说明 Oronix 的安全边界、可配置的沙盒与剪贴板隔离开关，以及当前已知的运行时与平台限制。
 
 ---
 
@@ -20,7 +20,7 @@ Oronix 完全运行在 Android 标准的非特权 `untrusted_app` 应用沙盒�
 - **来自 packages 通道的 GPU 驱动与闭合 GPU 环境变量白名单**：GPU 驱动是 packages 通道 `gpu.json` 列出的 store 路径，带通道的 Nix 签名，与通道其他产物一样直接替换获取；本地导入先经 `Elf64InspectLogic` ABI 与页对齐校验，再 `nix-store --add`。驱动附带的环境变量仅允许通过闭合安全白名单（`TU_*`、`FD_*`、`IR3_*`、`PAN_*`、`PANVK_*`、`PANFROST_*`、`RADV_*`、`MESA_VK_*`、`MESA_SHADER_*`、`ZINK_*`、`DRI_*` 与 `VK_LOADER_DEBUG`，且值不含任何 Shell 元字符），绝不放行 `LD_PRELOAD`、`PATH` 或 `ORONIX_*`。
 - **非 Root 只读根目录（`--ro-root`）与不可变 `:ro` 绑定挂载隔离（`DMNT_LOCK_RDONLY`）**：非 Root 实例（`fakeRoot = false`，即新建实例与 WPS Office 等桌面预设的默认模式）会自动向 `janux` 传入 `--ro-root` 与显式可写白名单（`-w /tmp`、`-w /var/tmp`、`-w /run/user/0`、`-w /home/<user>`、`-w /mnt` 及非系统自定义用户绑定挂载，绝不将 `:ro` 挂载加入 `-w`）。同时，CLI `-b host:guest:ro` 挂载（如 `/run/oronix/usb-tools:ro`）带有不可撤销的 `DMNT_LOCK_RDONLY` 标志，禁止客体通过 `MS_REMOUNT`/`mount_setattr` 解除只读（返回 `-EPERM`），覆盖 `fchmod`/`fchown`/`fsetxattr`/`fremovexattr` 与 `/proc/(self|thread-self|<pid>)[/task/<tid>]/(fd|cwd|root|map_files|exe)` 魔法符号链接并补丁 `statfs`/`fstatfs` 的 `ST_RDONLY`。普通应用对 `/`、`/etc`、`/usr`、`/var`（`/var/tmp` 除外）、`/opt`、`/root`、共享 `/nix` 的写操作均会返回 `-EROFS`；Oronix 内部维护任务（`GuestCommandRunner`）及显式伪 Root 实例仍可写 rootfs（但 `:ro` 挂载始终保持不可变）。需注意：该机制属于进程内防误写/防污染边界，而非对抗恶意原生代码的内核级强安全沙盒。
 - **分级隔离的剪贴板暴露**：`zwp_primary_selection_v1`（Linux 划词中键选择）与 Android 系统剪贴板严格隔离；全局 Wayland 数据控制协议（`ext_data_control_manager_v1` / `zwlr_data_control_manager_v1`）默认关闭。
-- **主包零无障碍与零硬件敏感权限 + 可选独立 UID 的 KeyBridge / UsbBridge / Oronix API 伴生插件**：Oronix 主包不声明 `BIND_ACCESSIBILITY_SERVICE`，亦不声明 USB Host、定位、相机或近场硬件权限。若需要在平板上抢回被 OEM 拦截的 `Super/Win` 或 `Alt+Tab`，可按需安装独立的约 `42 KB`（Release）伴生插件 `today.honkai.oronix.keybridge`（[`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard)）：声明**零权限**（无 `INTERNET`）、强制 `canRetrieveWindowContent="false"`、每次 Binder 事务双向校验 UID 与对称 SHA-256 签名证书、由插件自身持有最大作用域上限（默认仅「系统快捷键」）、锁屏/息屏与 27 个系统键永久放行，并在分屏下自动降级「全部实体按键」。同理，若需要将 Android USB Host（OTG）外设透传进 Linux（`libusb`、`fastboot`、`dfu-util`、`openocd` 或虚拟串口 `/dev/ttyACM*` / `/dev/ttyUSB*`），可通过 **设置 → USB 设备** 的全局总开关（默认关闭，零后台线程且绝不唤醒伴侣）与按实例开关（**实例设置** 或 **已接入实例**）按需启用，并配合独立的零网络权限伴生插件 `today.honkai.oronix.usbbridge`（[`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge)）：在读取任意 Parcel 字节前强制双向独占 UID 与单一签名证书 SHA-256 校验，由伴侣端持有权限策略上限（`关闭` / `逐设备确认` / `插拔放行`），离线提取伴侣内置 `oronix-usb-tools` 时强制校验单一签名与静态 arm64 ELF64（0 `PT_INTERP` / 0 `DT_NEEDED`）并以只读方式挂载至 `/run/oronix/usb-tools:ro`，且仅在用户通过 Android `UsbManager` 显式授权后才传递 `usbdevfs` 文件描述符。类似地，若希望 Linux 脚本或应用调用 Android 设备能力（电量、传感器、手电筒、语音、定位、Wi-Fi、相机、蓝牙/NFC/红外），可通过 **设置 → Android API**（默认关闭，零线程且不唤醒伴侣）与按实例开关（**实例设置 → API 桥接**）按需启用，并配合独立零网络权限（无 `INTERNET`）的 `today.honkai.oronix.api` 伴生插件（[`Era-Nova/oronix-api`](https://github.com/Era-Nova/oronix-api)）：将全部敏感系统权限隔离在伴侣独立 UID 内，双向校验独占 UID 与单一签名 SHA-256，由伴侣独立管理 5 个能力域策略上限（`设备`、`界面与交互`、`位置与网络`、`相机`、`近场硬件`：`关闭` / `询问` / `允许`），隐私模式锁定期间自动拦截隐私敏感域，并离线校验提取静态 arm64 ELF64 `oronix-api-tools` 只读挂载至 `/run/oronix/api-tools:ro`。
+- **主包零无障碍与零硬件敏感权限 + 可选独立 UID 的 KeyBridge / UsbBridge / Oronix API 伴生插件**：Oronix 主包不声明 `BIND_ACCESSIBILITY_SERVICE`，亦不声明 USB Host、定位、相机或近场硬件权限。若需要在平板上抢回被 OEM 拦截的 `Super/Win` 或 `Alt+Tab`，可按需安装独立的约 `42 KB`（Release）伴生插件 `today.honkai.oronix.keybridge`（[`Era-Nova/oronix-keyboard`](https://github.com/Era-Nova/oronix-keyboard)）：声明**零权限**（无 `INTERNET`）、强制 `canRetrieveWindowContent="false"`、每次 Binder 事务双向校验 UID 与对称 SHA-256 签名证书、由插件自身持有最大作用域上限（默认仅「系统快捷键」）、锁屏/息屏与 27 个系统键永久放行，并在分屏下自动降级「全部实体按键」。同理，若需要将 Android USB Host（OTG）外设透传进 Linux（`libusb`、`fastboot`、`dfu-util`、`openocd` 或虚拟串口 `/dev/ttyACM*` / `/dev/ttyUSB*`），可通过 **设置 → USB 设备** 的全局总开关（默认关闭，零后台线程且绝不唤醒伴侣）与按实例开关（**实例设置** 或 **已接入实例**）按需启用，并配合独立的零网络权限伴生插件 `today.honkai.oronix.usbbridge`（[`Era-Nova/oronix-usbbridge`](https://github.com/Era-Nova/oronix-usbbridge)）：在读取任意 Parcel 字节前强制双向独占 UID 与单一签名证书 SHA-256 校验，由伴侣端持有权限策略上限（`关闭` / `逐设备确认` / `插拔放行`），离线提取伴侣内置 `oronix-usb-tools` 时强制校验单一签名与静态 arm64 ELF64（0 `PT_INTERP` / 0 `DT_NEEDED`）并以只读方式挂载至 `/run/oronix/usb-tools:ro`，且仅在用户通过 Android `UsbManager` 显式授权后才传递 `usbdevfs` 文件描述符。类似地，若希望 Linux 脚本或应用调用 Android 设备能力（电量、传感器、手电筒、语音、定位、Wi-Fi、相机、蓝牙/NFC/红外），可通过 **设置 → Android API**（默认关闭，零线程且不唤醒伴侣）与按实例开关（**实例设置 → API 桥接**）按需启用，并配合独立零网络权限（无 `INTERNET`）的 `today.honkai.oronix.api` 伴生插件（[`Era-Nova/oronix-api`](https://github.com/Era-Nova/oronix-api)）：将全部敏感系统权限隔离在伴侣独立 UID 内，双向校验独占 UID 与单一签名 SHA-256，由伴侣独立管理 5 个能力域策略上限（`设备`、`界面与交互`、`位置与网络`、`相机`、`近场硬件`：`关闭` / `询问` / `允许`），并离线校验提取静态 arm64 ELF64 `oronix-api-tools` 只读挂载至 `/run/oronix/api-tools:ro`。
 
 ---
 
@@ -50,25 +50,6 @@ Oronix 完全运行在 Android 标准的非特权 `untrusted_app` 应用沙盒�
 
 - **适用范围**：`wl-copy`、`wl-paste` 等命令行工具。
 - **行为说明**：控制共享 Wayland 合成器是否广播 `ext_data_control_manager_v1` / `zwlr_data_control_manager_v1`。保持关闭可防止无焦点后台进程跨实例静默读取全局与 Android 系统剪贴板，同时不影响正常聚焦后的图形界面复制粘贴（`wl_data_device`）。
-
----
-
-## 隐私模式与威胁边界
-
-在 **设置 → 隐私模式** 中，Oronix 提供按需开启、**仅限本机生效**的隐私保护能力（**默认关闭**，且绝不随便携 JSON 备份导入、导出或同步）：
-
-- **应用锁（API 29+ 零 AndroidX 原生生物识别 / 锁屏认证）**：直接调用 Android 平台原生 `BiometricPrompt`——Android 11+（API 30+）使用 `BIOMETRIC_WEAK | DEVICE_CREDENTIAL`，Android 10（API 29）使用 `BiometricPrompt`（`setDeviceCredentialAllowed(true)`）并在无生物识别时自动回退至 `KeyguardManager.createConfirmDeviceCredentialIntent` 锁屏密码验证。支持自动锁定超时（`立即` / `1 分钟`[默认] / `5 分钟` / `仅熄屏时`）、熄屏立即锁定、一键「立即锁定」、单次有界外部 Intent 宽限（如系统 SAF 文件选择器，熄屏立即失效），以及在关闭应用锁或放宽锁定策略前要求二次验证。若系统锁屏密码被移除，应用锁会自动降级放行以防死锁，但 `FLAG_SECURE` 仍保持有效。
-- **防截屏与最近任务模糊（`FLAG_SECURE`）**：独立于应用锁生效，覆盖 Oronix 全部 Activity、对话框及新打开的 Linux / 桌面 `SurfaceView`（已运行的 Linux / 桌面窗口在不杀进程的前提下，重开后启用完整 Surface 保护）。在**不支持 HDCP 的无线投屏或虚拟外接显示器**上，Android 会将 `FLAG_SECURE` 内容置为黑屏，Oronix 在向非安全显示器投屏时会给出明确提示。
-- **隐藏通知敏感详情**：隐藏前台服务、后台启动窗口与音频/Portal 通知中的实例名和窗口标题，并在锁屏下设为 `VISIBILITY_SECRET`（锁定期间亦自动强制脱敏）。
-- **锁定态 SAF 与敏感导出保护**：锁定期间，`OronixDocumentsProvider` 自动隐藏根目录并拒绝外部 SAF 读取，桌面快捷方式（`ShortcutLaunchActivity`）延迟至解锁后再放行，外接显示器投屏界面自动遮罩锁定层；开启应用锁与敏感导出保护后，备份、实例配置、日志与诊断报告导出均需身份验证。
-
-| 保护范围 | 是否防护 | 说明 |
-| :--- | :--- | :--- |
-| 旁人偷窥、借机误触、最近任务缩略图、截屏与录屏 | **能防** | 由 `PrivacyLockActivity` + 平台原生生物识别/锁屏验证与全局 `FLAG_SECURE` 共同保护。 |
-| 锁屏通知与通知栏信息泄露 | **能防** | 开启通知脱敏或处于锁定态时自动隐藏实例与窗口详情并标记 `VISIBILITY_SECRET`。 |
-| 外部 SAF 浏览实例文件（`OronixDocumentsProvider`）与未授权导出备份/日志/诊断 | **能防** | 锁定时拒绝 SAF 访问；导出备份/日志/诊断以及关闭/放宽应用锁前均要求身份验证。 |
-| 后台 Linux 会话、终端与编译任务 | **保持运行** | 锁定会隐藏界面与外接投屏，但刻意不中断后台 Linux 进程。 |
-| 内核级沙盒隔离、同 UID 进程内（`--no-sandbox`）恶意客体代码、Root 或 ADB 取证 | **不能防** | 隐私模式是 Android `untrusted_app` 沙盒内的界面/Surface/Provider 访问边界，不隔离同 UID 客体代码，不在 Android FBE 之外额外加密 rootfs，也无法防御 Root 或 ADB 调试访问。 |
 
 ---
 
@@ -146,11 +127,11 @@ Oronix 完全运行在 Android 标准的非特权 `untrusted_app` 应用沙盒�
   - 遵循 Android 系统媒体输出路由（在部分原生 AOSP / Pixel ROM 外接带音频功能的有线 HDMI 显示器时，Android 系统输出切换面板可能不提供切回本机扬声器的选项）。语音通话模式的 HAL 回声消除与蓝牙 HFP 路由因机型 HAL 而异。
 - **Android API 桥接（`Oronix API`，默认关闭）与 `termux-*` 兼容层**：
   - 全局总开关（**设置 → Android API**，零线程、零 Binder 唤醒、不挂载 `/run/user/0/api.sock` 或 `/run/oronix/api-tools:ro`）与按实例开关（`Instance.apiBridgeEnabled`）均默认关闭。需安装同签名零网络 `Oronix API` 伴侣 APK、同时开启全局与目标实例开关，并在运行中实例的 API 挂载变更后重启生效。
-  - 全部 Android 系统权限与 5 个能力域策略上限（`关闭` / `询问` / `允许`）均只在 `Oronix API` 伴侣本地管理，Oronix 主包仅以只读方式展示并在点击时跳转伴侣设置；交互确认页仅在 Oronix 处于前台且未锁定时拉起，隐私模式锁定期间自动拒绝隐私敏感能力域（`界面与交互`、`位置与网络`、`相机`、`近场硬件`）。
+  - 全部 Android 系统权限与 5 个能力域策略上限（`关闭` / `询问` / `允许`）均只在 `Oronix API` 伴侣本地管理，Oronix 主包仅以只读方式展示并在点击时跳转伴侣设置；交互确认页仅在 Oronix 处于前台时拉起。
   - 开启 **Termux API 兼容 (`termux-*`)** 后，将在不可变只读挂载 `/run/oronix/api-tools:ro` 内与 `oronix-api` 一并暴露 24 个 `termux-*` 软链（修改后需重启已启用 API 的运行中实例生效）；活跃期间 `LinuxService` 前台通知显示调用状态与一键「断开 API」熔断。请勿为运行 `--no-sandbox` 浏览器访问不可信网页的实例开启 API 桥接。
 - **原生 Linux 桌面通知（`org.freedesktop.Notifications` + `org.freedesktop.portal.Notification`）**：
   - 按实例 D-Bus Portal 原生桥接 Linux 桌面通知（`notify-send`、GTK/Qt/Electron 与 Portal 通知）至 Android 通知渠道，支持替换、有界超时、操作按钮与洪泛限流。
-  - 遵循隐私模式通知脱敏（锁定或开启脱敏时标记 `VISIBILITY_SECRET`），`PortalNotificationReceiver` 保持非导出并常量时间校验每会话 128 位随机 nonce，同时兼容 Android 12+ 通知跳转限制。
+  - `PortalNotificationReceiver` 保持非导出并常量时间校验每会话 128 位随机 nonce，同时兼容 Android 12+ 通知跳转限制。
 - **`OpenURI` Portal**：
   - 支持 `http`、`https`、`mailto`、`tel`、实例家目录内的本地 `file://` URI，以及基于 D-Bus `UNIX_FD` 传递的 `OpenFile`（经 `OronixDocumentsProvider` 打开）。
   - 家目录之外的路径、符号链接与 `.ssh` 均会被拒绝；暂不支持 `OpenDirectory`。

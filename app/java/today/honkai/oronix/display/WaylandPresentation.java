@@ -23,11 +23,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import today.honkai.oronix.I18n;
-import today.honkai.oronix.S;
 import today.honkai.oronix.WaylandServer;
-import today.honkai.oronix.platform.PrivacyController;
-import today.honkai.oronix.widget.SecureWindows;
 
 /**
  * Secondary-display Presentation anchored to TouchpadControllerActivity (no overlay permission).
@@ -42,7 +38,6 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
     private FrameLayout root;
     private SurfaceView sv;
     private LinearLayout idleOverlay;
-    private LinearLayout privacyLockOverlay;
     private TextView idleTitleView;
     private TextView idleSubView;
     private TextView idleBadgeView;
@@ -51,8 +46,6 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
     private String idleSubText = DEFAULT_IDLE_SUB;
     private String idleBadgeText = "";
     private boolean idleVisible = true;
-    private boolean privacyLocked = false;
-    private final PrivacyController.Listener privacyListener = this::setPrivacyLocked;
 
     private Surface currentSurface;
     private int surfaceWidth = 0;
@@ -76,7 +69,6 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
 
         Window win = getWindow();
         if (win != null) {
-            SecureWindows.apply(win, false);
             win.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
             win.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -92,7 +84,6 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
 
         /* Always-visible warm SurfaceView avoids surface teardown/recreation flicker across switches. */
         sv = new SurfaceView(ctx);
-        sv.setSecure(SecureWindows.isEnabled());
         sv.setZOrderOnTop(false);
         sv.setFocusable(false);
         sv.setClickable(false);
@@ -105,12 +96,6 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
         idleOverlay = buildIdleOverlay(ctx);
         idleOverlay.setVisibility(idleVisible ? View.VISIBLE : View.GONE);
         root.addView(idleOverlay, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        privacyLocked = PrivacyController.isLocked();
-        privacyLockOverlay = buildPrivacyLockOverlay(ctx);
-        privacyLockOverlay.setVisibility(privacyLocked ? View.VISIBLE : View.GONE);
-        root.addView(privacyLockOverlay, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
@@ -174,34 +159,6 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
         overlay.addView(idleBadgeView, badgeLp);
 
         return overlay;
-    }
-
-    private LinearLayout buildPrivacyLockOverlay(Context ctx) {
-        LinearLayout overlay = new LinearLayout(ctx);
-        overlay.setOrientation(LinearLayout.VERTICAL);
-        overlay.setGravity(Gravity.CENTER);
-        overlay.setBackgroundColor(Color.BLACK);
-        overlay.setPadding(dp(40), dp(32), dp(40), dp(32));
-        overlay.setClickable(false);
-        overlay.setFocusable(false);
-
-        TextView msg = new TextView(ctx);
-        msg.setText(I18n.t(S.privacy_ext_locked));
-        msg.setTextColor(0xFF94A3B8);
-        msg.setTextSize(18f);
-        msg.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
-        msg.setGravity(Gravity.CENTER);
-        overlay.addView(msg, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return overlay;
-    }
-
-    void setPrivacyLocked(boolean locked) {
-        privacyLocked = locked;
-        if (privacyLockOverlay != null) {
-            privacyLockOverlay.setVisibility(locked ? View.VISIBLE : View.GONE);
-        }
-        SecureWindows.apply(getWindow(), false);
     }
 
     @SuppressWarnings("deprecation")
@@ -368,15 +325,7 @@ final class WaylandPresentation extends Presentation implements SurfaceHolder.Ca
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
-        PrivacyController.addListener(privacyListener);
-        setPrivacyLocked(PrivacyController.isLocked());
-    }
-
-    @Override
     protected void onStop() {
-        PrivacyController.removeListener(privacyListener);
         super.onStop();
         int oldWin = boundWinId;
         long oldGen = attachedSurfaceGen;

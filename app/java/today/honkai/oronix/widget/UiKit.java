@@ -1601,7 +1601,6 @@ public final class UiKit {
             dialog.setContentView(card);
             Window w = dialog.getWindow();
             if (w != null) {
-                SecureWindows.apply(w, false);
                 w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 enableDialogImeResize(w);
                 int sw = act.getResources().getDisplayMetrics().widthPixels;
@@ -1698,7 +1697,6 @@ public final class UiKit {
         public void show() {
             Activity a = hostAct.get();
             if (a == null || a.isFinishing() || a.isDestroyed()) return;
-            SecureWindows.apply(dialog.getWindow(), false);
             try { dialog.show(); } catch (Throwable ignored) {}
         }
         public void dismiss() {

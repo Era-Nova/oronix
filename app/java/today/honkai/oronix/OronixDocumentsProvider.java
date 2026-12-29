@@ -30,7 +30,6 @@ import today.honkai.oronix.core.GuestConfigLogic;
 import today.honkai.oronix.core.PosixFs;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
-import today.honkai.oronix.platform.PrivacyController;
 import today.honkai.oronix.portal.DocumentsLogic;
 
 /**
@@ -117,10 +116,6 @@ public final class OronixDocumentsProvider extends DocumentsProvider {
         Context ctx = getContext();
         MatrixCursor result = new MatrixCursor(projection != null ? projection : DEFAULT_ROOT_PROJECTION);
         if (ctx == null) return result;
-        if (PrivacyController.shouldBlockDocumentsProvider(ctx)) {
-            result.setNotificationUri(ctx.getContentResolver(), DocumentsContract.buildRootsUri(AUTHORITY));
-            return result;
-        }
 
         for (Instance inst : InstanceStore.list(ctx)) {
             HomeInfo home = resolveHomeDir(inst);
@@ -214,7 +209,6 @@ public final class OronixDocumentsProvider extends DocumentsProvider {
 
     @Override
     public boolean isChildDocument(String parentDocumentId, String documentId) {
-        if (PrivacyController.shouldBlockDocumentsProvider(getContext())) return false;
         return DocumentsLogic.isChildDocId(parentDocumentId, documentId);
     }
 
@@ -568,9 +562,6 @@ public final class OronixDocumentsProvider extends DocumentsProvider {
     }
 
     private static DocHandle resolveDoc(Context ctx, String documentId) throws FileNotFoundException {
-        if (PrivacyController.shouldBlockDocumentsProvider(ctx)) {
-            throw new FileNotFoundException("Locked");
-        }
         DocumentsLogic.ParsedDocId parsed = DocumentsLogic.parseDocId(documentId);
         if (parsed == null) {
             throw new FileNotFoundException("Invalid document ID");

@@ -635,7 +635,7 @@ public final class ApiBridgeClient {
         if (actionToken == null) {
             return;
         }
-        if (!hostPolicy.isHostForeground() || hostPolicy.isPrivacyLocked()) {
+        if (!hostPolicy.isHostForeground()) {
             return;
         }
         Context ctx = appCtx;
@@ -643,7 +643,6 @@ public final class ApiBridgeClient {
             return;
         }
         try {
-            hostPolicy.beginExternalIntentGrace();
             Intent intent = new Intent();
             intent.setComponent(new ComponentName(
                 ApiBridgeLogic.COMPANION_PACKAGE,
