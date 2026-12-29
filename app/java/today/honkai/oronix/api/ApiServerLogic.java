@@ -344,7 +344,6 @@ public final class ApiServerLogic {
             dm.put("id", Integer.valueOf(d));
             dm.put("policy", ApiBridgeLogic.policyName(p));
             dm.put("policy_code", Integer.valueOf(p));
-            dm.put("privacy_sensitive", Boolean.valueOf(ApiBridgeLogic.isPrivacySensitiveDomain(d)));
             domains.put(ApiBridgeLogic.domainName(d), dm);
         }
         return domains;

@@ -157,11 +157,6 @@ public final class ApiBridgeLogicTest {
         check(ApiBridgeLogic.parseDomainName("bogus") == -1, "parseDomainName bogus");
         check("ask".equals(ApiBridgeLogic.policyName(ApiBridgeLogic.POLICY_ASK)), "policyName ask");
 
-        check(!ApiBridgeLogic.isPrivacySensitiveDomain(ApiBridgeLogic.DOMAIN_DEVICE), "device not privacy-sensitive");
-        check(ApiBridgeLogic.isPrivacySensitiveDomain(ApiBridgeLogic.DOMAIN_UI), "ui privacy-sensitive");
-        check(ApiBridgeLogic.isPrivacySensitiveDomain(ApiBridgeLogic.DOMAIN_LOCATION), "location privacy-sensitive");
-        check(ApiBridgeLogic.isPrivacySensitiveDomain(ApiBridgeLogic.DOMAIN_CAMERA), "camera privacy-sensitive");
-        check(ApiBridgeLogic.isPrivacySensitiveDomain(ApiBridgeLogic.DOMAIN_NEARBY), "nearby privacy-sensitive");
 
         int sf = ApiBridgeLogic.packStatusFlags(true, true, true, 12);
         check((sf & ApiBridgeLogic.STATUS_SERVICE_READY) != 0, "STATUS_SERVICE_READY");
@@ -199,22 +194,17 @@ public final class ApiBridgeLogicTest {
         check(!ApiBridgeLogic.isValidActionToken(null), "null token rejected");
 
         int defPol = ApiBridgeLogic.defaultDomainPoliciesPacked();
-        check(ApiBridgeLogic.evaluateCallPolicy(false, defPol, ApiBridgeLogic.METHOD_DEVICE_BATTERY, 0)
+        check(ApiBridgeLogic.evaluateCallPolicy(false, defPol, ApiBridgeLogic.METHOD_DEVICE_BATTERY)
             == ApiBridgeLogic.PolicyDecision.DENY_DISABLED, "global disabled -> DENY_DISABLED");
-        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_SYSTEM_STATUS,
-            ApiBridgeLogic.INVOKE_FLAG_PRIVACY_LOCKED) == ApiBridgeLogic.PolicyDecision.ALLOW,
-            "system.status allowed even when privacy locked");
-        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, "unknown.method", 0)
+        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_SYSTEM_STATUS)
+            == ApiBridgeLogic.PolicyDecision.ALLOW, "system.status allowed");
+        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, "unknown.method")
             == ApiBridgeLogic.PolicyDecision.DENY_UNKNOWN_METHOD, "unknown method -> DENY_UNKNOWN_METHOD");
-        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_DEVICE_BATTERY,
-            ApiBridgeLogic.INVOKE_FLAG_PRIVACY_LOCKED) == ApiBridgeLogic.PolicyDecision.ALLOW,
-            "device.battery allowed when privacy locked");
-        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_UI_TOAST,
-            ApiBridgeLogic.INVOKE_FLAG_PRIVACY_LOCKED) == ApiBridgeLogic.PolicyDecision.DENY_PRIVACY_LOCKED,
-            "ui.toast denied when privacy locked");
-        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_UI_TOAST, 0)
+        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_DEVICE_BATTERY)
+            == ApiBridgeLogic.PolicyDecision.ALLOW, "device.battery default ALLOW");
+        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_UI_TOAST)
             == ApiBridgeLogic.PolicyDecision.ASK_USER, "ui.toast default ASK_USER");
-        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_CAMERA_PHOTO, 0)
+        check(ApiBridgeLogic.evaluateCallPolicy(true, defPol, ApiBridgeLogic.METHOD_CAMERA_PHOTO)
             == ApiBridgeLogic.PolicyDecision.DENY_POLICY, "camera.photo default DENY_POLICY");
 
         check(ApiBridgeLogic.resultCodeToErrno(ApiBridgeLogic.RESULT_OK) == 0, "OK -> 0");
