@@ -59,6 +59,7 @@ else
     ks="$HOME/.android/debug.keystore"
     alias="androiddebugkey"
     sp="android"
+    kp="android"
     if [ ! -f "$ks" ]; then
         mkdir -p "$(dirname "$ks")"
         keytool_bin="keytool"
