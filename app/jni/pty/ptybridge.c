@@ -1030,15 +1030,24 @@ static int can_use_close_range(void) {
 }
 
 static int get_close_maxfd(void) {
+    /* Bound close_range/fallback iterations: RLIMIT_NOFILE is 32768 on modern
+     * Android (the old 1024 clamp leaked fds 1024..32767 into the guest). */
     int maxfd = (int)sysconf(_SC_OPEN_MAX);
-    if (maxfd < 0 || maxfd > 1024) maxfd = 1024;
+    /* Guard maxfd >= 3 so (unsigned)maxfd - 1U below can never underflow back
+     * to UINT_MAX; a sub-3 soft limit cannot keep stdio streams open anyway. */
+    if (maxfd < 3) maxfd = 1024;
+    if (maxfd > 32768) maxfd = 32768;
     return maxfd;
 }
 
 static void child_exec(const char *janux, char *const *argv, char *const *envp,
                        int maxfd, int use_close_range) {
     /* Async-signal-safe operations only: parent is a multithreaded ART process. */
-    if (!use_close_range || syscall(SYS_close_range, 3U, ~0U, 0U) != 0) {
+    /* Bound the range by RLIMIT_NOFILE instead of ~0U: some backported close_range
+     * implementations (e.g. openela 4.14 kernels) livelock on max_fd=UINT_MAX and
+     * become unkillable (SIGKILL pending, syscall never returns). Bounded close_range
+     * is equivalent on correct kernels since fds cannot exceed RLIMIT_NOFILE. */
+    if (!use_close_range || syscall(SYS_close_range, 3U, (unsigned)maxfd - 1U, 0U) != 0) {
         for (int fd = 3; fd < maxfd; fd++) close(fd);
     }
 
