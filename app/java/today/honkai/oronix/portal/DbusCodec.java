@@ -1019,28 +1019,58 @@ public final class DbusCodec {
         return out;
     }
 
-    /** Maps a host path to its guest path using longest matching host prefix in "host:guest" binds. */
-    static String mapHostToGuest(String hostPath, String[] binds) {
-        if (hostPath == null || hostPath.isEmpty() || binds == null) return null;
+    /** Map a canonical host path through host:guest[:ro|:rw] only when the guest resolves back to it. */
+    static String mapHostToGuest(String hostPath, String[] binds, boolean needWrite,
+                                 Function<String, String> canonicalRoot) {
+        if (hostPath == null || binds == null) return null;
         String norm = trimTrailingSlash(hostPath);
+        if (!normalPath(norm)) return null;
+        String[] guests = new String[binds.length];
+        int best = -1;
         int bestLen = -1;
-        String bestGuest = null;
-        for (String spec : binds) {
+        boolean readOnly = false;
+        for (int i = 0; i < binds.length; i++) {
+            String spec = binds[i];
             if (spec == null) continue;
             int c = spec.indexOf(':');
             if (c <= 0 || c >= spec.length() - 1) continue;
-            String hp = trimTrailingSlash(spec.substring(0, c));
-            String gp = trimTrailingSlash(spec.substring(c + 1));
-            if (!gp.startsWith("/")) continue;
-            boolean match = norm.equals(hp)
-                || ("/".equals(hp) ? norm.startsWith("/") : norm.startsWith(hp + "/"));
-            if (match && hp.length() > bestLen) {
+            String hp = canonicalRoot.apply(trimTrailingSlash(spec.substring(0, c)));
+            if (!normalPath(hp)) return null;
+            int option = spec.indexOf(':', c + 1);
+            String mode = option < 0 ? "rw" : spec.substring(option + 1);
+            if (!mode.equals("ro") && !mode.equals("rw")) continue;
+            String gp = trimTrailingSlash(spec.substring(c + 1, option < 0 ? spec.length() : option));
+            if (!normalPath(gp) || gp.equals("/")) return null;
+            guests[i] = gp;
+            if (!hasPathPrefix(norm, hp)) continue;
+            if (hp.length() > bestLen) {
+                best = i;
                 bestLen = hp.length();
-                String rest = norm.substring("/".equals(hp) ? 0 : hp.length());
-                bestGuest = "/".equals(gp) && !rest.isEmpty() ? rest : (gp + rest);
+                readOnly = mode.equals("ro");
+            } else if (hp.length() == bestLen && mode.equals("ro")) {
+                // Keep the first read alias. Any equally specific :ro protects the host.
+                readOnly = true;
             }
         }
-        return bestGuest;
+        if (best < 0 || (needWrite && readOnly)) return null;
+        String guestPath = guests[best] + norm.substring(bestLen == 1 && norm.length() > 1 ? 0 : bestLen);
+        // A nested mount shadows the selected file. Static and dynamic mounts can also
+        // disagree about which of two identical destinations wins. Defer both cases to SAF.
+        for (int i = 0; i < guests.length; i++) {
+            String gp = guests[i];
+            if (i != best && gp != null && gp.length() >= guests[best].length()
+                    && hasPathPrefix(guestPath, gp)) return null;
+        }
+        return guestPath;
+    }
+
+    private static boolean normalPath(String path) {
+        return path != null && path.startsWith("/") && path.indexOf('\0') < 0 && !path.contains("//")
+            && !path.contains("/./") && !path.contains("/../") && !path.endsWith("/.") && !path.endsWith("/..");
+    }
+
+    private static boolean hasPathPrefix(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith("/".equals(prefix) ? "/" : prefix + "/");
     }
 
     private static String trimTrailingSlash(String p) {

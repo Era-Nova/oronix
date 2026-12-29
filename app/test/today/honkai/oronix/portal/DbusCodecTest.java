@@ -70,6 +70,77 @@ public final class DbusCodecTest {
         return w.toByteArray();
     }
 
+    private static String mapBind(String host, String[] binds, boolean write) {
+        return DbusCodec.mapHostToGuest(host, binds, write, root -> root);
+    }
+
+    private static void testBindMapping() {
+        String[] binds = { "/storage/emulated/0:/mnt/sdcard", "/storage/emulated/0/Download:/dl" };
+        check("/mnt/sdcard/Docs/a.txt".equals(
+            mapBind("/storage/emulated/0/Docs/a.txt", binds, false)), "bind map");
+        check("/dl/x.zip".equals(
+            mapBind("/storage/emulated/0/Download/x.zip", binds, true)), "longest bind map");
+        check(mapBind("/storage/emulated/00/x", binds, false) == null, "boundary respected");
+
+        String[] modes = { "/storage/emulated/0:/mnt/sdcard:rw", "/storage/emulated/0/Docs/:/docs/:ro" };
+        check("/docs/a.txt".equals(mapBind("/storage/emulated/0/Docs/a.txt", modes, false)),
+            "read-only bind option is not part of the guest path");
+        check("/mnt/sdcard/a.txt".equals(mapBind("/storage/emulated/0/a.txt", modes, true)),
+            "explicit writable bind option is not part of the guest path");
+        check(mapBind("/storage/emulated/0/Docs/a.txt", modes, true) == null,
+            "a read-only child must not fall back to the writable parent on save");
+        String[] writableChild = { "/src/work:/work:rw", "/src:/all:ro" };
+        check("/work/draft".equals(mapBind("/src/work/draft", writableChild, true)),
+            "a writable child can override a read-only parent");
+        String[] aliases = { "/src:/one:rw", "/src:/two:ro" };
+        check("/one/file".equals(mapBind("/src/file", aliases, false)),
+            "first matching alias wins on read");
+        check(mapBind("/src/file", aliases, true) == null,
+            "an equally specific read-only alias blocks direct write access");
+        String[] shadowed = { "/src:/mnt:rw", "/other:/mnt/docs:ro" };
+        check(mapBind("/src/docs/a.txt", shadowed, false) == null,
+            "a nested guest mount would open a different host file");
+        check(mapBind("/src/docs/a.txt", shadowed, true) == null,
+            "a nested guest mount must not receive the save");
+        check("/mnt/docs2/a.txt".equals(mapBind("/src/docs2/a.txt", shadowed, true)),
+            "guest mount checks respect path boundaries");
+        String[] duplicate = { "/src:/mnt", "/other:/mnt:rw" };
+        for (boolean write : new boolean[] { false, true }) {
+            check(mapBind("/src/a", duplicate, write) == null,
+                "do not assume the first mount owns a duplicate guest destination");
+            check(mapBind("/other/a", duplicate, write) == null,
+                "do not assume the last mount owns a duplicate guest destination");
+        }
+        for (String guest : new String[] { "/mnt/../other", "/mnt/./docs", "/mnt//docs", "mnt" }) {
+            check(mapBind("/src/a", new String[] { "/src:" + guest }, false) == null,
+                "a non-normal destination cannot identify the selected guest file");
+        }
+        check(mapBind("/src/../a", new String[] { "/src:/mnt" }, true) == null,
+            "non-normal guest suffix must not escape the mount");
+        check(mapBind("src/a", new String[] { "src:/mnt" }, true) == null,
+            "a relative host path cannot identify a direct document");
+        check(mapBind("/src/docs/a", new String[] { "/src:/mnt:rw", "other:/mnt/docs" }, true) == null,
+            "a legacy relative host can still shadow an absolute guest selection");
+        check(mapBind("/src/a", new String[] { "/src:/:rw" }, false) == null,
+            "Janux does not allow a bind to guest root");
+        for (String option : new String[] { "", "unknown", "ro:rw" }) {
+            check(mapBind("/src/file", new String[] { "/src:/dst:" + option }, false) == null,
+                "reject malformed bind option: " + option);
+        }
+
+        java.util.function.Function<String, String> canonical = root ->
+            root.replace("/sdcard", "/storage/emulated/0");
+        String file = "/storage/emulated/0/Docs/a";
+        String[] aliasChild = { "/storage/emulated/0:/all:rw", "/sdcard/Docs:/docs:ro" };
+        check("/docs/a".equals(DbusCodec.mapHostToGuest(file, aliasChild, false, canonical)),
+            "a canonical child is more specific than its parent");
+        check(DbusCodec.mapHostToGuest(file, aliasChild, true, canonical) == null,
+            "a read-only alias protects the selected host file");
+        String[] aliasTie = { "/storage/emulated/0:/all", "/sdcard:/readonly:ro" };
+        check(DbusCodec.mapHostToGuest(file, aliasTie, true, canonical) == null,
+            "equally specific host aliases must agree on write access");
+    }
+
     public static void main(String[] args) throws Exception {
         /* 1. Empty array alignment: length=0 followed by padding to 8-byte struct/dict boundary */
         DbusCodec.Writer w = new DbusCodec.Writer();
@@ -289,12 +360,7 @@ public final class DbusCodecTest {
         check("report.txt".equals(DbusCodec.sanitizeFileName("../../report.txt", "f")), "sanitize traversal");
         check("f".equals(DbusCodec.sanitizeFileName("..", "f")), "sanitize dotdot");
 
-        String[] binds = { "/storage/emulated/0:/mnt/sdcard", "/storage/emulated/0/Download:/dl" };
-        check("/mnt/sdcard/Docs/a.txt".equals(
-            DbusCodec.mapHostToGuest("/storage/emulated/0/Docs/a.txt", binds)), "bind map");
-        check("/dl/x.zip".equals(
-            DbusCodec.mapHostToGuest("/storage/emulated/0/Download/x.zip", binds)), "longest bind map");
-        check(DbusCodec.mapHostToGuest("/storage/emulated/00/x", binds) == null, "boundary respected");
+        testBindMapping();
 
         /* 6. Clean EOF and malformed frames */
         check(DbusCodec.readMessage(new ByteArrayInputStream(new byte[0])) == null, "clean eof");

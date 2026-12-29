@@ -5,6 +5,20 @@ Each release entry is automatically extracted by `.github/workflows/release.yml`
 Starting from `v0.3.1`, entries are grouped under both Chinese and English into four categories (omitting empty sections): `新增功能 / Added`, `优化改进 / Improved`, `Bug 修复 / Fixed`, and `破坏性变更 / Breaking Changes`.
 For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`](docs/changelogs/v0.3-v0.5.md).
 
+## Unreleased
+
+### 中文
+
+#### Bug 修复
+- 修复 Android 文件选择器在带读写选项的挂载目录中返回错误文件路径的问题
+  - 路径不再包含 `:ro` 或 `:rw`。保存到只读挂载或无法确定目标的目录时沿用系统选择器的文件传输流程。
+
+### English
+
+#### Fixed
+- Fixed incorrect file paths from the Android file picker for bind mounts with explicit access modes
+  - Guest paths exclude `:ro` and `:rw`. Saves to read-only or ambiguous mounts use the existing SAF transfer path.
+
 ## v0.7.0 (2026-12-29)
 
 ### 中文
