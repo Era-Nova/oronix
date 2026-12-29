@@ -49,6 +49,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - 设置、实例页与商店的搜索框统一：点任意位置即可输入，按搜索键收起键盘
 
 #### Bug 修复
+- 修复在 backport 了 `close_range(2)` 的老内核（如 openela 4.14 系列）上创建实例永远卡在「正在创建 Nix 引导环境」并残留不可杀的 `OronixWorker` 进程的问题
+  - `ptybridge` 子进程的 fd 清理不再调用 `close_range(3, ~0U, 0)`（`max_fd=UINT_MAX` 在有缺陷的 backport 上内核活锁、SIGKILL 无法终止），改为按软 `RLIMIT_NOFILE` 有界调用，`ENOSYS` 或失败时回退循环 `close`；循环上限同步从 1024 提升到 32768，旧上限使循环路径把 fd 1024..32767 泄漏进 guest
 - 修复 v0.7.0-rc1 新建的实例缺少 `/etc/profile`，终端 `PATH` 不含已安装的软件、字体配置未加载；Oronix 现在自己写入它并加载 `/etc/profile.d`
 - 修复可靠性诊断将 `remove task` 误判为省电查杀的问题，并补齐异常退出尾日志与信号采集
   - 在退出归因中将 `SIGNALED (9/137)` / `USER_REQUESTED` 的 `remove task` 识别为正常划掉任务，新增 vivo `single-cleaner` 归类，改为依据 `ApplicationExitInfo.getImportance()` 判断前后台状态，并对无明确原因的 `SIGNALED` 下调置信度、明确标注重启后内存快照（`OX-7E58DD`、`OX-918C55`）
@@ -124,6 +126,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - Settings, the instance page and the Store share one search box: tap anywhere on it to type, and the search key hides the keyboard
 
 #### Fixed
+- Fix instance creation hanging forever at "Creating the Nix bootstrap environment" on older kernels with a backported `close_range(2)` (e.g. the openela 4.14 series), leaving unkillable `OronixWorker` processes behind
+  - `ptybridge` child fd cleanup no longer calls `close_range(3, ~0U, 0)` — `max_fd=UINT_MAX` livelocks the kernel on buggy backports and survives SIGKILL; it now uses a bounded range derived from the unclamped soft `RLIMIT_NOFILE` with a loop-`close` fallback on `ENOSYS`/failure, and raises the loop cap from 1024 to 32768 (the old cap made the loop path leak fds 1024..32767 into the guest)
 - Fix instances created on v0.7.0-rc1 lacking `/etc/profile`, which left installed packages off the terminal `PATH` and fontconfig unset; Oronix now writes it to load `/etc/profile.d`
 - Fix `remove task` misdiagnosis in reliability alerts and capture isolated abnormal app exit tails
   - Recognizes `remove task` under `SIGNALED (9/137)` / `USER_REQUESTED` as benign task removal, classifies vivo `single-cleaner` kills, derives foreground/background attribution from `ApplicationExitInfo.getImportance()`, lowers confidence for unconfirmed generic `SIGNALED` exits, and distinguishes post-restart memory snapshots in telemetry (`OX-7E58DD`, `OX-918C55`)

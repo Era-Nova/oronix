@@ -1030,15 +1030,36 @@ static int can_use_close_range(void) {
 }
 
 static int get_close_maxfd(void) {
+    /* Bound fallback-loop iterations: RLIMIT_NOFILE is 32768 on modern Android.
+     * The old 1024 clamp made the loop path leak fds 1024..32767 into the guest. */
     int maxfd = (int)sysconf(_SC_OPEN_MAX);
-    if (maxfd < 0 || maxfd > 1024) maxfd = 1024;
+    /* Guard maxfd >= 3 so (unsigned)maxfd - 1U below can never underflow back
+     * to UINT_MAX; a sub-3 soft limit cannot keep stdio streams open anyway. */
+    if (maxfd < 3) maxfd = 1024;
+    if (maxfd > 32768) maxfd = 32768;
+    return maxfd;
+}
+
+/* Unclamped soft RLIMIT_NOFILE for the close_range(2) bound. Unlike get_close_maxfd()
+ * this must not clamp at 32768: fds above the clamp (possible when a ROM raises the
+ * soft limit) would otherwise survive exec into the guest. Any finite bound also
+ * avoids the max_fd=UINT_MAX kernel livelock below. */
+static int get_close_range_maxfd(void) {
+    int maxfd = (int)sysconf(_SC_OPEN_MAX);
+    if (maxfd < 3) maxfd = 1024;
     return maxfd;
 }
 
 static void child_exec(const char *janux, char *const *argv, char *const *envp,
-                       int maxfd, int use_close_range) {
+                       int maxfd, int crmaxfd, int use_close_range) {
     /* Async-signal-safe operations only: parent is a multithreaded ART process. */
-    if (!use_close_range || syscall(SYS_close_range, 3U, ~0U, 0U) != 0) {
+    /* Bound the range instead of passing ~0U: some backported close_range
+     * implementations (e.g. openela 4.14 kernels) livelock on max_fd=UINT_MAX and
+     * become unkillable (SIGKILL pending, syscall never returns). crmaxfd is the
+     * unclamped soft RLIMIT_NOFILE, so on correct kernels every open fd is covered;
+     * the bounded range simply keeps buggy kernels from scanning UINT_MAX slots.
+     * On ENOSYS/failure, fall back to the loop over the 32768-clamped maxfd. */
+    if (!use_close_range || syscall(SYS_close_range, 3U, (unsigned)crmaxfd - 1U, 0U) != 0) {
         for (int fd = 3; fd < maxfd; fd++) close(fd);
     }
 
@@ -1124,6 +1145,7 @@ Java_today_honkai_oronix_PtyBridge_spawn(JNIEnv *env, jclass cls,
         goto fail_str;
     }
     int maxfd = get_close_maxfd();
+    int crmaxfd = get_close_range_maxfd();
     int use_close_range = can_use_close_range();
 
     pid_t pid = fork();
@@ -1137,7 +1159,7 @@ Java_today_honkai_oronix_PtyBridge_spawn(JNIEnv *env, jclass cls,
         dup2(slave, 1);
         dup2(slave, 2);
         if (slave > 2) close(slave);
-        child_exec(janux, child_argv, child_envp, maxfd, use_close_range);
+        child_exec(janux, child_argv, child_envp, maxfd, crmaxfd, use_close_range);
     }
 
     free_child_argv(child_argv);
@@ -1207,6 +1229,7 @@ Java_today_honkai_oronix_PtyBridge_spawnPipe(JNIEnv *env, jclass cls,
         goto fail_str;
     }
     int maxfd = get_close_maxfd();
+    int crmaxfd = get_close_range_maxfd();
     int use_close_range = can_use_close_range();
 
     pid_t pid = fork();
@@ -1221,7 +1244,7 @@ Java_today_honkai_oronix_PtyBridge_spawnPipe(JNIEnv *env, jclass cls,
         dup2(pfd[1], 1);
         dup2(pfd[1], 2);
         if (pfd[1] > 2) close(pfd[1]);
-        child_exec(janux, child_argv, child_envp, maxfd, use_close_range);
+        child_exec(janux, child_argv, child_envp, maxfd, crmaxfd, use_close_range);
     }
 
     close(pfd[1]);
