@@ -11,6 +11,7 @@ import android.provider.OpenableColumns;
 import android.system.Os;
 import android.system.OsConstants;
 import java.io.File;
+import java.io.IOException;
 import today.honkai.oronix.OronixDocumentsProvider;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
@@ -34,6 +35,16 @@ public final class SafPathResolver {
 
     private SafPathResolver() {}
 
+    /** Match Janux add_bind_mount, including its raw-path fallback for inaccessible roots. */
+    private static String canonicalBindRoot(String root) {
+        if (!root.startsWith("/")) return null;
+        try {
+            return new File(root).getCanonicalPath();
+        } catch (IOException | SecurityException inaccessible) {
+            return root;
+        }
+    }
+
     /**
      * Resolves a readable regular host file from a {@code file://} URI or a SAF
      * {@code com.android.externalstorage.documents} URI into an active bind-mounted guest path.
@@ -54,8 +65,8 @@ public final class SafPathResolver {
                 if (!OsConstants.S_ISREG(Os.lstat(f.getPath()).st_mode)) return null;
                 File canon = f.getCanonicalFile();
                 if (!canon.isFile() || !canon.canRead()) return null;
-                String guest = DbusCodec.mapHostToGuest(canon.getAbsolutePath(), binds);
-                if (guest == null) guest = DbusCodec.mapHostToGuest(f.getAbsolutePath(), binds);
+                String guest = DbusCodec.mapHostToGuest(canon.getAbsolutePath(), binds, false,
+                    SafPathResolver::canonicalBindRoot);
                 return guest != null ? new DirectMatch(canon, guest) : null;
             }
             if ("content".equals(scheme) && EXT_STORAGE_AUTHORITY.equals(uri.getAuthority())) {
@@ -128,8 +139,8 @@ public final class SafPathResolver {
             } else {
                 if (!hostCanonFile.isFile() || !hostCanonFile.canRead()) return null;
             }
-            String guest = DbusCodec.mapHostToGuest(hostFile.getAbsolutePath(), binds);
-            if (guest == null) guest = DbusCodec.mapHostToGuest(hostCanon, binds);
+            String guest = DbusCodec.mapHostToGuest(hostCanon, binds, needWrite,
+                SafPathResolver::canonicalBindRoot);
             return guest != null ? new DirectMatch(hostCanonFile, guest) : null;
         } catch (Throwable ignored) {
             return null;
