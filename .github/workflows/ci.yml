@@ -34,13 +34,13 @@ jobs:
       - name: Build APK
         id: build_apk
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_PASS: ${{ secrets.KEY_PASS }}
+          KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.KEYSTORE_BASE64 || '' }}
+          KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.KEY_ALIAS || '' }}
+          KEYSTORE_PASS: ${{ github.event_name != 'pull_request' && secrets.KEYSTORE_PASS || '' }}
+          KEY_PASS: ${{ github.event_name != 'pull_request' && secrets.KEY_PASS || '' }}
         run: |
           mkdir -p build/artifacts
-          if [ "${{ github.event_name }}" != "pull_request" ] && [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEYSTORE_PASS" ]; then
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEYSTORE_PASS" ]; then
             printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
             chmod 600 "$RUNNER_TEMP/release.jks"
 
