@@ -268,6 +268,7 @@ static long __attribute__((noinline)) handle_sock_unix(long nr, long fd, const s
                                                        long addrlen, char *hpath, struct scratch_slot *sc,
                                                        int *slot_idx) {
     if (nr == __NR_bind && addr && addrlen == 12 && addr->sa_family == K_AF_NETLINK) {
+        if (vaudit_is_fd((int)fd)) return 0;
         long r = sc3(__NR_bind, fd, (long)addr, addrlen);
         if (r == -EACCES) {
             struct k_sockaddr_nl sa;
@@ -789,6 +790,21 @@ static long __attribute__((noinline)) handle_chroot_syscall(const char *path, ch
 static long __attribute__((noinline)) handle_getsockname_syscall(long fd, long addr, long addrlen) {
     if (vtty_is_enabled() && vtty_identify_fd((int)fd, NULL, NULL, NULL, NULL)) {
         return -ENOTSOCK;
+    }
+    if (vaudit_is_fd((int)fd)) {
+        if (!addr || !addrlen) return -EFAULT;
+        int32_t ulen = 0;
+        memcpy(&ulen, (const void *)addrlen, sizeof(ulen));
+        if (ulen < 0) return -EINVAL;
+        struct k_sockaddr_nl sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.nl_family = K_AF_NETLINK;
+        sa.nl_pid = (uint32_t)sc0(__NR_getpid);
+        uint32_t copy = ((uint32_t)ulen < (uint32_t)sizeof(sa)) ? (uint32_t)ulen : (uint32_t)sizeof(sa);
+        if (copy > 0) memcpy((void *)addr, &sa, copy);
+        uint32_t out_len = (uint32_t)sizeof(sa);
+        memcpy((void *)addrlen, &out_len, sizeof(out_len));
+        return 0;
     }
     if (vdev_uevent_enabled()) {
         int vkind = vdev_classify_fd((int)fd);
@@ -1715,6 +1731,12 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
             a1 == K_AF_NETLINK && a3 == K_NETLINK_KOBJECT_UEVENT) {
             release_slot_now(slot_idx);
             ret = vdev_open_uevent_socket(a2);
+        } else if (a1 == K_AF_NETLINK && a3 == K_NETLINK_AUDIT &&
+                   (ret == -EACCES || ret == -EPERM || ret == -EAFNOSUPPORT ||
+                    ret == -EPROTONOSUPPORT)) {
+            /* SELinux denies NETLINK_AUDIT (or the kernel lacks audit): hand
+             * libaudit's audit_open() a harmless AF_UNIX dgram fd (jx_netlink.c). */
+            ret = vaudit_open_socket(a2);
         }
         break;
     case __NR_connect:

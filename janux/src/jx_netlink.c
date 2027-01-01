@@ -346,8 +346,88 @@ static void nl_pending_reset(void) {
 #endif
 }
 
+/*
+ * Virtual NETLINK_AUDIT socket fallback (jx_dispatch_fs.c calls vaudit_open_socket()
+ * only after the real socket() failed).
+ *
+ * Android SELinux denies socket(AF_NETLINK, SOCK_RAW, NETLINK_AUDIT) with EACCES
+ * even for shell/app domains (kernels built without audit return EAFNOSUPPORT /
+ * EPROTONOSUPPORT). libaudit's audit_open() then returns -1, and shadow-utils
+ * (useradd/groupadd/usermod/passwd on Debian/Ubuntu rootfs) abort with
+ * "Cannot open audit interface - aborting." unless errno is EINVAL /
+ * EPROTONOSUPPORT / EAFNOSUPPORT.
+ *
+ * The fallback returns an unconnected AF_UNIX SOCK_DGRAM fd (SOCK_CLOEXEC /
+ * SOCK_NONBLOCK preserved), recorded by (dev, ino) so dup()/fork()/fd-number
+ * reuse keep identifying it:
+ *   - audit_open()'s fcntl(F_SETFD, FD_CLOEXEC) succeeds;
+ *   - bind()/getsockname() answer as an AF_NETLINK socket;
+ *   - sendto(..., sockaddr_nl, 12) returns 0 without sending. libaudit's
+ *     __audit_send() treats a short non-error sendto as success: audit_send()
+ *     then returns the positive sequence number and audit_log_*() reports success
+ *     without entering check_ack()'s poll()/recvfrom() wait for a kernel ACK.
+ *     (Returning the full length would wait up to 80 x 500 ms; returning -errno
+ *     makes chpasswd/PAM fail with PAM_SYSTEM_ERR.)
+ * No netlink traffic or audit log is emitted.
+ */
+#define VAUDIT_SLOTS 8
+
+static struct {
+    uint64_t dev;
+    uint64_t ino;
+    uint32_t used;
+    uint32_t _pad;
+} g_vaudit[VAUDIT_SLOTS];
+static uint32_t g_vaudit_cnt;
+static uint32_t g_vaudit_evict;
+
+static int __attribute__((noinline)) vaudit_is_fd(int fd) {
+    if (fd < 0 || __atomic_load_n(&g_vaudit_cnt, __ATOMIC_ACQUIRE) == 0) return 0;
+    struct stat st;
+    if (sc2(__NR_fstat, fd, (long)&st) != 0 || !S_ISSOCK(st.st_mode)) return 0;
+    uint64_t dev = (uint64_t)st.st_dev, ino = (uint64_t)st.st_ino;
+    for (int i = 0; i < VAUDIT_SLOTS; i++) {
+        if (__atomic_load_n(&g_vaudit[i].used, __ATOMIC_ACQUIRE) &&
+            g_vaudit[i].dev == dev && g_vaudit[i].ino == ino) return 1;
+    }
+    return 0;
+}
+
+static void __attribute__((noinline)) vaudit_record(uint64_t dev, uint64_t ino) {
+    uint32_t start = __atomic_fetch_add(&g_vaudit_evict, 1U, __ATOMIC_RELAXED) % VAUDIT_SLOTS;
+    for (uint32_t k = 0; k < VAUDIT_SLOTS; k++) {
+        uint32_t i = (start + k) % VAUDIT_SLOTS;
+        if (__atomic_load_n(&g_vaudit[i].used, __ATOMIC_ACQUIRE)) {
+            if (g_vaudit[i].dev == dev && g_vaudit[i].ino == ino) return;
+            continue;
+        }
+        g_vaudit[i].dev = dev;
+        g_vaudit[i].ino = ino;
+        if (!__atomic_exchange_n(&g_vaudit[i].used, 1U, __ATOMIC_ACQ_REL))
+            __atomic_add_fetch(&g_vaudit_cnt, 1U, __ATOMIC_RELEASE);
+        return;
+    }
+    /* All slots live: reuse the eviction candidate. */
+    g_vaudit[start].dev = dev;
+    g_vaudit[start].ino = ino;
+}
+
+static long __attribute__((noinline)) vaudit_open_socket(long type) {
+    long flags = type & (SOCK_CLOEXEC | SOCK_NONBLOCK);
+    long fd = sc3(__NR_socket, AF_UNIX, SOCK_DGRAM | flags, 0);
+    if (fd < 0) return fd;
+    struct stat st;
+    if (sc2(__NR_fstat, fd, (long)&st) == 0 && S_ISSOCK(st.st_mode)) {
+        vaudit_record((uint64_t)st.st_dev, (uint64_t)st.st_ino);
+    }
+    return fd;
+}
+
 static long __attribute__((noinline)) handle_sendto_nl(long fd, const void *buf, size_t len,
                                                        long flags, const void *addr, long addrlen) {
+    /* Emulated audit socket: report a short send so libaudit's __audit_send()
+     * returns success (audit_send() seq) without waiting for a kernel ACK. */
+    if (vaudit_is_fd((int)fd)) return 0;
 #if JANUX_ENABLE_DYN_MOUNT
     if (__builtin_expect(dyn_mnt_in_vnetns(), 0) &&
         buf && len >= sizeof(struct k_nlmsghdr) && addr && addrlen == 12) {

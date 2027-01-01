@@ -542,6 +542,9 @@ suite_android() {
     assert_eq "NETLINK_GETLINK32_OK" \
         "$("$BUILD_DIR/wrap_android_eacces" --deny-netlink-getlink32 "$JANUX_BIN" --fake-root "$ROOT" /bin/test_android_sim --netlink-getlink32)" \
         "SELinux NETLINK_ROUTE 32B RTM_GETLINK + host RTM_GETADDR fallback"
+    assert_eq "NETLINK_AUDIT_FALLBACK_OK" \
+        "$("$BUILD_DIR/wrap_android_eacces" --deny-netlink-audit "$JANUX_BIN" --fake-root "$ROOT" /bin/test_android_sim --netlink-audit-fallback)" \
+        "SELinux socket(NETLINK_AUDIT) EACCES -> virtual AF_UNIX dgram socket"
 
     local rout rerr
     rerr="$ROOT/tmp/robust.stderr"

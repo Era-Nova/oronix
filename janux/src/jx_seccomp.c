@@ -768,6 +768,17 @@ static void install_seccomp_and_sigsys(void) {
         BPF_EMIT_TRAP_JA();
     }
 
+    /* Virtual NETLINK_AUDIT socket fallback (jx_netlink.c vaudit_open_socket):
+     * trap only socket(AF_NETLINK, *, NETLINK_AUDIT) so the dispatcher can try the
+     * real call and emulate it when SELinux/kernel denies it. */
+    BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socket, 0, 6));
+    BPF_EMIT(BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])));
+    BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, K_AF_NETLINK, 0, 2));
+    BPF_EMIT(BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[2])));
+    BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, K_NETLINK_AUDIT, 1, 0));
+    BPF_EMIT(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+    BPF_EMIT_TRAP_JA();
+
     if (!vinput_is_enabled() && !vtty_is_enabled() && g_fake_root) {
         BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_getsockopt, 0, 6));
         BPF_EMIT(BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])));

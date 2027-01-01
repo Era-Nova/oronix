@@ -757,7 +757,7 @@ static int run_deny_memfd_sim(int deny_proc_fd_memfd, int deny_seal_future_write
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: %s <--proc-mount|--deny-linkat|--deny-tcgets2|--deny-siocgifindex-highfd|--deny-netlink-all|--deny-netlink-getlink32|--trap-robust-list|--android10-seccomp-trap|--deny-statx-enosys|--trap-unknown-nr|--deny-proc-net-tcp|--deny-proc-inotify|--deny-proc-fd-memfd|--deny-seal-future-write|--android-sandbox|--android-sandbox-vnetns> ...\n",
+        fprintf(stderr, "usage: %s <--proc-mount|--deny-linkat|--deny-tcgets2|--deny-siocgifindex-highfd|--deny-netlink-all|--deny-netlink-getlink32|--deny-netlink-audit|--trap-robust-list|--android10-seccomp-trap|--deny-statx-enosys|--trap-unknown-nr|--deny-proc-net-tcp|--deny-proc-inotify|--deny-proc-fd-memfd|--deny-seal-future-write|--android-sandbox|--android-sandbox-vnetns> ...\n",
                 argc > 0 ? argv[0] : "wrap_android_eacces");
         return 2;
     }
@@ -894,6 +894,23 @@ int main(int argc, char **argv) {
             BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 12U, 0, 3),
             BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[2])),
             BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 32U, 0, 1),
+            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES),
+            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        };
+        int rc = install_filter(flt, sizeof(flt) / sizeof(flt[0]));
+        if (rc != 0) return rc;
+    } else if (strcmp(argv[1], "--deny-netlink-audit") == 0) {
+        /* Denies socket(AF_NETLINK, *, NETLINK_AUDIT) with EACCES like Android SELinux. */
+        struct sock_filter flt[] = {
+            BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+            BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, WRAP_AUDIT_ARCH, 1, 0),
+            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+            BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+            BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_socket, 0, 5),
+            BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+            BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 16U, 0, 3),
+            BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[2])),
+            BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 9U, 0, 1),
             BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES),
             BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
         };

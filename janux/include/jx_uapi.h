@@ -395,6 +395,7 @@ _Static_assert(offsetof(struct stat, st_uid) == 24 && offsetof(struct stat, st_g
 #define K_TCP_ESTABLISHED        1
 #define K_TCP_SYN_SENT           2
 #define K_TCP_CLOSE              7
+#define K_NETLINK_AUDIT          9
 #define K_TCP_LISTEN             10
 #define K_NETLINK_KOBJECT_UEVENT 15
 #define K_RTM_NEWLINK            16

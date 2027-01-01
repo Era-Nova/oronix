@@ -2464,6 +2464,40 @@ static int run_proc_inotify_fallback(void) {
     return 0;
 }
 
+static int run_netlink_audit_fallback(void) {
+    /* Exercised under wrap_android_eacces --deny-netlink-audit where
+     * socket(AF_NETLINK, SOCK_RAW, NETLINK_AUDIT) returns -EACCES like Android SELinux. */
+    int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_AUDIT);
+    TEST_ASSERT(fd >= 0);
+    /* SOCK_CLOEXEC is preserved and libaudit's audit_open() fcntl(F_SETFD, FD_CLOEXEC) succeeds. */
+    TEST_ASSERT((fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0);
+    TEST_ASSERT(fcntl(fd, F_SETFD, FD_CLOEXEC) == 0);
+    /* bind()/getsockname() answer as an AF_NETLINK socket. */
+    struct sockaddr_nl sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.nl_family = AF_NETLINK;
+    TEST_ASSERT(bind(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0);
+    struct sockaddr_nl got;
+    socklen_t gotlen = sizeof(got);
+    memset(&got, 0, sizeof(got));
+    TEST_ASSERT(getsockname(fd, (struct sockaddr *)&got, &gotlen) == 0);
+    TEST_ASSERT(gotlen == sizeof(got) && got.nl_family == AF_NETLINK);
+    /* sendto() reports a short send (0 bytes): libaudit's __audit_send() treats that
+     * as success (audit_send() returns the sequence number) without entering
+     * check_ack()'s poll()/recvfrom() wait for a kernel ACK. */
+    char msg[16] = "audit-probe";
+    TEST_ASSERT(sendto(fd, msg, sizeof(msg), 0, (struct sockaddr *)&sa, sizeof(sa)) == 0);
+    TEST_ASSERT(close(fd) == 0);
+
+    /* Unrelated sockets are untouched. */
+    int ufd = socket(AF_UNIX, SOCK_DGRAM, 0);
+    TEST_ASSERT(ufd >= 0);
+    TEST_ASSERT(close(ufd) == 0);
+
+    printf("NETLINK_AUDIT_FALLBACK_OK\n");
+    return 0;
+}
+
 static int run_trap_unknown_nr(void) {
     TEST_ASSERT_ERRNO(syscall(999L), ENOSYS);
     printf("TRAP_UNKNOWN_NR_OK\n");
@@ -2479,6 +2513,7 @@ int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "--tcgets2-fallback") == 0) return run_tcgets2_fallback();
     if (argc >= 2 && strcmp(argv[1], "--netlink-fallback") == 0) return run_netlink_fallback();
     if (argc >= 2 && strcmp(argv[1], "--netlink-getlink32") == 0) return run_netlink_getlink32();
+    if (argc >= 2 && strcmp(argv[1], "--netlink-audit-fallback") == 0) return run_netlink_audit_fallback();
     if (argc >= 2 && strcmp(argv[1], "--robust-list-fallback") == 0) return run_robust_list_fallback();
     if (argc >= 3 && strcmp(argv[1], "--robust-post-exec") == 0) return run_robust_post_exec(argv[2]);
     if (argc >= 2 && strcmp(argv[1], "--proc-net-tcp") == 0) return run_proc_net_tcp_fallback();
