@@ -42,6 +42,76 @@ static int is_proc_self_exe(const char *vpath) {
     return 0;
 }
 
+/* Virtual hostname: first call loads <rootfs>/etc/hostname (first token of the first line);
+ * sethostname() under --fake-root / CLONE_NEWUTS stores the override in
+ * <ipc_dir>/hostname (shared across processes of this deployment, like a real UTS
+ * namespace) and takes precedence. Empty result = use the host's utsname. */
+static int jx_hostname_from_file(const char *path, char *out, size_t out_cap) {
+    long fd = sc4(__NR_openat, AT_FDCWD, (long)path, O_RDONLY | O_CLOEXEC, 0);
+    if (fd < 0) return 0;
+    char buf[65];
+    long n = sc3(__NR_read, fd, (long)buf, (long)(sizeof(buf) - 1));
+    (void)sc1(__NR_close, fd);
+    if (n <= 0) return 0;
+    long l = 0;
+    while (l < n && buf[l] != '\n' && buf[l] != '\r' && buf[l] != ' ' && buf[l] != '\t') l++;
+    if (l <= 0 || (size_t)l >= out_cap) return 0;
+    memcpy(out, buf, (size_t)l);
+    out[l] = '\0';
+    return 1;
+}
+
+static const char *jx_vhostname_get(void) {
+    /* Inside a virtual CLONE_NEWUTS namespace the hostname set there is local to the
+     * namespace (inherited by fork) and must not consult or update the shared file. */
+    if (g_vhostname_ns) return g_vhostname;
+    char p[PATH_MAX_LEN];
+    if (g_ipc_dir[0]) {
+        size_t il = c_strlen(g_ipc_dir);
+        static const char hsuf[] = "/hostname";
+        if (il + sizeof(hsuf) <= sizeof(p)) {
+            memcpy(p, g_ipc_dir, il);
+            memcpy(p + il, hsuf, sizeof(hsuf));
+            if (jx_hostname_from_file(p, g_vhostname, sizeof(g_vhostname))) return g_vhostname;
+        }
+    }
+    if (!g_vhostname[0] && g_rootfs[0]) {
+        static const char suffix[] = "/etc/hostname";
+        size_t rl = c_strlen(g_rootfs);
+        if (rl + sizeof(suffix) <= sizeof(p)) {
+            memcpy(p, g_rootfs, rl);
+            memcpy(p + rl, suffix, sizeof(suffix));
+            (void)jx_hostname_from_file(p, g_vhostname, sizeof(g_vhostname));
+        }
+    }
+    return g_vhostname;
+}
+
+static void __attribute__((unused)) jx_vhostname_set_local(const char *name, size_t len) {
+    if (len > 64) len = 64;
+    if (len > 0) memcpy(g_vhostname, name, len);
+    g_vhostname[len] = '\0';
+    g_vhostname_ns = 1;
+}
+
+static void __attribute__((unused)) jx_vhostname_store(const char *name, size_t len) {
+    g_vhostname_ns = 0;
+    if (len > 64) len = 64;
+    if (len > 0) memcpy(g_vhostname, name, len);
+    g_vhostname[len] = '\0';
+    if (!g_ipc_dir[0]) return;
+    char p[PATH_MAX_LEN];
+    size_t il = c_strlen(g_ipc_dir);
+    static const char hsuf[] = "/hostname";
+    if (il + sizeof(hsuf) > sizeof(p)) return;
+    memcpy(p, g_ipc_dir, il);
+    memcpy(p + il, hsuf, sizeof(hsuf));
+    long fd = sc4(__NR_openat, AT_FDCWD, (long)p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    if (len > 0) (void)sc3(__NR_write, fd, (long)g_vhostname, (long)len);
+    (void)sc1(__NR_close, fd);
+}
+
 /* Returns -1 if s has any ".." component, else count of non-"." components clamped to 2. */
 static int tail_child_depth(const char *s) {
     int depth = 0;

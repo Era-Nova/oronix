@@ -100,7 +100,6 @@ static uint32_t g_vns_mask;
 static int      g_in_vuserns;
 static uint32_t g_dmnt_tmpfs_seq;
 static uint32_t g_dmnt_reaped_pid;
-static char     g_vhostname[65];
 
 static inline void dmnt_invalidate_caches(void) {
     nix_cache_reset_root();
@@ -1951,9 +1950,12 @@ static long __attribute__((noinline)) handle_prctl_capbset_drop(long cap) {
 static long __attribute__((noinline)) handle_sethostname_syscall(const char *name, long len) {
     if (len < 0 || len > 64) return -EINVAL;
     if (!name && len > 0) return -EFAULT;
-    if ((dyn_mnt_vns_mask() & (uint32_t)CLONE_NEWUTS) || (g_fake_root && g_euid == 0)) {
-        if (len > 0) memcpy(g_vhostname, name, (size_t)len);
-        g_vhostname[len] = '\0';
+    if (dyn_mnt_vns_mask() & (uint32_t)CLONE_NEWUTS) {
+        jx_vhostname_set_local(name, (size_t)len);
+        return 0;
+    }
+    if (g_fake_root && g_euid == 0) {
+        jx_vhostname_store(name, (size_t)len);
         return 0;
     }
     return -EPERM;

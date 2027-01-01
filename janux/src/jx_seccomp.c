@@ -497,7 +497,7 @@ static void install_seccomp_and_sigsys(void) {
         __NR_futimesat,
 #endif
         __NR_utimensat,
-        __NR_chdir, __NR_chroot, __NR_getcwd, __NR_statfs, __NR_inotify_add_watch,
+        __NR_chdir, __NR_chroot, __NR_getcwd, __NR_statfs, __NR_uname, __NR_inotify_add_watch,
         __NR_getxattr, __NR_lgetxattr, __NR_listxattr, __NR_llistxattr,
         __NR_setxattr, __NR_lsetxattr, __NR_removexattr, __NR_lremovexattr,
         __NR_connect, __NR_bind, __NR_listen, __NR_accept4,
@@ -539,7 +539,7 @@ static void install_seccomp_and_sigsys(void) {
         __NR_getresuid, __NR_getresgid, __NR_getgroups,
     };
 
-    uint32_t list[128];
+    uint32_t list[192];
     const int list_cap = (int)(sizeof(list) / sizeof(list[0]));
     int lcnt = 0;
     for (size_t i = 0; i < sizeof(trapped) / sizeof(trapped[0]); i++) {

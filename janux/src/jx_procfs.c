@@ -411,8 +411,22 @@ static void fix_symlink_stat_fd(int fd, void *buf, int is_statx) {
     }
 }
 
+static int is_virtual_hostname_path(const char *hpath) {
+    return c_strcmp(hpath, "/proc/sys/kernel/hostname") == 0 && jx_vhostname_get()[0];
+}
+
 static long __attribute__((noinline)) host_stat_fallback(const char *hpath, long ret, void *buf) {
     if (ret == 0) fix_symlink_stat_path(hpath, buf, 0);
+    if (ret == -EACCES && is_virtual_hostname_path(hpath)) {
+        if (!buf) return -EFAULT;
+        struct stat *st = (struct stat *)buf;
+        memset(st, 0, sizeof(*st));
+        st->st_ino = 0xF0000030UL;
+        st->st_nlink = 1;
+        st->st_mode = S_IFREG | 0444;
+        st->st_blksize = 1024;
+        return 0;
+    }
     int pdir = synth_pci_dir_kind(hpath);
     if (pdir > 0 && (ret == -EACCES || (pdir == 3 && ret == -ENOENT))) {
         if (!buf) return -EFAULT;
@@ -453,6 +467,18 @@ static long __attribute__((noinline)) host_stat_fallback(const char *hpath, long
 
 static long __attribute__((noinline)) host_statx_fallback(const char *hpath, long ret, void *buf) {
     if (ret == 0) fix_symlink_stat_path(hpath, buf, 1);
+    if (ret == -EACCES && is_virtual_hostname_path(hpath)) {
+        if (!buf) return -EFAULT;
+        struct statx *stx = (struct statx *)buf;
+        memset(stx, 0, sizeof(*stx));
+        stx->stx_mask = STATX_TYPE | STATX_MODE | STATX_NLINK | STATX_UID | STATX_GID |
+                        STATX_INO | STATX_SIZE | STATX_BLOCKS;
+        stx->stx_blksize = 1024;
+        stx->stx_nlink = 1;
+        stx->stx_mode = S_IFREG | 0444;
+        stx->stx_ino = 0xF0000030ULL;
+        return 0;
+    }
     int pdir = synth_pci_dir_kind(hpath);
     if (pdir > 0 && (ret == -EACCES || (pdir == 3 && ret == -ENOENT))) {
         if (!buf) return -EFAULT;
@@ -498,6 +524,7 @@ static long __attribute__((noinline)) host_statx_fallback(const char *hpath, lon
 }
 
 static inline long host_access_fallback(const char *hpath, long mode, long ret) {
+    if (ret == -EACCES && is_virtual_hostname_path(hpath) && (mode & ~((long)R_OK)) == 0) return 0;
     int pdir = synth_pci_dir_kind(hpath);
     if (pdir > 0 && (ret == -EACCES || (pdir == 3 && ret == -ENOENT)) &&
         (mode & ~((long)(R_OK | X_OK))) == 0) {
@@ -617,6 +644,88 @@ static long __attribute__((noinline)) memfd_dup_readonly_fallback(const char *hp
     return dfd;
 }
 
+struct jx_proc_sbuf { char *b; size_t n, cap; };
+static void jps_puts(struct jx_proc_sbuf *s, const char *t) {
+    while (*t && s->n + 1 < s->cap) s->b[s->n++] = *t++;
+}
+static void jps_putu(struct jx_proc_sbuf *s, uint32_t v) {
+    char d[12];
+    int k = 0;
+    do { d[k++] = (char)('0' + (v % 10U)); v /= 10U; } while (v);
+    while (k > 0 && s->n + 1 < s->cap) s->b[s->n++] = d[--k];
+}
+
+/* Synthetic /proc/(self|thread-self|<pid>|<tid>)/status under --fake-root: rewrite the
+ * Uid/Gid/Groups lines to the virtual credentials (the host kernel reports the real
+ * Android uid 2000 there, contradicting getuid() == 0 inside the guest). */
+static long synth_proc_status_fd(const char *hpath, long flags) {
+    int sfd = (int)sc4(__NR_openat, AT_FDCWD, (long)hpath, O_RDONLY | O_CLOEXEC, 0);
+    if (sfd < 0) return -EACCES;
+    char in[8192], out[8192];
+    long total = 0;
+    while (total < (long)sizeof(in) - 1) {
+        long r = sc3(__NR_read, sfd, (long)(in + total), (long)(sizeof(in) - 1 - total));
+        if (r < 0) { if (r == -EINTR) continue; break; }
+        if (r == 0) break;
+        total += r;
+    }
+    (void)sc1(__NR_close, sfd);
+    if (total <= 0) return -EACCES;
+    struct jx_proc_sbuf sb = { out, 0, sizeof(out) };
+    const char *p = in, *end = in + total;
+    while (p < end && sb.n + 1 < sb.cap) {
+        const char *nl = p;
+        while (nl < end && *nl != '\n') nl++;
+        size_t ll = (size_t)(nl - p);
+        if (ll >= 4 && c_strncmp(p, "Uid:", 4) == 0) {
+            jps_puts(&sb, "Uid:\t"); jps_putu(&sb, g_ruid); jps_puts(&sb, "\t");
+            jps_putu(&sb, g_euid); jps_puts(&sb, "\t");
+            jps_putu(&sb, g_suid); jps_puts(&sb, "\t");
+            jps_putu(&sb, g_fsuid); jps_puts(&sb, "\n");
+        } else if (ll >= 4 && c_strncmp(p, "Gid:", 4) == 0) {
+            jps_puts(&sb, "Gid:\t"); jps_putu(&sb, g_rgid); jps_puts(&sb, "\t");
+            jps_putu(&sb, g_egid); jps_puts(&sb, "\t");
+            jps_putu(&sb, g_sgid); jps_puts(&sb, "\t");
+            jps_putu(&sb, g_fsgid); jps_puts(&sb, "\n");
+        } else if (ll >= 7 && c_strncmp(p, "Groups:", 7) == 0) {
+            jps_puts(&sb, "Groups:\t");
+            for (int i = 0; i < g_nvgroups; i++) { jps_putu(&sb, g_vgroups[i]); jps_puts(&sb, " "); }
+            jps_puts(&sb, "\n");
+        } else {
+            for (size_t i = 0; i < ll && sb.n + 1 < sb.cap; i++) sb.b[sb.n++] = p[i];
+            if (nl < end && sb.n + 1 < sb.cap) sb.b[sb.n++] = '\n';
+        }
+        p = (nl < end) ? nl + 1 : end;
+    }
+    int fd = (int)sc2(__NR_memfd_create, (long)"oronix-status", (flags & O_CLOEXEC) ? K_MFD_CLOEXEC : 0);
+    if (fd < 0) return -EACCES;
+    long off = 0;
+    while (off < (long)sb.n) {
+        long w = sc3(__NR_write, fd, (long)(out + off), (long)(sb.n - (size_t)off));
+        if (w <= 0) { (void)sc1(__NR_close, fd); return -EACCES; }
+        off += w;
+    }
+    (void)sc3(__NR_lseek, fd, 0, 0);
+    return fd;
+}
+
+/* Synthetic /proc/sys/kernel/hostname matching the virtual utsname nodename. */
+static long synth_proc_hostname_fd(long flags) {
+    const char *hn = jx_vhostname_get();
+    if (!hn[0]) return -EACCES;
+    int fd = (int)sc2(__NR_memfd_create, (long)"oronix-hostname", (flags & O_CLOEXEC) ? K_MFD_CLOEXEC : 0);
+    if (fd < 0) return -EACCES;
+    size_t hl = c_strlen(hn);
+    char nl = '\n';
+    if (sc3(__NR_write, fd, (long)hn, (long)hl) != (long)hl ||
+        sc3(__NR_write, fd, (long)&nl, 1) != 1) {
+        (void)sc1(__NR_close, fd);
+        return -EACCES;
+    }
+    (void)sc3(__NR_lseek, fd, 0, 0);
+    return fd;
+}
+
 static long __attribute__((noinline)) host_open_with_proc_fallback(const char *hpath, long flags, long mode) {
     if (vtty_is_enabled() && (flags & O_ACCMODE) == O_RDONLY && !(flags & O_DIRECTORY) &&
         c_strcmp(hpath, "/proc/tty/drivers") == 0) {
@@ -624,10 +733,20 @@ static long __attribute__((noinline)) host_open_with_proc_fallback(const char *h
         if (mfd >= 0) return mfd;
     }
     if ((flags & O_ACCMODE) == O_RDONLY &&
-        !(flags & (O_DIRECTORY | O_CREAT | O_TRUNC | O_EXCL | O_APPEND | O_PATH)) &&
-        is_self_proc_auxv(hpath)) {
-        long afd = synth_proc_auxv_fd(flags);
-        if (afd >= 0) return afd;
+        !(flags & (O_DIRECTORY | O_CREAT | O_TRUNC | O_EXCL | O_APPEND | O_PATH))) {
+        if (is_self_proc_auxv(hpath)) {
+            long afd = synth_proc_auxv_fd(flags);
+            if (afd >= 0) return afd;
+        } else if (c_strcmp(hpath, "/proc/sys/kernel/hostname") == 0) {
+            long hfd = synth_proc_hostname_fd(flags);
+            if (hfd >= 0) return hfd;
+        } else if (g_fake_root) {
+            const char *t = proc_strip_self_prefix(hpath, 1);
+            if (t && c_strcmp(t, "status") == 0) {
+                long sfd = synth_proc_status_fd(hpath, flags);
+                if (sfd >= 0) return sfd;
+            }
+        }
     }
     long r = sc4(__NR_openat, AT_FDCWD, (long)hpath, flags, mode);
     if ((flags & O_ACCMODE) != O_RDONLY) return r;

@@ -277,6 +277,21 @@ static void __attribute__((noinline)) sigsys_dispatch_body(int sig, siginfo_t *i
     case __NR_sethostname:
         ret = handle_sethostname_syscall((const char *)a1, a2);
         break;
+    case __NR_uname: {
+        struct new_utsname u;
+        ret = sc1(__NR_uname, (long)&u);
+        if (ret == 0) {
+            const char *hn = jx_vhostname_get();
+            if (hn[0]) {
+                size_t hl = c_strlen(hn);
+                if (hl > sizeof(u.nodename) - 1) hl = sizeof(u.nodename) - 1;
+                memset(u.nodename, 0, sizeof(u.nodename));
+                memcpy(u.nodename, hn, hl);
+            }
+            memcpy((void *)a1, &u, sizeof(u));
+        }
+        break;
+    }
     case __NR_dup:
         ret = sc1(__NR_dup, a1);
         if (ret >= 0 && __builtin_expect(dyn_mnt_active(), 0)) {

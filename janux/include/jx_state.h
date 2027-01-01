@@ -167,6 +167,11 @@ static int g_has_hwcap, g_has_hwcap2, g_has_clktck, g_has_minsigstksz;
  * /proc/(self|thread-self|<pid>)/auxv. Rust >= 1.9x std reads AT_EXECFN from there. */
 static uint64_t g_guest_auxv[64];
 static int g_guest_auxv_n; /* words */
+/* Virtual hostname (utsname nodename): lazily loaded from <rootfs>/etc/hostname or
+ * <ipc_dir>/hostname; sethostname() under --fake-root updates the shared one, inside a
+ * virtual CLONE_NEWUTS namespace it stays process-local (g_vhostname_ns != 0). */
+static char g_vhostname[65];
+static int g_vhostname_ns;
 /* Bound emulated AF_UNIX filesystem sockets: abstract-name hash -> path the program
  * passed to bind()/connect(), so getsockname()/getpeername() report the real path. */
 #define MAX_UNIX_EMU_NAMES 16
