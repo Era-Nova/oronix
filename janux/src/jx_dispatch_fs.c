@@ -534,6 +534,7 @@ static long __attribute__((noinline)) handle_newfstatat_syscall(int dirfd, const
         ret = rc < 0 ? rc : host_stat_fallback(p1, sc4(__NR_newfstatat, AT_FDCWD, (long)p1, (long)buf, flags), buf);
     }
     if (ret == 0) {
+        if (by_fd) fix_symlink_stat_fd(dirfd, buf, 0);
         patch_fake_stat(buf);
         if (need_vp && buf) {
             struct stat *fst = (struct stat *)buf;
@@ -614,6 +615,7 @@ static long __attribute__((noinline)) handle_statx_syscall(int dirfd, const char
         ret = rc < 0 ? rc : host_statx_fallback(p1, sc5(__NR_statx, AT_FDCWD, (long)p1, flags, mask, (long)buf), buf);
     }
     if (ret == 0) {
+        if (by_fd) fix_symlink_stat_fd(dirfd, buf, 1);
         patch_fake_statx(buf);
         if (need_vp && buf) {
             struct statx *fstx = (struct statx *)buf;
@@ -1117,6 +1119,7 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
     case __NR_fstat:
         ret = sc2(__NR_fstat, a1, a2);
         if (ret == 0) {
+            fix_symlink_stat_fd((int)a1, (void *)a2, 0);
             patch_fake_stat((void *)a2);
             if ((vinput_is_enabled() || vusb_is_enabled() || vtty_is_enabled()) && a2) {
                 struct stat *fst = (struct stat *)a2;

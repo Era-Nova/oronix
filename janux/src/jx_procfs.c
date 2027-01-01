@@ -372,7 +372,47 @@ static long __attribute__((noinline)) vtty_synth_proc_tty_drivers(long flags) {
     return fd;
 }
 
+/* Some Android filesystems (f2fs on e.g. vivo kernels) report a padded inode size for
+ * symlinks (18/34 bytes) instead of the target length. Tools that size their readlink
+ * buffer from lstat() (dpkg-realpath asserts size == readlink() result, GNU tar, ...)
+ * then fail, so normalize symlink st_size to the real target length. */
+static long symlink_actual_size_fd(int dirfd, const char *path) {
+    char tmp[PATH_MAX_LEN];
+    return sc4(__NR_readlinkat, dirfd, (long)path, (long)tmp, (long)sizeof(tmp));
+}
+
+static void fix_symlink_stat_path(const char *hpath, void *buf, int is_statx) {
+    if (!buf || c_strncmp(hpath, "/proc/", 6) == 0) return;
+    if (is_statx) {
+        struct statx *stx = (struct statx *)buf;
+        if (!(stx->stx_mask & STATX_TYPE) || !S_ISLNK(stx->stx_mode)) return;
+        long n = symlink_actual_size_fd(AT_FDCWD, hpath);
+        if (n >= 0) stx->stx_size = (uint64_t)n;
+    } else {
+        struct stat *st = (struct stat *)buf;
+        if (!S_ISLNK(st->st_mode)) return;
+        long n = symlink_actual_size_fd(AT_FDCWD, hpath);
+        if (n >= 0) st->st_size = (off_t)n;
+    }
+}
+
+static void fix_symlink_stat_fd(int fd, void *buf, int is_statx) {
+    if (!buf) return;
+    if (is_statx) {
+        struct statx *stx = (struct statx *)buf;
+        if (!(stx->stx_mask & STATX_TYPE) || !S_ISLNK(stx->stx_mode)) return;
+        long n = symlink_actual_size_fd(fd, "");
+        if (n >= 0) stx->stx_size = (uint64_t)n;
+    } else {
+        struct stat *st = (struct stat *)buf;
+        if (!S_ISLNK(st->st_mode)) return;
+        long n = symlink_actual_size_fd(fd, "");
+        if (n >= 0) st->st_size = (off_t)n;
+    }
+}
+
 static long __attribute__((noinline)) host_stat_fallback(const char *hpath, long ret, void *buf) {
+    if (ret == 0) fix_symlink_stat_path(hpath, buf, 0);
     int pdir = synth_pci_dir_kind(hpath);
     if (pdir > 0 && (ret == -EACCES || (pdir == 3 && ret == -ENOENT))) {
         if (!buf) return -EFAULT;
@@ -412,6 +452,7 @@ static long __attribute__((noinline)) host_stat_fallback(const char *hpath, long
 }
 
 static long __attribute__((noinline)) host_statx_fallback(const char *hpath, long ret, void *buf) {
+    if (ret == 0) fix_symlink_stat_path(hpath, buf, 1);
     int pdir = synth_pci_dir_kind(hpath);
     if (pdir > 0 && (ret == -EACCES || (pdir == 3 && ret == -ENOENT))) {
         if (!buf) return -EFAULT;
