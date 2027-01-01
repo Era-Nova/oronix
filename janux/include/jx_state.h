@@ -167,6 +167,15 @@ static int g_has_hwcap, g_has_hwcap2, g_has_clktck, g_has_minsigstksz;
  * /proc/(self|thread-self|<pid>)/auxv. Rust >= 1.9x std reads AT_EXECFN from there. */
 static uint64_t g_guest_auxv[64];
 static int g_guest_auxv_n; /* words */
+/* Bound emulated AF_UNIX filesystem sockets: abstract-name hash -> path the program
+ * passed to bind()/connect(), so getsockname()/getpeername() report the real path. */
+#define MAX_UNIX_EMU_NAMES 16
+static struct jx_unix_emu_name {
+    uint64_t hash;
+    uint16_t len;
+    char path[108];
+} g_unix_emu_names[MAX_UNIX_EMU_NAMES];
+static int g_unix_emu_next;
 static uintptr_t g_va_limit;
 
 #if JANUX_ENABLE_TEST_HOOKS

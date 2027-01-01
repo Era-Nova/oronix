@@ -264,6 +264,134 @@ static long __attribute__((noinline)) handle_readlinkat(int dirfd, const char *p
     return (long)copy;
 }
 
+/* Android SELinux denies bind() on filesystem AF_UNIX socket paths for the shell and app
+ * domains (no sock_file create in shell_data_file/app_data_file). That breaks tmux,
+ * ssh-agent and Python >= 3.14's default multiprocessing "forkserver" which binds a
+ * listener in $TMPDIR. Emulate such sockets over the abstract namespace: bind/connect
+ * derive a deterministic abstract name from the resolved host path, and bind drops a
+ * regular placeholder file at the path so chmod/stat/unlink and stale-socket checks
+ * keep working. Placeholder (regular-file) paths route connect() to the abstract name. */
+#define JX_UNIX_EMU_PREFIX "janux-unix-"
+
+static uint64_t jx_unix_hash_path(const char *hpath) {
+    return nix_hash_final(nix_hash_step(NIX_FNV_OFFSET, hpath, c_strlen(hpath)));
+}
+
+static void jx_unix_emu_addr_hash(uint64_t h, struct sockaddr_un *nun, long *len_out) {
+    static const char hex[] = "0123456789abcdef";
+    memset(nun, 0, sizeof(*nun));
+    nun->sun_family = AF_UNIX;
+    size_t pos = 1; /* leading NUL selects the abstract namespace */
+    const char *pfx = JX_UNIX_EMU_PREFIX;
+    while (*pfx) nun->sun_path[pos++] = *pfx++;
+    for (int i = 15; i >= 0; i--) nun->sun_path[pos++] = hex[(h >> (i * 4)) & 0xf];
+    *len_out = (long)(offsetof(struct sockaddr_un, sun_path) + pos);
+}
+
+/* Remember hash -> path passed by the program in a process-local table so
+ * getsockname()/getpeername() can report the filesystem path instead of the internal
+ * abstract name. */
+static void jx_unix_emu_record(uint64_t h, const char *gpath) {
+    if (!gpath || !gpath[0]) return;
+    size_t gl = c_strlen(gpath);
+    if (gl > sizeof(g_unix_emu_names[0].path) - 1) gl = sizeof(g_unix_emu_names[0].path) - 1;
+    int slot = -1;
+    for (int i = 0; i < MAX_UNIX_EMU_NAMES; i++) {
+        if (__atomic_load_n(&g_unix_emu_names[i].hash, __ATOMIC_ACQUIRE) == h &&
+            g_unix_emu_names[i].len != 0) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        slot = (int)((unsigned)__atomic_fetch_add(&g_unix_emu_next, 1, __ATOMIC_RELAXED) %
+                     MAX_UNIX_EMU_NAMES);
+        __atomic_store_n(&g_unix_emu_names[slot].hash, 0, __ATOMIC_RELAXED);
+    }
+    memcpy(g_unix_emu_names[slot].path, gpath, gl);
+    g_unix_emu_names[slot].len = (uint16_t)gl;
+    __atomic_store_n(&g_unix_emu_names[slot].hash, h, __ATOMIC_RELEASE);
+}
+
+/* Rewrite an abstract "janux-unix-<hash>" name returned by the kernel back to the
+ * filesystem path. Returns 1 and updates the caller's sockaddr/addrlen if translated. */
+static int jx_unix_emu_translate(void *addr, long addrlen_ptr) {
+    if (!addr || !addrlen_ptr) return 0;
+    uint32_t ulen = 0;
+    memcpy(&ulen, (const void *)addrlen_ptr, sizeof(ulen));
+    const uint32_t need = (uint32_t)(offsetof(struct sockaddr_un, sun_path) + 1 +
+                                     (sizeof(JX_UNIX_EMU_PREFIX) - 1) + 16);
+    if (ulen < need) return 0;
+    struct sockaddr_un cur;
+    memcpy(&cur, addr, need < sizeof(cur) ? need : sizeof(cur));
+    if (cur.sun_family != AF_UNIX || cur.sun_path[0] != '\0') return 0;
+    if (!c_memeq(cur.sun_path + 1, JX_UNIX_EMU_PREFIX, sizeof(JX_UNIX_EMU_PREFIX) - 1)) return 0;
+    uint64_t h = 0;
+    const char *hex = cur.sun_path + 1 + (sizeof(JX_UNIX_EMU_PREFIX) - 1);
+    for (int i = 0; i < 16; i++) {
+        char ch = hex[i];
+        uint64_t v;
+        if (ch >= '0' && ch <= '9') v = (uint64_t)(ch - '0');
+        else if (ch >= 'a' && ch <= 'f') v = (uint64_t)(ch - 'a' + 10);
+        else return 0;
+        h = (h << 4) | v;
+    }
+    for (int i = 0; i < MAX_UNIX_EMU_NAMES; i++) {
+        if (__atomic_load_n(&g_unix_emu_names[i].hash, __ATOMIC_ACQUIRE) != h) continue;
+        uint16_t pl = g_unix_emu_names[i].len;
+        if (pl == 0) continue;
+        if (pl > sizeof(cur.sun_path) - 1) pl = sizeof(cur.sun_path) - 1;
+        struct sockaddr_un out;
+        memset(&out, 0, sizeof(out));
+        out.sun_family = AF_UNIX;
+        memcpy(out.sun_path, g_unix_emu_names[i].path, pl);
+        uint32_t full = (uint32_t)(offsetof(struct sockaddr_un, sun_path) + pl + 1);
+        uint32_t copy = full < ulen ? full : ulen;
+        if (copy > sizeof(out)) copy = (uint32_t)sizeof(out);
+        memcpy(addr, &out, copy);
+        memcpy((void *)addrlen_ptr, &full, sizeof(full));
+        return 1;
+    }
+    return 0;
+}
+
+static long jx_unix_emu_bind(long fd, const char *hpath, const char *gpath) {
+    struct stat st;
+    if (sc4(__NR_newfstatat, AT_FDCWD, (long)hpath, (long)&st, AT_SYMLINK_NOFOLLOW) == 0)
+        return -EADDRINUSE;
+    /* Placeholder keeps the directory entry: mode comes from umask like a real socket.
+     * Create it before binding so a failure (unwritable dir, race) leaves the fd unbound. */
+    int pfd = (int)sc4(__NR_openat, AT_FDCWD, (long)hpath, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0777);
+    if (pfd < 0) return pfd == -EEXIST ? -EADDRINUSE : pfd;
+    (void)sc1(__NR_close, pfd);
+    uint64_t h = jx_unix_hash_path(hpath);
+    struct sockaddr_un nun;
+    long nlen = 0;
+    jx_unix_emu_addr_hash(h, &nun, &nlen);
+    long r = sc3(__NR_bind, fd, (long)&nun, nlen);
+    if (r < 0) {
+        (void)sc3(__NR_unlinkat, AT_FDCWD, (long)hpath, 0);
+        return r;
+    }
+    jx_unix_emu_record(h, gpath);
+    return 0;
+}
+
+static int jx_unix_is_emu_placeholder(const char *hpath) {
+    struct stat st;
+    return sc4(__NR_newfstatat, AT_FDCWD, (long)hpath, (long)&st, 0) == 0 && S_ISREG(st.st_mode);
+}
+
+static long jx_unix_emu_connect(long fd, const char *hpath, const char *gpath) {
+    uint64_t h = jx_unix_hash_path(hpath);
+    struct sockaddr_un nun;
+    long nlen = 0;
+    jx_unix_emu_addr_hash(h, &nun, &nlen);
+    long r = sc3(__NR_connect, fd, (long)&nun, nlen);
+    if (r == 0 || r == -EINPROGRESS) jx_unix_emu_record(h, gpath);
+    return r;
+}
+
 static long __attribute__((noinline)) handle_sock_unix(long nr, long fd, const struct sockaddr *addr,
                                                        long addrlen, char *hpath, struct scratch_slot *sc,
                                                        int *slot_idx) {
@@ -290,52 +418,77 @@ static long __attribute__((noinline)) handle_sock_unix(long nr, long fd, const s
             int is_abs = (un->sun_path[0] == '/');
             int check_ro = (nr == __NR_bind) &&
                            (dyn_mnt_active() || __builtin_expect(g_has_ro_binds, 0));
-            if (is_abs || check_ro) {
-                char gpath[sizeof(un->sun_path) + 1];
-                size_t n = path_cap < sizeof(un->sun_path) ? path_cap : sizeof(un->sun_path);
-                memcpy(gpath, un->sun_path, n);
-                gpath[n] = '\0';
+            char gpath[sizeof(un->sun_path) + 1];
+            size_t n = path_cap < sizeof(un->sun_path) ? path_cap : sizeof(un->sun_path);
+            memcpy(gpath, un->sun_path, n);
+            gpath[n] = '\0';
 
-                int rc = resolve_guest_path_slot(AT_FDCWD, gpath, check_ro ? RP_CHECK_RO : 0,
-                                                 hpath, PATH_MAX_LEN, NULL, 0, sc);
-                if (rc < 0) return rc;
-                if (is_abs) {
-                    size_t hlen = c_strlen(hpath);
-                    struct sockaddr_un nun;
-                    memset(&nun, 0, sizeof(nun));
-                    nun.sun_family = AF_UNIX;
+            /* connect() follows a symlink in the final component like the kernel does;
+             * bind() on a symlink path reports EADDRINUSE (handled via the existing
+             * symlink inode check), so only follow for connect. */
+            int rflags = check_ro ? RP_CHECK_RO : 0;
+            if (nr == __NR_connect) rflags |= RP_FOLLOW;
+            int rc = resolve_guest_path_slot(AT_FDCWD, gpath, rflags,
+                                             hpath, PATH_MAX_LEN, NULL, 0, sc);
+            if (rc < 0 && (is_abs || check_ro)) return rc;
+            int have_hpath = (rc >= 0);
 
-                    if (hlen < sizeof(un->sun_path)) {
-                        memcpy(nun.sun_path, hpath, hlen + 1);
-                        if (nr == __NR_connect) release_slot_now(slot_idx);
-                        return sc3(nr, fd, (long)&nun, (long)(offsetof(struct sockaddr_un, sun_path) + hlen + 1));
-                    }
+            /* Emulated filesystem socket: the bound path is a regular placeholder file. */
+            if (nr == __NR_connect && have_hpath && jx_unix_is_emu_placeholder(hpath)) {
+                long cr = jx_unix_emu_connect(fd, hpath, gpath);
+                release_slot_now(slot_idx);
+                return cr;
+            }
+            if (is_abs && have_hpath) {
+                size_t hlen = c_strlen(hpath);
+                struct sockaddr_un nun;
+                memset(&nun, 0, sizeof(nun));
+                nun.sun_family = AF_UNIX;
 
-                    /* Work around AF_UNIX sun_path[108] limit via /proc/self/fd/<parent_dfd>/<basename> */
-                    size_t slash = hlen;
-                    while (slash > 0 && hpath[slash - 1] != '/') slash--;
-                    if (slash > 0 && slash < hlen) {
-                        const char *base = hpath + slash;
-                        size_t blen = hlen - slash;
-                        hpath[slash - 1] = '\0';
-                        int dfd = (int)sc4(__NR_openat, AT_FDCWD, (long)(slash == 1 ? "/" : hpath),
-                                           O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
-                        if (dfd >= 0) {
-                            size_t pos = fmt_proc_fd(nun.sun_path, dfd);
-                            nun.sun_path[pos++] = '/';
-                            if (pos + blen < sizeof(nun.sun_path)) {
-                                memcpy(nun.sun_path + pos, base, blen + 1);
-                                if (nr == __NR_connect) release_slot_now(slot_idx);
-                                long r = sc3(nr, fd, (long)&nun,
-                                             (long)(offsetof(struct sockaddr_un, sun_path) + pos + blen + 1));
-                                sc1(__NR_close, dfd);
-                                return r;
-                            }
+                if (hlen < sizeof(un->sun_path)) {
+                    memcpy(nun.sun_path, hpath, hlen + 1);
+                    if (nr == __NR_connect) release_slot_now(slot_idx);
+                    long r = sc3(nr, fd, (long)&nun, (long)(offsetof(struct sockaddr_un, sun_path) + hlen + 1));
+                    if (r == -EACCES && nr == __NR_bind) r = jx_unix_emu_bind(fd, hpath, gpath);
+                    return r;
+                }
+
+                /* Work around AF_UNIX sun_path[108] limit via /proc/self/fd/<parent_dfd>/<basename> */
+                size_t slash = hlen;
+                while (slash > 0 && hpath[slash - 1] != '/') slash--;
+                if (slash > 0 && slash < hlen) {
+                    const char *base = hpath + slash;
+                    size_t blen = hlen - slash;
+                    char saved = hpath[slash - 1];
+                    hpath[slash - 1] = '\0';
+                    int dfd = (int)sc4(__NR_openat, AT_FDCWD, (long)(slash == 1 ? "/" : hpath),
+                                       O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
+                    hpath[slash - 1] = saved;
+                    if (dfd >= 0) {
+                        size_t pos = fmt_proc_fd(nun.sun_path, dfd);
+                        nun.sun_path[pos++] = '/';
+                        if (pos + blen < sizeof(un->sun_path)) {
+                            memcpy(nun.sun_path + pos, base, blen + 1);
+                            if (nr == __NR_connect) release_slot_now(slot_idx);
+                            long r = sc3(nr, fd, (long)&nun,
+                                         (long)(offsetof(struct sockaddr_un, sun_path) + pos + blen + 1));
                             sc1(__NR_close, dfd);
+                            if (r == -EACCES && nr == __NR_bind) r = jx_unix_emu_bind(fd, hpath, gpath);
+                            return r;
                         }
+                        sc1(__NR_close, dfd);
                     }
                 }
+                if (nr == __NR_connect) release_slot_now(slot_idx);
+                long r = sc3(nr, fd, (long)addr, addrlen); /* long path could not be anchored */
+                if (r == -EACCES && nr == __NR_bind) r = jx_unix_emu_bind(fd, hpath, gpath);
+                return r;
             }
+            /* Relative filesystem path: raw syscall, emulate on SELinux denial. */
+            if (nr == __NR_connect) release_slot_now(slot_idx);
+            long r = sc3(nr, fd, (long)addr, addrlen);
+            if (r == -EACCES && nr == __NR_bind && have_hpath) r = jx_unix_emu_bind(fd, hpath, gpath);
+            return r;
         }
     }
     if (nr == __NR_connect) release_slot_now(slot_idx);
@@ -846,6 +999,7 @@ static long __attribute__((noinline)) handle_getsockname_syscall(long fd, long a
         return 0;
     }
     long ret = sc3(__NR_getsockname, fd, addr, addrlen);
+    if (ret == 0) jx_unix_emu_translate((void *)addr, addrlen);
     if (ret == 0 && addr && addrlen) {
         uint32_t alen = 0;
         memcpy(&alen, (const void *)addrlen, sizeof(alen));
@@ -1788,6 +1942,7 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
             break;
         }
         ret = sc3(__NR_getpeername, a1, a2, a3);
+        if (ret == 0) jx_unix_emu_translate((void *)a2, a3);
         if (ret == 0 && a2 && a3) {
             uint32_t alen = 0;
             memcpy(&alen, (const void *)a3, sizeof(alen));
