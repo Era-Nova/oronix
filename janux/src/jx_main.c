@@ -183,6 +183,7 @@ void c_main(unsigned long *init_sp) {
         if (auxv[i] == AT_HWCAP) { g_hwcap = auxv[i + 1]; g_has_hwcap = 1; }
         if (auxv[i] == AT_HWCAP2) { g_hwcap2 = auxv[i + 1]; g_has_hwcap2 = 1; }
         if (auxv[i] == AT_CLKTCK) { g_clktck = auxv[i + 1]; g_has_clktck = 1; }
+        if (auxv[i] == AT_MINSIGSTKSZ) { g_minsigstksz = auxv[i + 1]; g_has_minsigstksz = 1; }
         if (auxv[i] == AT_PHDR) at_phdr = auxv[i + 1];
         if (auxv[i] == AT_PHNUM) at_phnum = auxv[i + 1];
         if (auxv[i] == AT_PHENT) at_phent = auxv[i + 1];

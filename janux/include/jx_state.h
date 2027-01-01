@@ -161,8 +161,12 @@ static uintptr_t g_exec_stage_lo;
 static uintptr_t g_exec_stage_hi;
 static uintptr_t g_orig_brk;
 static unsigned long g_vdso_ehdr;
-static unsigned long g_hwcap, g_hwcap2, g_clktck;
-static int g_has_hwcap, g_has_hwcap2, g_has_clktck;
+static unsigned long g_hwcap, g_hwcap2, g_clktck, g_minsigstksz;
+static int g_has_hwcap, g_has_hwcap2, g_has_clktck, g_has_minsigstksz;
+/* Guest auxv snapshot from the most recent exec (pairs incl. AT_NULL), served for
+ * /proc/(self|thread-self|<pid>)/auxv. Rust >= 1.9x std reads AT_EXECFN from there. */
+static uint64_t g_guest_auxv[64];
+static int g_guest_auxv_n; /* words */
 static uintptr_t g_va_limit;
 
 #if JANUX_ENABLE_TEST_HOOKS

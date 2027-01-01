@@ -431,8 +431,18 @@ static uintptr_t build_guest_stack(int argc, const char *const *argv, int envc, 
     if (g_has_hwcap2) PUSH_AUX(AT_HWCAP2, g_hwcap2);
     PUSH_AUX(AT_EXECFN, execfn_addr);
     if (g_vdso_ehdr) PUSH_AUX(AT_SYSINFO_EHDR, g_vdso_ehdr);
+    if (g_has_minsigstksz) PUSH_AUX(AT_MINSIGSTKSZ, g_minsigstksz);
     PUSH_AUX(AT_NULL, 0);
 #undef PUSH_AUX
+
+    /* Snapshot for the virtual /proc/(self|thread-self|<pid>)/auxv. The AT_EXECFN and
+     * AT_RANDOM values point into this stack mapping, valid until the next exec. */
+    if (ai <= (int)(sizeof(g_guest_auxv) / sizeof(g_guest_auxv[0]))) {
+        for (int i = 0; i < ai; i++) g_guest_auxv[i] = auxv[i];
+        g_guest_auxv_n = ai;
+    } else {
+        g_guest_auxv_n = 0;
+    }
 
     size_t words = 1 + (size_t)argc + 1 + (size_t)envc + 1 + (size_t)ai;
     sp &= ~15UL;
@@ -789,6 +799,7 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
 
     char cur_vpath[PATH_MAX_LEN];
     char host_path[PATH_MAX_LEN];
+    char exec_path[PATH_MAX_LEN];
 
     if (!guest_path) { rc = -EFAULT; goto out; }
 
@@ -851,6 +862,19 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
         rc = resolve_guest_path(dirfd, guest_path, rflags, host_path, sizeof(host_path),
                                 cur_vpath, sizeof(cur_vpath));
         if (rc < 0) goto out;
+    }
+
+    /* Linux passes the execve pathname string (not the symlink-resolved target) to
+     * #! interpreters as the script argument and to the guest stack as AT_EXECFN.
+     * Tools rely on it: Ubuntu's /usr/sbin/addgroup is a symlink to adduser and picks
+     * its mode from basename($0); uutils coreutils (Ubuntu 26.04's /usr/bin multicall
+     * applets, Rust std) picks its applet from basename(AT_EXECFN). Each #! / binfmt
+     * hop switches the path to that hop's interpreter path, like the kernel. */
+    const char *cur_exec_path = cur_vpath;
+    if (guest_path[0] != '\0' && c_strlen(guest_path) < sizeof(exec_path)) {
+        size_t sgl = c_strlen(guest_path) + 1;
+        memcpy(exec_path, guest_path, sgl);
+        cur_exec_path = exec_path;
     }
 
     /* Capture initial guest path basename before #! / binfmt resolution to match Linux task->comm semantics. */
@@ -921,14 +945,14 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
             }
             if (!*interp) { rc = -ENOEXEC; goto out; }
 
-            /* Build new argv: [interp, opt?, cur_vpath, old_argv[1:]...] */
+            /* Build new argv: [interp, opt?, exec path, old_argv[1:]...] */
             int add = opt ? 2 : 1;
             int tail_cnt = (argc > 0) ? (argc - 1) : 0;
             if (add + 1 + tail_cnt > MAX_EXEC_ARGS) { rc = -E2BIG; goto out; }
             for (int i = tail_cnt - 1; i >= 0; i--) es->s_argv[add + 1 + i] = es->s_argv[1 + i];
 
             size_t il = c_strlen(interp) + 1;
-            size_t vl = c_strlen(cur_vpath) + 1;
+            size_t vl = c_strlen(cur_exec_path) + 1;
             size_t ol = opt ? (c_strlen(opt) + 1) : 0;
             if (spos + il + vl + ol > EXEC_STR_CAP) { rc = -E2BIG; goto out; }
 
@@ -940,10 +964,17 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
                 es->s_argv[1] = es->strings + spos;
                 spos += ol;
             }
-            memcpy(es->strings + spos, cur_vpath, vl);
+            memcpy(es->strings + spos, cur_exec_path, vl);
             es->s_argv[add] = es->strings + spos;
             spos += vl;
             argc = add + 1 + tail_cnt;
+
+            /* Nested #!: the next hop's pathname is this shebang's interpreter path. */
+            size_t il2 = c_strlen(interp) + 1;
+            if (il2 <= sizeof(exec_path)) {
+                memcpy(exec_path, interp, il2);
+                cur_exec_path = exec_path;
+            }
 
             rc = resolve_guest_path(AT_FDCWD, interp, RP_FOLLOW | RP_EXIST, host_path, sizeof(host_path),
                                     cur_vpath, sizeof(cur_vpath));
@@ -975,6 +1006,11 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
             es->s_argv[1] = es->strings + spos;
             spos += vl;
             argc = 2 + tail_cnt;
+
+            if (il <= sizeof(exec_path)) {
+                memcpy(exec_path, interp_vpath, il);
+                cur_exec_path = exec_path;
+            }
 
             rc = resolve_guest_path(AT_FDCWD, interp_vpath, RP_FOLLOW | RP_EXIST,
                                     host_path, sizeof(host_path),
@@ -1077,7 +1113,7 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
 
     uintptr_t sp = build_guest_stack(argc, es->s_argv, envc, es->s_envp,
                                      es->argv_ptrs, es->envp_ptrs,
-                                     &main_elf, interp_bias, g_guest_exe);
+                                     &main_elf, interp_bias, cur_exec_path);
     if (!sp) { rc = -ENOMEM; goto out; }
 
     set_proc_comm(comm);

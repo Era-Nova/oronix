@@ -487,6 +487,31 @@ static const char *proc_strip_self_prefix(const char *p, int allow_tid) {
     return p + 1;
 }
 
+/* Synthetic /proc/(self|thread-self|<pid>|<tid>)/auxv. Rust std (e.g. Ubuntu 26.04's uutils
+ * coreutils multicall binary) reads AT_EXECFN / AT_PAGESZ / AT_HWCAP* from here; the host
+ * kernel's copy describes the libjanux.so process (AT_EXECFN=libjanux.so), so serve the
+ * current guest exec's auxv snapshot instead. */
+static int is_self_proc_auxv(const char *hpath) {
+    const char *t = proc_strip_self_prefix(hpath, 1);
+    return t && c_strcmp(t, "auxv") == 0;
+}
+
+static long __attribute__((noinline)) synth_proc_auxv_fd(long flags) {
+    if (g_guest_auxv_n <= 0) return -EACCES;
+    int fd = (int)sc2(__NR_memfd_create, (long)"oronix-auxv", (flags & O_CLOEXEC) ? K_MFD_CLOEXEC : 0);
+    if (fd < 0) return fd;
+    const char *p = (const char *)g_guest_auxv;
+    long left = (long)g_guest_auxv_n * 8L;
+    while (left > 0) {
+        long w = sc3(__NR_write, fd, (long)p, left);
+        if (w <= 0) { (void)sc1(__NR_close, fd); return -EACCES; }
+        p += w;
+        left -= w;
+    }
+    (void)sc3(__NR_lseek, fd, 0, 0);
+    return fd;
+}
+
 static int proc_parse_self_fd(const char *path, int *fd_out, int allow_tid) {
     const char *t = proc_strip_self_prefix(path, allow_tid);
     if (!t || c_strncmp(t, "fd/", 3) != 0) return 0;
@@ -556,6 +581,12 @@ static long __attribute__((noinline)) host_open_with_proc_fallback(const char *h
         c_strcmp(hpath, "/proc/tty/drivers") == 0) {
         long mfd = vtty_synth_proc_tty_drivers(flags);
         if (mfd >= 0) return mfd;
+    }
+    if ((flags & O_ACCMODE) == O_RDONLY &&
+        !(flags & (O_DIRECTORY | O_CREAT | O_TRUNC | O_EXCL | O_APPEND | O_PATH)) &&
+        is_self_proc_auxv(hpath)) {
+        long afd = synth_proc_auxv_fd(flags);
+        if (afd >= 0) return afd;
     }
     long r = sc4(__NR_openat, AT_FDCWD, (long)hpath, flags, mode);
     if ((flags & O_ACCMODE) != O_RDONLY) return r;
