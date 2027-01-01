@@ -144,6 +144,7 @@ static void ovl_gc_locked(void) {
             struct ovl_slot *s = &g_ovl_table[id];
             uint32_t seq = __atomic_load_n(&s->seq, __ATOMIC_RELAXED);
             __atomic_store_n(&s->seq, seq + 1U, __ATOMIC_RELEASE);
+            __atomic_thread_fence(__ATOMIC_SEQ_CST);
             s->in_use = 0;
             s->gen = 0;
             s->has_upper = 0;
@@ -1286,6 +1287,7 @@ static long __attribute__((noinline)) handle_mount_overlay(
     struct ovl_slot *dst = &g_ovl_table[ovl_id];
     uint32_t sseq = __atomic_load_n(&dst->seq, __ATOMIC_RELAXED);
     __atomic_store_n(&dst->seq, sseq + 1U, __ATOMIC_RELEASE);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
     g_ovl_gen_seq++;
     if (g_ovl_gen_seq == 0U) g_ovl_gen_seq = 1U;
     dst->gen = g_ovl_gen_seq;
@@ -1320,6 +1322,7 @@ static long __attribute__((noinline)) handle_mount_overlay(
         if (ret < 0) {
             uint32_t s2 = __atomic_load_n(&dst->seq, __ATOMIC_RELAXED);
             __atomic_store_n(&dst->seq, s2 + 1U, __ATOMIC_RELEASE);
+            __atomic_thread_fence(__ATOMIC_SEQ_CST);
             dst->in_use = 0;
             dst->gen = 0;
             __atomic_store_n(&dst->seq, s2 + 2U, __ATOMIC_RELEASE);
