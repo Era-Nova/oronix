@@ -1,9 +1,101 @@
 /* Included by janux/janux.c (Unity Build).
  * Fake-root virtual credentials (uid/gid/groups), stat/statx uid/gid patching,
- * and SCM_CREDENTIALS / SO_PEERCRED translation.
+ * copy-link (SELinux linkat fallback) st_nlink accounting, and
+ * SCM_CREDENTIALS / SO_PEERCRED translation.
  */
 
+/* --- Copy-link (virtual hardlink) nlink accounting ---
+ * Android SELinux denies hard links (linkat -> EACCES/EPERM); host_linkat_or_copy()
+ * falls back to a byte copy, which breaks tools that verify the link via st_nlink
+ * (e.g. shadow-utils' lib/commonio.c lock: link(tmp, lock) then stat(tmp).st_nlink == 2).
+ * We remember the inode pair of each copied link and report st_nlink as the number of
+ * live group members, dropping members on unlink/rename-overwrite.
+ * Process-local table (survives in-process execve like other janux state); zero cost
+ * on the stat fast path while no copy-link exists (g_hlx_count == 0). */
+#define HLX_MAX_GROUPS   64
+#define HLX_MAX_MEMBERS  8
+
+struct hlx_member { uint64_t dev; uint64_t ino; };
+struct hlx_group { uint32_t n; struct hlx_member m[HLX_MAX_MEMBERS]; };
+static struct hlx_group g_hlx_groups[HLX_MAX_GROUPS];
+static uint32_t g_hlx_count;
+
+static int hlx_find_group(uint64_t dev, uint64_t ino) {
+    for (uint32_t g = 0; g < HLX_MAX_GROUPS; g++) {
+        if (g_hlx_groups[g].n == 0) continue;
+        for (uint32_t i = 0; i < g_hlx_groups[g].n; i++) {
+            if (g_hlx_groups[g].m[i].dev == dev && g_hlx_groups[g].m[i].ino == ino) return (int)g;
+        }
+    }
+    return -1;
+}
+
+static void hlx_record_link(uint64_t sdev, uint64_t sino, uint64_t ddev, uint64_t dino) {
+    if (sdev == ddev && sino == dino) return;
+    int g = hlx_find_group(sdev, sino);
+    if (g < 0) {
+        for (uint32_t i = 0; i < HLX_MAX_GROUPS; i++) {
+            if (g_hlx_groups[i].n == 0) {
+                g = (int)i;
+                g_hlx_groups[i].n = 1;
+                g_hlx_groups[i].m[0].dev = sdev;
+                g_hlx_groups[i].m[0].ino = sino;
+                g_hlx_count++;
+                break;
+            }
+        }
+        if (g < 0) return;
+    }
+    struct hlx_group *gp = &g_hlx_groups[g];
+    if (gp->n >= HLX_MAX_MEMBERS) return;
+    for (uint32_t i = 0; i < gp->n; i++) {
+        if (gp->m[i].dev == ddev && gp->m[i].ino == dino) return;
+    }
+    gp->m[gp->n].dev = ddev;
+    gp->m[gp->n].ino = dino;
+    gp->n++;
+}
+
+static void hlx_forget(uint64_t dev, uint64_t ino) {
+    if (g_hlx_count == 0) return;
+    int g = hlx_find_group(dev, ino);
+    if (g < 0) return;
+    struct hlx_group *gp = &g_hlx_groups[g];
+    for (uint32_t i = 0; i < gp->n; i++) {
+        if (gp->m[i].dev == dev && gp->m[i].ino == ino) {
+            gp->m[i] = gp->m[gp->n - 1];
+            gp->n--;
+            break;
+        }
+    }
+    if (gp->n <= 1) { gp->n = 0; g_hlx_count--; }
+}
+
+/* statx reports major/minor separately; struct stat stores new_encode_dev(). */
+static inline uint64_t hlx_statx_dev(const struct statx *stx) {
+    uint32_t maj = stx->stx_dev_major;
+    uint32_t min = stx->stx_dev_minor;
+    return (uint64_t)(min & 0xffU) | ((uint64_t)maj << 8) | ((uint64_t)(min & ~0xffU) << 12);
+}
+
+static inline void hlx_patch_stat(void *buf) {
+    if (__builtin_expect(g_hlx_count == 0, 1) || !buf) return;
+    struct stat *st = (struct stat *)buf;
+    if (!S_ISREG(st->st_mode)) return;
+    int g = hlx_find_group((uint64_t)st->st_dev, (uint64_t)st->st_ino);
+    if (g >= 0) st->st_nlink = (unsigned long)g_hlx_groups[g].n;
+}
+
+static inline void hlx_patch_statx(void *buf) {
+    if (__builtin_expect(g_hlx_count == 0, 1) || !buf) return;
+    struct statx *stx = (struct statx *)buf;
+    if (!S_ISREG(stx->stx_mode)) return;
+    int g = hlx_find_group(hlx_statx_dev(stx), (uint64_t)stx->stx_ino);
+    if (g >= 0) stx->stx_nlink = (uint32_t)g_hlx_groups[g].n;
+}
+
 static inline void patch_fake_stat(void *buf) {
+    hlx_patch_stat(buf);
     if (!g_fake_root || !buf) return;
     struct stat *st = (struct stat *)buf;
     if (st->st_uid == g_real_uid) st->st_uid = 0;
@@ -11,6 +103,7 @@ static inline void patch_fake_stat(void *buf) {
 }
 
 static inline void patch_fake_statx(void *buf) {
+    hlx_patch_statx(buf);
     if (!g_fake_root || !buf) return;
     struct statx *stx = (struct statx *)buf;
     if (stx->stx_uid == g_real_uid) stx->stx_uid = 0;

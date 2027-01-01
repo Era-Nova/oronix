@@ -121,6 +121,11 @@ static long __attribute__((noinline)) host_linkat_or_copy(const char *src, const
         sc3(__NR_unlinkat, AT_FDCWD, (long)dst, 0);
         return err;
     }
+    struct stat dstst;
+    if (sc4(__NR_newfstatat, AT_FDCWD, (long)dst, (long)&dstst, AT_SYMLINK_NOFOLLOW) == 0) {
+        hlx_record_link((uint64_t)st.st_dev, (uint64_t)st.st_ino,
+                        (uint64_t)dstst.st_dev, (uint64_t)dstst.st_ino);
+    }
     return 0;
 }
 
@@ -178,7 +183,32 @@ static long __attribute__((noinline)) host_linkat_fd_or_copy(int olddfd, const c
         sc3(__NR_unlinkat, AT_FDCWD, (long)dst, 0);
         return err;
     }
+    struct stat dstst;
+    if (sc4(__NR_newfstatat, AT_FDCWD, (long)dst, (long)&dstst, AT_SYMLINK_NOFOLLOW) == 0) {
+        hlx_record_link((uint64_t)st->st_dev, (uint64_t)st->st_ino,
+                        (uint64_t)dstst.st_dev, (uint64_t)dstst.st_ino);
+    }
     return 0;
+}
+
+/* Capture a regular file's identity for copy-link nlink accounting (only while groups exist). */
+static int hlx_stat_regular(const char *host_path, uint64_t *dev, uint64_t *ino) {
+    if (__builtin_expect(g_hlx_count == 0, 1)) return 0;
+    struct stat ust;
+    if (sc4(__NR_newfstatat, AT_FDCWD, (long)host_path, (long)&ust, AT_SYMLINK_NOFOLLOW) != 0) return 0;
+    if (!S_ISREG(ust.st_mode)) return 0;
+    *dev = (uint64_t)ust.st_dev;
+    *ino = (uint64_t)ust.st_ino;
+    return 1;
+}
+
+/* unlinkat() that forgets a removed copy-link member so its alias reports nlink again. */
+static long unlink_tracked(const char *host_path, long flags) {
+    uint64_t dev = 0, ino = 0;
+    int track = (flags & AT_REMOVEDIR) ? 0 : hlx_stat_regular(host_path, &dev, &ino);
+    long r = sc3(__NR_unlinkat, AT_FDCWD, (long)host_path, flags);
+    if (r == 0 && track) hlx_forget(dev, ino);
+    return r;
 }
 
 static long __attribute__((noinline)) handle_readlinkat(int dirfd, const char *path, char *buf, size_t bufsiz,
@@ -1252,9 +1282,14 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
         if (r2 < 0) {
             ret = r2;
         } else {
+            uint64_t rdev = 0, rino = 0;
+            int rtrack = hlx_stat_regular(p2, &rdev, &rino);
             dir_cache_bump_epoch();
             ret = sc5(__NR_renameat2, AT_FDCWD, (long)p1, AT_FDCWD, (long)p2, 0);
-            if (ret == 0) { dir_cache_bump_epoch(); nix_cache_invalidate_path(p1); nix_cache_invalidate_path(p2); }
+            if (ret == 0) {
+                if (rtrack) hlx_forget(rdev, rino);
+                dir_cache_bump_epoch(); nix_cache_invalidate_path(p1); nix_cache_invalidate_path(p2);
+            }
         }
         break;
     }
@@ -1275,10 +1310,17 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
         if (r2 < 0) {
             ret = r2;
         } else {
+            uint64_t rdev = 0, rino = 0;
+            int rtrack = hlx_stat_regular(p2, &rdev, &rino);
             dir_cache_bump_epoch();
             ret = sc5(__NR_renameat2, AT_FDCWD, (long)p1, AT_FDCWD, (long)p2,
                       nr == __NR_renameat2 ? a5 : 0);
-            if (ret == 0) { dir_cache_bump_epoch(); nix_cache_invalidate_path(p1); nix_cache_invalidate_path(p2); }
+            if (ret == 0) {
+                /* RENAME_EXCHANGE keeps both inodes reachable; only a replaced destination vanishes. */
+                if (rtrack && !(nr == __NR_renameat2 && (a5 & K_RENAME_EXCHANGE)))
+                    hlx_forget(rdev, rino);
+                dir_cache_bump_epoch(); nix_cache_invalidate_path(p1); nix_cache_invalidate_path(p2);
+            }
         }
         break;
     }
@@ -1292,7 +1334,7 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
         } else if (__builtin_expect(ovl_on, 0) && (ret = ovl_handle_unlink(p2, 0)) != 1) {
             if (ret == 0) nix_cache_invalidate_path(p1);
         } else {
-            ret = sc3(__NR_unlinkat, AT_FDCWD, (long)p1, 0);
+            ret = unlink_tracked(p1, 0);
             if (ret == 0) nix_cache_invalidate_path(p1);
         }
         break;
@@ -1316,7 +1358,7 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
             }
         } else {
             if (a3 & AT_REMOVEDIR) dir_cache_bump_epoch();
-            ret = sc3(__NR_unlinkat, AT_FDCWD, (long)p1, a3);
+            ret = unlink_tracked(p1, a3);
             if (ret == 0) {
                 if (a3 & AT_REMOVEDIR) dir_cache_bump_epoch();
                 nix_cache_invalidate_path(p1);

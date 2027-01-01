@@ -315,6 +315,8 @@ static int run_linkat_fallback(int expect_cfr_errno) {
     /* Different inodes prove the Android copy fallback ran rather than a kernel hard link */
     TEST_ASSERT(st_dst1.st_ino != st_src.st_ino && st_dst2.st_ino != st_src.st_ino);
     TEST_ASSERT(st_dst1.st_size == PAYLOAD_LEN && st_dst2.st_size == PAYLOAD_LEN);
+    /* Copy-emulated links report st_nlink = live group size (shadow-utils lock protocol). */
+    TEST_ASSERT(st_src.st_nlink == 3 && st_dst1.st_nlink == 3 && st_dst2.st_nlink == 3);
     verify_file_exact("/tmp/link_dst1.bin", payload, PAYLOAD_LEN);
     verify_file_exact("/tmp/link_dst2.bin", payload, PAYLOAD_LEN);
 
@@ -328,6 +330,11 @@ static int run_linkat_fallback(int expect_cfr_errno) {
     unsigned char first = 0;
     TEST_ASSERT(fd >= 0 && read(fd, &first, 1) == 1 && first == payload[0]);
     close(fd);
+
+    /* Unlinking one copy-linked alias lowers the virtual link count for the survivors. */
+    TEST_ASSERT(unlink("/tmp/link_dst2.bin") == 0);
+    TEST_ASSERT(stat("/tmp/link_src.bin", &st_src) == 0 && st_src.st_nlink == 2);
+    TEST_ASSERT(stat("/tmp/link_dst1.bin", &st_dst1) == 0 && st_dst1.st_nlink == 2);
 
     /* 1b. Empty (0 B), small (<4 KiB with exec bit), and multi-MB (>2 MiB) files */
     verify_linkat_copy_case("/tmp/link_empty.bin", "/tmp/link_empty_dst1.bin", 0, 0U, 0644, 1);
