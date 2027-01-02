@@ -1,5 +1,6 @@
 package today.honkai.oronix.platform;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
@@ -13,7 +14,7 @@ class AppLaunchLifecycle<P> extends SessionTasks.Task {
     private final Consumer<P> stop;
     private final IntConsumer aborted;
     private Phase phase = Phase.QUEUED;
-    private Runnable revoke;
+    private final CompletableFuture<Void> windowWithdrawn = new CompletableFuture<>();
     private P running;
 
     AppLaunchLifecycle(InstanceLifecycleState<?> lifecycle, String id, String appKey,
@@ -44,7 +45,7 @@ class AppLaunchLifecycle<P> extends SessionTasks.Task {
 
     synchronized boolean beginSpawn(Supplier<Runnable> register) {
         if (phase != Phase.PREPARING || !active()) return false;
-        revoke = register.get();
+        if (!windowWithdrawn.isDone()) windowWithdrawn.thenRun(register.get());
         phase = Phase.SPAWNING;
         return true;
     }
@@ -70,7 +71,7 @@ class AppLaunchLifecycle<P> extends SessionTasks.Task {
         if (running != null || phase == Phase.FINISHED) return false;
         boolean report = phase != Phase.STOPPING;
         try {
-            revoke();
+            withdrawWindowRequest();
         } finally {
             finish();
         }
@@ -79,7 +80,7 @@ class AppLaunchLifecycle<P> extends SessionTasks.Task {
 
     /** Success leaves the registration eligible while descendants inherit the log pipe. */
     synchronized boolean exited(boolean success) {
-        if (!success || !active()) revoke();
+        if (!success || !active()) withdrawWindowRequest();
         return active();
     }
 
@@ -92,11 +93,9 @@ class AppLaunchLifecycle<P> extends SessionTasks.Task {
         done.complete(null);
     }
 
-    private void revoke() {
-        if (revoke == null) return;
-        Runnable action = revoke;
-        revoke = null;
-        action.run();
+    /** A UI timeout can precede fork or follow launcher exit. Leave the process and reader alone. */
+    public synchronized void withdrawWindowRequest() {
+        windowWithdrawn.complete(null);
     }
 
     @Override void requestStop() {
@@ -111,7 +110,7 @@ class AppLaunchLifecycle<P> extends SessionTasks.Task {
         Phase prior;
         synchronized (this) {
             // A shortcut may still be waiting for a background window after reader completion.
-            revoke();
+            withdrawWindowRequest();
             if (phase == Phase.FINISHED || phase == Phase.STOPPING) return null;
             prior = phase;
             phase = Phase.STOPPING;

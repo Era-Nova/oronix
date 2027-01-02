@@ -17,6 +17,7 @@ import today.honkai.oronix.S;
  * parent/modal Z-order traversal, splash handoff, force-kill guardrails, and active-task labels.
  */
 public final class WindowTaskMatcher {
+    static final long HANDOFF_HOLD_MS = 3500L;
     static final long SPLASH_MAX_OPEN_MS = 15_000L;
     static final long BAL_TRANSITION_GRACE_MS = 600L;
 
@@ -136,7 +137,9 @@ public final class WindowTaskMatcher {
         }
 
         private void prune(long generation, long now) {
-            entries.removeIf(p -> p.generation != generation || now - p.ts > MAX_AGE_NS || !currentSession.test(p));
+            // Splash metadata can outlive the Android host while the main window awaits its app ID.
+            entries.removeIf(p -> p.generation != generation || !currentSession.test(p)
+                || now - p.ts > (p.ready == null ? TimeUnit.MILLISECONDS.toNanos(HANDOFF_HOLD_MS) : MAX_AGE_NS));
         }
 
         /** An anonymous window may borrow a label and icon, never a registration. */
@@ -199,7 +202,6 @@ public final class WindowTaskMatcher {
             return true;
         }
 
-        synchronized void remove(T launch) { entries.remove(launch); }
         synchronized void clear(long generation) { entries.removeIf(p -> p.generation == generation); }
     }
 

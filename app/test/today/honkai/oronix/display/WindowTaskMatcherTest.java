@@ -120,11 +120,14 @@ public final class WindowTaskMatcherTest {
         check(queue.take(sibling, "A", "", "editor", 150) == null, "known process cannot take another request");
         check(queue.requeue(second, 160), "splash requeues the same registration");
         WindowHandoff main = new WindowHandoff(1, 170);
+        check(queue.take(main, "A", "", "", 170) == null, "anonymous main window waits for metadata");
         main.processToken = second.token;
-        check(queue.take(main, "A", "", "", 170) == second, "splash can pass metadata by process");
+        check(queue.take(main, "A", "", "", 175) == second, "splash passes metadata after attribution");
         queue.deliver(second);
         check(ready.equals(List.of(2)), "splash and main notify only once");
         check(take(queue, 1, "A", "editor", 180) == first, "same-name sibling remains pending");
+        queue.requeue(second, 200);
+        check(take(queue, 1, "A", "editor", 3_500_000_201L) == null, "splash handoff expires");
     }
 
     private static void testActivation() {

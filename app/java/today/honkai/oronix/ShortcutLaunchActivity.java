@@ -38,7 +38,8 @@ import today.honkai.oronix.widget.UiKit;
 
 /**
  * Exported entry point for pinned desktop shortcuts and in-app launches.
- * Stays in the foreground until the requested application has a window so Android 14+ BAL allows it.
+ * Keeps the request alive if a different window briefly covers this activity.
+ * Finish only after routing the requested window so Android can start it from the foreground.
  * Accepts only instanceId + appKey identifiers (never arbitrary shell commands).
  */
 public final class ShortcutLaunchActivity extends Activity {
@@ -277,6 +278,7 @@ public final class ShortcutLaunchActivity extends Activity {
     private void showFailure(String msg, String tail, ReliabilityMonitor.Incident sigkillInc, boolean isSigkill) {
         if (!isActive()) return;
         state = LaunchState.FAILED;
+        if (launch != null) launch.withdrawWindowRequest();
         main.removeCallbacks(timeoutTask);
         main.removeCallbacks(exitZeroTask);
         spinner.setVisibility(View.GONE);
@@ -337,6 +339,7 @@ public final class ShortcutLaunchActivity extends Activity {
         main.removeCallbacks(timeoutTask);
         main.removeCallbacks(exitZeroTask);
         AppProcessRunner.removeLaunchListener(launchListener);
+        if (isActive() && launch != null) launch.withdrawWindowRequest();
         super.onDestroy();
     }
 

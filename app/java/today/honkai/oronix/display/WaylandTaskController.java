@@ -50,7 +50,6 @@ import today.honkai.oronix.x11.WaylandClipboardBridge;
 public final class WaylandTaskController {
     private static final String BAL_CHANNEL_ID = "oronix_wl_win";
     private static final int BAL_NOTIF_BASE = 2000;
-    private static final long HANDOFF_HOLD_MS = 3500L;
     private static final long LAUNCH_WATCHDOG_MS = 1500L;
     private static final long LEGACY_LIFT_BACKOFF_MS = 5000L;
 
@@ -81,7 +80,6 @@ public final class WaylandTaskController {
     private static int handoffWinId = 0;
     private static String handoffTitle = "";
     private static WaylandActivity handoffActivity = null;
-    private static WaylandWindowRegistry.PendingLaunch handoffLaunch = null;
     private static final Runnable handoffTimeoutTask = WaylandTaskController::finishHandoff;
 
     public interface DesktopStartMenuHost {
@@ -910,23 +908,16 @@ public final class WaylandTaskController {
         handoffTitle = title != null ? title : "";
         handoffActivity = act;
         if (act != null) act.markHandoffPending();
-        if (meta != null && WaylandWindowRegistry.PENDING_LAUNCHES.requeue(meta, closedAt)) {
-            handoffLaunch = meta;
-        }
-        WaylandServer.MAIN.postDelayed(handoffTimeoutTask, HANDOFF_HOLD_MS);
+        if (meta != null) WaylandWindowRegistry.PENDING_LAUNCHES.requeue(meta, closedAt);
+        WaylandServer.MAIN.postDelayed(handoffTimeoutTask, WindowTaskMatcher.HANDOFF_HOLD_MS);
     }
 
     private static void finishHandoff() {
         WaylandServer.MAIN.removeCallbacks(handoffTimeoutTask);
         WaylandActivity act = handoffActivity;
-        WaylandWindowRegistry.PendingLaunch pl = handoffLaunch;
         handoffWinId = 0;
         handoffTitle = "";
         handoffActivity = null;
-        handoffLaunch = null;
-        if (pl != null) {
-            WaylandWindowRegistry.PENDING_LAUNCHES.remove(pl);
-        }
         if (act != null && !act.isFinishing() && !act.isDestroyed()) {
             act.closeFromServer();
         }
