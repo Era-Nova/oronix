@@ -14,7 +14,7 @@
 - `AppProcessRunner` registers a `PendingLaunch` before fork. Revoke only that registration on failure or cancellation, including after splash handoff. Keep successful launches eligible after launcher exit. Require the original instance session and compositor run for insertion, splash handoff and matching. A peer may keep the same compositor alive across an instance restart. The desktop menu requests the launch once through the service.
 - `WaylandWindowRegistry` uses `WindowTaskMatcher` to identify the instance in order of Xwayland PID, Xwayland SID, running app (PID, PGID, SID), parent window, then sole running instance.
 - Leave unknown owners empty until asynchronous `ProcInstanceMapper` resolution. Consume metadata only within the identified instance, matching app ID for up to 30 s or falling back to its latest launch within 12 s.
-- `WindowTask` in `platform/` links only native clients in a live launch’s process group. Keep unmatched launches visible, including X11 launchers. Application metadata and SID can identify an app for display but never grant group control.
+- `WindowTask` in `platform/` links only native clients in a live launch’s process group. Refresh group membership off MAIN while the list is open. Keep unmatched launches visible, including X11 launchers. Application metadata and SID can identify an app for display but never grant group control.
 
 ## Android routing and lifecycle
 

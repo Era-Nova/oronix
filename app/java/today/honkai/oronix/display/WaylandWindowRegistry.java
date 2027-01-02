@@ -156,7 +156,7 @@ public final class WaylandWindowRegistry {
         long lastLegacyLiftMs, lastActiveSeq, surfaceGen;
         ImeEditor editor;
         final int clientPid;
-        private final ClientProcess client;
+        private ClientProcess client;
         private WeakReference<SessionManager.InstanceSession> session;
         volatile boolean pointerLocked;
         WaylandActivity activity;
@@ -561,6 +561,13 @@ public final class WaylandWindowRegistry {
                 || e.client != w.client || e.isX11 != w.isX11 || e.session == null) return null;
         SessionManager.InstanceSession owner = e.session.get();
         return owner != null && owner == SessionManager.getRunningSession(w.instanceId) ? owner : null;
+    }
+
+    /** Apply a worker observation only to the exact window and client it sampled. */
+    public static void updateWindowClient(WaylandServer.WindowSnapshot w, ClientProcess client) {
+        if (windowSession(w) == null) return;
+        getWindowEntry(w.winId).client = client;
+        notifyWindowChanged(w.winId);
     }
 
     /** Must be called on the main thread. Returns a single window snapshot or null if not open. */

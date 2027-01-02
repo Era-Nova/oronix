@@ -40,7 +40,6 @@ import today.honkai.oronix.distro.AppCatalog;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.platform.AppProcessRunner;
-import today.honkai.oronix.platform.ReliabilityLogic;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
 import today.honkai.oronix.platform.SessionManager;
@@ -184,12 +183,8 @@ public final class RunningTasksDialog {
         final Handler healthHandler = new Handler(Looper.getMainLooper());
         final long healthRefreshMs = 3000L;
         final boolean[] syncingSwitch = { false };
-        final Runnable updateHealthHeader = () -> {
+        final Runnable updateWakeState = () -> {
             if (act.isFinishing() || act.isDestroyed() || !dialog.isShowing()) return;
-            ReliabilityLogic.ComputeStatus st = ReliabilityMonitor.sampleComputeHealth(act);
-            healthMetricsTv.setText(ReliabilityUi.formatComputeHealthSummary(st, true));
-            healthPillHost.removeAllViews();
-            healthPillHost.addView(ReliabilityUi.computeHealthPill(act, p, st));
             boolean awake = PrefsStore.isKeepCpuAwakeEnabled(act);
             syncingSwitch[0] = true;
             if (wakeSw.isChecked() != awake) wakeSw.setChecked(awake);
@@ -199,14 +194,25 @@ public final class RunningTasksDialog {
         wakeSw.setOnCheckedChangeListener((b, on) -> {
             if (syncingSwitch[0]) return;
             LinuxService.setKeepCpuAwakeEnabled(act, on);
-            updateHealthHeader.run();
+            updateWakeState.run();
         });
 
-        final Runnable[] healthTickRef = new Runnable[1];
-        healthTickRef[0] = () -> {
-            if (act.isFinishing() || act.isDestroyed() || !dialog.isShowing()) return;
-            updateHealthHeader.run();
-            healthHandler.postDelayed(healthTickRef[0], healthRefreshMs);
+        Runnable sampleTasks = new Runnable() {
+            @Override public void run() {
+                if (act.isFinishing() || act.isDestroyed() || !dialog.isShowing()) return;
+                List<WaylandServer.WindowSnapshot> windows = WaylandServer.listWindows(filter);
+                AsyncActionRunner.runAsync(act, () -> {
+                    for (WaylandServer.WindowSnapshot w : windows) WindowTask.refreshClient(w);
+                    return ReliabilityMonitor.sampleComputeHealth(act);
+                }, st -> {
+                    if (!dialog.isShowing()) return;
+                    healthMetricsTv.setText(ReliabilityUi.formatComputeHealthSummary(st, true));
+                    healthPillHost.removeAllViews();
+                    healthPillHost.addView(ReliabilityUi.computeHealthPill(act, p, st));
+                    updateWakeState.run();
+                    healthHandler.postDelayed(this, healthRefreshMs);
+                }, null);
+            }
         };
 
         final Runnable[] refreshRef = new Runnable[1];
@@ -287,7 +293,7 @@ public final class RunningTasksDialog {
         };
 
         Runnable cleanupListeners = () -> {
-            healthHandler.removeCallbacks(healthTickRef[0]);
+            healthHandler.removeCallbacks(sampleTasks);
             SessionManager.removeStateListener(stateListener);
             WaylandServer.removeWindowListener(winListener);
             ExternalDisplayController.getInstance().removeListener(extListener);
@@ -301,7 +307,7 @@ public final class RunningTasksDialog {
             if (!dialog.isShowing()) return;
             Snapshot snap = collectSnapshot(filter);
             styled.setTitle(buildTitle(act, filter, snap.totalCount()));
-            updateHealthHeader.run();
+            updateWakeState.run();
             updateExtCard.run();
             renderList(act, p, dialog, list, filter, snap);
         };
@@ -314,7 +320,7 @@ public final class RunningTasksDialog {
         ExternalDisplayController.getInstance().ensureMonitoring(act);
         ExternalDisplayController.getInstance().addListener(extListener);
         refreshRef[0].run();
-        healthHandler.postDelayed(healthTickRef[0], healthRefreshMs);
+        sampleTasks.run();
     }
 
     private static String buildTitle(Context ctx, String filter, int total) {

@@ -25,8 +25,8 @@ public final class ClientProcessTest {
         check(!client(4000, 4000, 4000, 1).canSignal(false, 42, protectedPids)
             && !child.canSignal(false, 5010, protectedPids)
             && !client(1, 1, 1, 0).canSignal(false, 42, protectedPids), "protected, self and init");
-        check(child.unchanged(client(5010, 5000, 5000, 123)) && !child.unchanged(separate)
-            && !child.unchanged(client(5010, 5000, 5000, 124)) && !child.unchanged(null),
+        check(child.refresh(client(5010, 5000, 5000, 123)) == child && child.refresh(separate) == separate
+            && child.refresh(client(5010, 5000, 5000, 124)) == null && child.refresh(null) == null,
             "stale process, changed group or reused PID");
         check(ClientProcess.parse("77 (truncated) S 1 2 3") == null, "stat missing start time");
     }

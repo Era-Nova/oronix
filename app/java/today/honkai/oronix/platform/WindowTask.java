@@ -45,24 +45,32 @@ public final class WindowTask {
             return;
         }
         CompletableFuture.runAsync(() -> {
-            if (!stillCurrent()) {
-                WaylandServer.MAIN.post(rejected);
-            } else if (group != null) {
-                if (!AppProcessRunner.stopApp(group.token)) WaylandServer.MAIN.post(rejected);
-            } else if (signal(OsConstants.SIGTERM)) {
-                ReliabilityMonitor.markUserKilledPid(window.clientPid);
-                WaylandServer.MAIN.postDelayed(() -> CompletableFuture.runAsync(() -> {
-                    if (stillCurrent()) signal(OsConstants.SIGKILL);
-                }), 50L);
-            } else {
-                WaylandServer.MAIN.post(rejected);
-            }
+            if (!requestStop()) WaylandServer.MAIN.post(rejected);
         });
     }
 
-    /** Worker only. A launcher can exit or a client can change groups while the menu is open. */
+    private boolean requestStop() {
+        if (!stillCurrent()) return false;
+        if (group != null) return AppProcessRunner.stopApp(group.token);
+        if (!signal(OsConstants.SIGTERM)) return false;
+        ReliabilityMonitor.markUserKilledPid(window.clientPid);
+        WaylandServer.MAIN.postDelayed(() -> CompletableFuture.runAsync(() -> {
+            if (stillCurrent()) signal(OsConstants.SIGKILL);
+        }), 50L);
+        return true;
+    }
+
+    /** Worker only. Clients can change groups without opening another window. */
+    public static boolean refreshClient(WaylandServer.WindowSnapshot w) {
+        if (w.isX11 || w.client == null) return false;
+        ClientProcess current = w.client.refresh(ProcInstanceMapper.readClient(w.clientPid));
+        if (current == w.client) return true;
+        WaylandServer.MAIN.post(() -> WaylandWindowRegistry.updateWindowClient(w, current));
+        return false;
+    }
+
     private boolean stillCurrent() {
-        return window.client.unchanged(ProcInstanceMapper.readClient(window.clientPid))
+        return refreshClient(window)
             && window.client.canSignal(WaylandWindowRegistry.isX11Window(window.winId),
                 Process.myPid(), ProcInstanceMapper.protectedPids())
             && findGroup(AppProcessRunner.listRunningApps(session.id)) == group

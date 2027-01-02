@@ -35,9 +35,10 @@ public final class ClientProcess {
             && leader > 1 && (pid == leader || pgid == leader);
     }
 
-    boolean unchanged(ClientProcess now) {
-        return now != null && pid == now.pid && startTicks == now.startTicks
-            && pgid == now.pgid && sid == now.sid;
+    /** Keep the observation object while it is valid so old menus cannot follow a group change. */
+    ClientProcess refresh(ClientProcess now) {
+        if (now == null || pid != now.pid || startTicks != now.startTicks) return null;
+        return pgid == now.pgid && sid == now.sid ? this : now;
     }
 
     boolean canSignal(boolean x11, int selfPid, int[] protectedPids) {
