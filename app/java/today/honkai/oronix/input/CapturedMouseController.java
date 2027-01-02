@@ -243,13 +243,7 @@ public final class CapturedMouseController {
                 captureRequestPending = false;
                 captureUnavailable = false;
                 cv.removeCallbacks(captureTimeoutTask);
-            } else if (captureUnavailable) {
-                captureRequestPending = false;
-                cv.removeCallbacks(captureTimeoutTask);
-                int winId = host.getActiveWinId();
-                guestPointerLocked = false;
-                if (winId > 0) WaylandServer.unlockPointer(winId);
-            } else if (!captureRequestPending) {
+            } else if (!captureUnavailable && !captureRequestPending) {
                 if (!cv.hasFocus()) cv.requestFocus();
                 captureRequestPending = true;
                 cv.removeCallbacks(captureTimeoutTask);
@@ -305,7 +299,7 @@ public final class CapturedMouseController {
         }
         float x = ev.getX(), y = ev.getY();
         int action = ev.getActionMasked();
-        if (action == MotionEvent.ACTION_CANCEL && popupId == 0 && isPointerLockedOrCaptured()) {
+        if (action == MotionEvent.ACTION_CANCEL && popupId == 0 && (captureRequestPending || pointerCaptureActive)) {
             /* Android cancels the active non-captured touch/mouse stream when entering pointer capture mid-drag. */
             return true;
         }
@@ -475,26 +469,23 @@ public final class CapturedMouseController {
     }
 
     private void onCaptureRequestTimeout() {
-        if (captureRequestPending && !pointerCaptureActive) {
-            captureRequestPending = false;
-            captureUnavailable = true;
-            if (!externalMode) {
-                View cv = host.getCaptureView();
-                if (cv != null && cv.hasPointerCapture()) cv.releasePointerCapture();
-                int winId = host.getActiveWinId();
-                if (guestPointerLocked) {
-                    guestPointerLocked = false;
-                    if (winId > 0) WaylandServer.unlockPointer(winId);
-                }
-                Log.w(WaylandServer.TAG, "Phone pointer capture timed out (" + CAPTURE_TIMEOUT_MS
-                    + "ms); degraded to absolute pointer");
-                if (cv != null && host.isHostAlive()) {
-                    Toast.makeText(cv.getContext(), I18n.t(S.wayland_pointer_capture_unavailable),
-                        Toast.LENGTH_SHORT).show();
-                }
+        if (!captureRequestPending || pointerCaptureActive) return;
+        captureRequestPending = false;
+        View cv = externalMode ? null : host.getCaptureView();
+        // The View can have capture before its callback reaches us.
+        pointerCaptureActive = cv != null && cv.hasPointerCapture();
+        captureUnavailable = !pointerCaptureActive;
+        if (!externalMode && captureUnavailable) {
+            // Keep the guest lock and held buttons. The compositor derives
+            // relative motion from successive absolute mouse positions.
+            Log.w(WaylandServer.TAG, "Phone pointer capture timed out (" + CAPTURE_TIMEOUT_MS
+                + "ms), using absolute mouse positions");
+            if (cv != null && host.isHostAlive()) {
+                Toast.makeText(cv.getContext(), I18n.t(S.wayland_pointer_capture_unavailable),
+                    Toast.LENGTH_SHORT).show();
             }
-            host.onCaptureUiStateChanged();
         }
+        host.onCaptureUiStateChanged();
     }
 
     /* ======================== CAPTURED POINTER DISPATCH ======================== */

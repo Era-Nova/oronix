@@ -7,6 +7,7 @@
 
 `app/java/today/honkai/oronix/input/` translates Android touch, trackpad, captured mouse, stylus pressure/tilt, keyboard and modifier rail events. Trace focus and device changes through the window or phone controller to `WaylandServer` and the Wayland seat, or to X11 IME. Keep decisions host-testable and independent of `store/`.
 
+- `CapturedMouseController` owns Android capture. The Wayland seat owns the guest lock. On a rootless capture timeout, keep forwarding absolute motion and held buttons. Treat explicit escape and revocation of active capture while focused as unlock requests. Ignore mouse cancellation during capture handoff only.
 - Keep physical keyboard mode, shortcuts, remapping and KeyBridge in `SECTION_KEYBINDINGS`. `SECTION_IME_MODE` owns on-screen layout. Ignore OEM `uinput*` virtual devices consistently with gamepad filtering.
 - `localHwKbdImeWindow` applies only to single-screen `android_ime` with hardware keyboard. Preserve config bundle round trips. Direct mode bypasses it.
 - Default `off` hides the IME window. `manual` offers a draggable toggle. `auto` follows committed editors for candidates. Keep X11 and non-text-input windows accessible manually.
