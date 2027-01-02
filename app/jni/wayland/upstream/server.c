@@ -77,8 +77,6 @@ static struct {
     struct up_input input;
     struct wl_listener surface, top, activate;
     struct up_devices devices;
-    struct window *hover;
-    double hover_x, hover_y;
     struct wlr_output_layout *layout;
     struct wl_list windows;
     int error;
@@ -385,7 +383,7 @@ static void menu(struct wl_listener *listener, void *data) {
 static void top_destroyed(struct wl_listener *listener, void *data) {
     (void)data;
     struct window *w = wl_container_of(listener, w, destroy);
-    if (server.hover == w) server.hover = NULL;
+    up_device_forget_hover(&server.devices, w);
     if (w->deco) unlink_decoration(w);
     w->top->base->data = NULL;
     if (w->timer) wl_event_source_remove(w->timer);
@@ -562,12 +560,10 @@ static void publish_input(const struct up_view *v, const struct up_popups *popup
              grab != NULL, popups->reactive, &ime, surrounding);
 }
 
-static void pointer(struct window *w, const struct up_cmd *cmd);
-
 struct up_view up_window_view(struct window *w) {
     struct up_view v = {
         .id = w->id, .w = w->w, .h = w->h, .scale = w->scale, .target = w->target,
-        .base = w->top->base, .pointer = pointer, .window = w, .dx = 1, .dy = 1,
+        .base = w->top->base, .devices = &w->devices, .window = w, .dx = 1, .dy = 1,
     };
     const struct wlr_box *box = &v.base->geometry;
     if (v.w <= 0 || v.h <= 0 || box->width <= 0 || box->height <= 0) return v;
@@ -610,29 +606,31 @@ static int external_frame(void *data) {
 
 void up_render(void) {
     struct window *w;
+    /* Finish all focus changes before publishing seat state to any host. */
     wl_list_for_each(w, &server.windows, link) {
-        struct wlr_xdg_surface *base = w->top->base;
         if (!w->id) continue;
-        bool mapped = base->surface->mapped;
         metadata(w);
         struct up_view v = up_window_view(w);
         struct up_popups popups = up_popup_update(&v);
         publish_input(&v, &popups);
-        up_device_publish(&server.devices, &w->devices, &v);
+        if (w->target && v.base->surface->mapped && !(w->states & WL_DESK_STATE_CULLED) &&
+            v.base->geometry.width > 0 && v.base->geometry.height > 0)
+            up_device_rehit(&server.devices, &v);
+    }
+    wl_list_for_each(w, &server.windows, link) {
+        if (!w->id) continue;
+        struct up_view v = up_window_view(w);
+        struct wlr_xdg_surface *base = v.base;
+        up_device_publish(&server.devices, &v);
         if (w->states & WL_DESK_STATE_CULLED) {
             wlr_xdg_surface_for_each_surface(base, cull, NULL);
             continue;
         }
-        if (!w->target || !mapped || base->geometry.width <= 0 || base->geometry.height <= 0) continue;
+        if (!w->target || !base->surface->mapped || base->geometry.width <= 0 || base->geometry.height <= 0) continue;
         if (w->client_w != base->geometry.width || w->client_h != base->geometry.height) {
             w->client_w = base->geometry.width;
             w->client_h = base->geometry.height;
             up_notify(w->id, CB_CLIENT_SIZE, NULL, w->client_w, w->client_h);
-        }
-        if (server.hover == w && !up_data_hovering() && !server.input.seat->pointer_state.button_count && !server.devices.active) {
-            double sx = 0, sy = 0;
-            struct wlr_surface *hit = up_hit(w->id, server.hover_x, server.hover_y, &sx, &sy);
-            up_pointer(&server.input, hit, UP_PTR_MOTION, now_ms(), sx, sy, 0);
         }
         struct traversal t = { .view = &v };
         wlr_xdg_surface_for_each_surface(base, draw, &t);
@@ -669,36 +667,6 @@ static void detach(struct wlr_surface *s, int x, int y, void *data) {
     l->z = 0;
 }
 
-static void pointer(struct window *w, const struct up_cmd *cmd) {
-    struct wlr_xdg_surface *base = w->top->base;
-    if (!base->surface->mapped || !w->target || w->w <= 0 || w->h <= 0) return;
-    if (cmd->a == UP_PTR_AXIS || cmd->a == UP_PTR_LEAVE) {
-        if (server.hover && server.hover != w) return;
-        if (cmd->a == UP_PTR_LEAVE) server.hover = NULL;
-        up_pointer(&server.input, NULL, cmd->a, cmd->ms, cmd->x, cmd->y, cmd->b);
-        return;
-    }
-    struct up_view v = up_window_view(w);
-    struct up_cmd adjusted = *cmd;
-    up_adjust_pointer(&server.devices, &w->devices, &v, &adjusted);
-    cmd = &adjusted;
-    if (cmd->a <= UP_PTR_BTN_UP) {
-        server.hover = w;
-        server.hover_x = cmd->x;
-        server.hover_y = cmd->y;
-    }
-    struct wlr_seat_pointer_state *ps = &server.input.seat->pointer_state;
-    struct wlr_surface *grab = cmd->a <= UP_PTR_BTN_UP && ps->button_count ? ps->focused_surface : NULL;
-    struct up_point p = up_locate(&v, grab, cmd->x, cmd->y);
-    if (grab && !p.surface) return;
-    up_pointer(&server.input, p.surface, cmd->a, cmd->ms, p.x, p.y, cmd->b);
-    if (grab && cmd->a == UP_PTR_BTN_UP && !ps->button_count) {
-        p = up_locate(&v, NULL, cmd->x, cmd->y);
-        if (p.surface != ps->focused_surface)
-            up_pointer(&server.input, p.surface, UP_PTR_MOTION, cmd->ms, p.x, p.y, 0);
-    }
-}
-
 struct wlr_surface *up_hit(int id, float x, float y, double *sx, double *sy) {
     struct window *w;
     wl_list_for_each(w, &server.windows, link) {
@@ -718,7 +686,7 @@ static void cancel_device(struct wlr_surface *s, int x, int y, void *data) {
 }
 
 static void blur(struct window *w) {
-    if (server.hover == w) server.hover = NULL;
+    up_device_forget_hover(&server.devices, w);
     wlr_xdg_surface_for_each_surface(w->top->base, cancel_device, NULL);
     up_popup_dismiss(w->top->base);
 }
@@ -728,7 +696,7 @@ static void apply_target(struct window *w, struct up_cmd *cmd) {
     bool change = w->target != cmd->target || w->owner != cmd->owner || w->flags != cmd->flags;
     bool resize = w->logical_w != cmd->logical_w || w->logical_h != cmd->logical_h || w->scale != cmd->scale;
     if (change) {
-        if (server.hover == w) server.hover = NULL;
+        up_device_forget_hover(&server.devices, w);
         wlr_xdg_surface_for_each_surface(base, detach, NULL);
         up_device_release(&w->devices);
         if (w->timer) wl_event_source_timer_update(w->timer, 0);
@@ -818,7 +786,7 @@ void up_apply(struct up_cmd *cmd) {
     default: break;
     }
     if (!cmd->id) {
-        if (cmd->type == UP_DEVICE) up_device_apply(&server.devices, NULL, NULL, cmd);
+        if (cmd->type == UP_DEVICE) up_device_apply(&server.devices, NULL, &cmd->device);
         return;
     }
     wl_list_for_each(w, &server.windows, link) {
@@ -833,9 +801,8 @@ void up_apply(struct up_cmd *cmd) {
             if (!w->owner || cmd->target) apply_target(w, cmd);
             break;
         case UP_DEVICE: {
-            if (cmd->device.type == DEV_UNLOCK && server.hover == w) server.hover = NULL;
             struct up_view v = up_window_view(w);
-            up_device_apply(&server.devices, &w->devices, &v, cmd);
+            up_device_apply(&server.devices, &v, &cmd->device);
             break;
         }
         case UP_VSYNC:
@@ -885,9 +852,6 @@ void up_apply(struct up_cmd *cmd) {
                 up_ime_key(&server.input, cmd->ms, cmd->a, cmd->b, cmd->c);
             else
                 up_ime(&server.input, cmd->a, cmd->b, cmd->commit, cmd->preedit, cmd->c);
-            break;
-        case UP_POINTER:
-            pointer(w, cmd);
             break;
         default: break;
         }

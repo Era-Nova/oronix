@@ -7,7 +7,7 @@
 #include "wl_callbacks.h"
 
 /* Only copied commands and snapshots cross the JNI / Wayland thread boundary. */
-enum up_op { UP_TARGET, UP_FOCUS, UP_CLOSE, UP_POINTER, UP_KEY, UP_MODIFIERS, UP_IME, UP_IME_KEY, UP_HZ, UP_VSYNC, UP_DISMISS,
+enum up_op { UP_TARGET, UP_FOCUS, UP_CLOSE, UP_KEY, UP_MODIFIERS, UP_IME, UP_IME_KEY, UP_HZ, UP_VSYNC, UP_DISMISS,
     UP_OUTPUT, UP_DATA, UP_LAYOUT, UP_DESKTOP_FRAME, UP_DESKTOP_CURSOR, UP_DEVICE };
 enum up_field { UP_PID, UP_TEXT, UP_ACTIVE, UP_REQUESTED };
 struct up_layout_item { int id, w, h, scale; uint32_t states; };
@@ -23,7 +23,7 @@ struct up_cursor {
     bool visible;
     float x, y;
 };
-enum up_device_kind { DEV_TOUCH, DEV_TABLET, DEV_STYLE, DEV_RELATIVE, DEV_UNLOCK, DEV_GESTURE,
+enum up_device_kind { DEV_TOUCH, DEV_TABLET, DEV_STYLE, DEV_POINTER, DEV_RELATIVE, DEV_UNLOCK, DEV_GESTURE,
                       DEV_ENABLE, DEV_DELTA, DEV_BUTTON, DEV_AXIS, DEV_CTRL_WHEEL, DEV_WM_POINTER };
 struct up_device_event {
     enum up_device_kind type;

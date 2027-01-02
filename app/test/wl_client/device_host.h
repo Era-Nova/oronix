@@ -6,6 +6,8 @@
 struct dev_cursor {
     int uploads, moves, destroys;
     int target, dx, dy, dw, vis, soft_vis;
+    int shown;
+    float x, y;
     uint32_t px;
 };
 

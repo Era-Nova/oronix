@@ -24,6 +24,7 @@ enum up_pointer_kind {
 
 struct up_input {
     struct wlr_seat *seat;
+    struct wlr_relative_pointer_manager_v1 *relative;
     struct wlr_text_input_manager_v3 *ti_mgr;
     struct wlr_keyboard kbd;
     uint32_t physical, soft, synthetic[WL_VIRT_MOD_COUNT];
@@ -37,11 +38,17 @@ struct up_input {
     struct wl_listener ti_mgr_destroy;
 };
 
+struct up_motion {
+    uint64_t us;
+    double dx, dy;
+};
+
 bool up_input_init(struct up_input *in, struct wl_display *display, int keymap_fd);
 uint32_t up_input_press_serial(const struct wl_protocol_logger_message *event);
 void up_focus(struct up_input *in, struct wlr_surface *surface_or_null);
+void up_release_pointer_buttons(struct wlr_seat *seat, uint32_t ms);
 void up_pointer(struct up_input *in, struct wlr_surface *hit_or_null, int kind,
-                uint32_t ms, double sx, double sy, int arg);
+                uint32_t ms, double sx, double sy, int arg, const struct up_motion *motion);
 void up_key(struct up_input *in, uint32_t ms, uint32_t key, int state,
             int depressed, int locked);
 void up_modifiers(struct up_input *in, uint32_t ms, uint32_t mask);

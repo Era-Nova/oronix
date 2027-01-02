@@ -130,7 +130,10 @@ void dev_host_set_gpu_caps(int mode, int ubwc, int sync_flags) {
 }
 
 struct dev_cursor dev_cursor_snap(void) {
+    struct wl_test_float_array xy = { .len = 2 };
+    int shown = JNI(GetSoftCursorPos)(ENV, host.id, (jfloatArray)&xy);
     return (struct dev_cursor){
+        .shown = shown, .x = xy.data[0], .y = xy.data[1],
         .uploads = __atomic_load_n(&g_wl_gpu.cnt_present_rgba, __ATOMIC_RELAXED),
         .moves = __atomic_load_n(&g_wl_gpu.cnt_cursor_move, __ATOMIC_RELAXED),
         .destroys = __atomic_load_n(&g_wl_gpu.cnt_destroy, __ATOMIC_RELAXED),

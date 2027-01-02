@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <wlr/types/wlr_compositor.h>
+#include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/types/wlr_text_input_v3.h>
@@ -171,7 +172,7 @@ static bool send_ptr_button(struct wlr_seat *seat, uint32_t ms, uint32_t btn, bo
         seat, ms, btn, down ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED) != 0;
 }
 
-static void release_ptr_buttons(struct wlr_seat *seat, uint32_t ms) {
+void up_release_pointer_buttons(struct wlr_seat *seat, uint32_t ms) {
     struct wlr_seat_pointer_state *ps = &seat->pointer_state;
     bool sent = false;
     while (ps->button_count > 0) {
@@ -210,8 +211,9 @@ bool up_input_init(struct up_input *in, struct wl_display *display, int keymap_f
 
     in->seat = wlr_seat_create(display, "seat0");
     if (!in->seat) return false;
+    in->relative = wlr_relative_pointer_manager_v1_create(display);
     in->ti_mgr = wlr_text_input_manager_v3_create(display);
-    if (!in->ti_mgr) {
+    if (!in->relative || !in->ti_mgr) {
         wlr_seat_destroy(in->seat);
         in->seat = NULL;
         return false;
@@ -267,8 +269,23 @@ void up_focus(struct up_input *in, struct wlr_surface *surface_or_null) {
     }
 }
 
+static bool send_relative(struct up_input *in, const struct up_motion *m) {
+    if (!m || !isfinite(m->dx) || !isfinite(m->dy) ||
+        (!wl_fixed_from_double(m->dx) && !wl_fixed_from_double(m->dy))) return false;
+    struct wlr_seat *seat = in->seat;
+    struct wlr_relative_pointer_v1 *p;
+    wl_list_for_each(p, &in->relative->relative_pointers, link) {
+        if (p->seat != seat || wlr_seat_client_from_pointer_resource(p->pointer_resource) !=
+                               seat->pointer_state.focused_client) continue;
+        wlr_relative_pointer_manager_v1_send_relative_motion(in->relative, seat, m->us,
+                                                            m->dx, m->dy, m->dx, m->dy);
+        return true;
+    }
+    return false;
+}
+
 void up_pointer(struct up_input *in, struct wlr_surface *hit_or_null, int kind,
-                uint32_t ms, double sx, double sy, int arg) {
+                uint32_t ms, double sx, double sy, int arg, const struct up_motion *motion) {
     if (!in || !in->seat) return;
     struct wlr_seat *seat = in->seat;
     struct wlr_seat_pointer_state *ps = &seat->pointer_state;
@@ -276,13 +293,12 @@ void up_pointer(struct up_input *in, struct wlr_surface *hit_or_null, int kind,
     switch (kind) {
     case UP_PTR_LEAVE:
         if (ps->focused_surface) {
-            release_ptr_buttons(seat, ms);
+            up_release_pointer_buttons(seat, ms);
             wlr_seat_pointer_notify_clear_focus(seat);
         }
         return;
 
     case UP_PTR_AXIS: {
-        if (!ps->focused_surface && hit_or_null) wlr_seat_pointer_notify_enter(seat, hit_or_null, 0.0, 0.0);
         if (!ps->focused_surface) return;
         int mode = arg & 3;
         enum wl_pointer_axis_source src =
@@ -302,16 +318,6 @@ void up_pointer(struct up_input *in, struct wlr_surface *hit_or_null, int kind,
         return;
     }
 
-    case UP_PTR_REL_DOWN:
-    case UP_PTR_REL_UP:
-        if (kind == UP_PTR_REL_DOWN && !ps->focused_surface && hit_or_null) {
-            wlr_seat_pointer_notify_enter(seat, hit_or_null, 0.0, 0.0);
-        }
-        if (ps->focused_surface && send_ptr_button(seat, ms, (uint32_t)arg, kind == UP_PTR_REL_DOWN)) {
-            wlr_seat_pointer_notify_frame(seat);
-        }
-        return;
-
     case UP_PTR_MOTION:
     case UP_PTR_BTN_DOWN:
     case UP_PTR_BTN_UP:
@@ -329,7 +335,7 @@ void up_pointer(struct up_input *in, struct wlr_surface *hit_or_null, int kind,
             if (send_ptr_button(seat, ms, (uint32_t)arg, false)) wlr_seat_pointer_notify_frame(seat);
             if (ps->button_count == 0) wlr_seat_pointer_notify_clear_focus(seat);
         } else {
-            release_ptr_buttons(seat, ms);
+            up_release_pointer_buttons(seat, ms);
             wlr_seat_pointer_notify_clear_focus(seat);
         }
         return;
@@ -342,7 +348,7 @@ void up_pointer(struct up_input *in, struct wlr_surface *hit_or_null, int kind,
             if (ps->button_count == 0) wlr_seat_pointer_notify_enter(seat, hit_or_null, sx, sy);
             return;
         }
-        if (prev && ps->button_count > 0) release_ptr_buttons(seat, ms);
+        if (prev && ps->button_count > 0) up_release_pointer_buttons(seat, ms);
         wlr_seat_pointer_notify_enter(seat, hit_or_null, sx, sy);
         if (kind == UP_PTR_BTN_DOWN && send_ptr_button(seat, ms, (uint32_t)arg, true)) {
             wlr_seat_pointer_notify_frame(seat);
@@ -350,11 +356,14 @@ void up_pointer(struct up_input *in, struct wlr_surface *hit_or_null, int kind,
         return;
     }
 
+    /* Xwayland dispatches pending relative motion on wl_pointer.frame, even
+     * when a lock or a boundary prevents wl_pointer.motion altogether. */
+    bool relative = send_relative(in, motion);
     bool moved = wl_fixed_from_double(ps->sx) != wl_fixed_from_double(sx) ||
                  wl_fixed_from_double(ps->sy) != wl_fixed_from_double(sy);
     if (moved) wlr_seat_pointer_notify_motion(seat, ms, sx, sy);
     bool btn = kind != UP_PTR_MOTION && send_ptr_button(seat, ms, (uint32_t)arg, kind == UP_PTR_BTN_DOWN);
-    if (moved || btn) wlr_seat_pointer_notify_frame(seat);
+    if (relative || moved || btn) wlr_seat_pointer_notify_frame(seat);
 }
 
 static bool held(struct up_input *in, uint32_t key) {

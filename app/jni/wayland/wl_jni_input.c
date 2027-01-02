@@ -31,7 +31,8 @@ JNIEXPORT void JNICALL
 Java_today_honkai_oronix_WaylandServer_nativePointer(JNIEnv *env, jclass cls, jint winId, jint popupId,
                                                      jint kind, jint timeMs, jfloat x, jfloat y, jint arg) {
     (void)env; (void)cls; (void)popupId;
-    up_post((struct up_cmd){ .id = winId, .type = UP_POINTER, .a = kind, .b = arg, .ms = timeMs, .x = x, .y = y });
+    device(winId, (struct up_device_event){ .type = DEV_POINTER, .kind = kind, .ms = timeMs,
+                                            .x = x, .y = y, .detail = arg });
 }
 
 JNIEXPORT void JNICALL

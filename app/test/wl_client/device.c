@@ -48,8 +48,9 @@ struct client {
 
     int swipe_end, swipe_cancel, pinch_end, hold_end, hold_cancel;
     double swipe_dx, pinch_scale, pinch_rot;
-    int confined, locked, unlocked, rel_n;
-    double rel_dx, rel_dy;
+    int confined, locked, unlocked, rel_n, framed, ptr_frames, ptr_motions;
+    uint64_t rel_us;
+    double rel_dx, rel_dy, unaccel_dx, unaccel_dy;
 };
 
 static void sync_host(struct client *c) {
@@ -59,6 +60,9 @@ static void sync_host(struct client *c) {
 static struct dev_cursor expect_cur(struct client *c, struct dev_cursor *prev, int du, int dm) {
     sync_host(c);
     struct dev_cursor cur = dev_cursor_snap();
+    if (cur.uploads != prev->uploads + du || cur.moves != prev->moves + dm)
+        fprintf(stderr, "Expected cursor uploads/moves %d/%d, got %d/%d (target %d)\n",
+                prev->uploads + du, prev->moves + dm, cur.uploads, cur.moves, cur.target);
     assert(cur.uploads == prev->uploads + du && cur.moves == prev->moves + dm);
     *prev = cur;
     return cur;
@@ -85,6 +89,7 @@ static void on_ptr_enter(void *d, struct wl_pointer *p, uint32_t s, struct wl_su
 static void on_ptr_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf) { (void)d; (void)p; (void)s; (void)sf; }
 static void on_ptr_motion(void *d, struct wl_pointer *p, uint32_t ms, wl_fixed_t x, wl_fixed_t y) {
     (void)p; (void)ms; struct client *c = d; c->ptr_x = wl_fixed_to_double(x); c->ptr_y = wl_fixed_to_double(y);
+    c->ptr_motions++;
 }
 static void on_ptr_button(void *d, struct wl_pointer *p, uint32_t s, uint32_t ms, uint32_t btn, uint32_t st) {
     (void)p; (void)ms;
@@ -93,7 +98,12 @@ static void on_ptr_button(void *d, struct wl_pointer *p, uint32_t s, uint32_t ms
     c->ptr_btns++;
     c->last_btn = btn;
 }
-static void on_ptr_frame(void *d, struct wl_pointer *p) { (void)d; (void)p; }
+static void on_ptr_frame(void *d, struct wl_pointer *p) {
+    (void)p;
+    struct client *c = d;
+    c->ptr_frames++;
+    c->framed = c->rel_n;
+}
 
 static struct wl_buffer *make_shm(struct client *c, int w, int h, uint32_t fmt, uint32_t fill) {
     int bytes = w * h * 4, fd = memfd_create("dev-shm", MFD_CLOEXEC);
@@ -202,8 +212,21 @@ static void on_unconfined(void *d, struct zwp_confined_pointer_v1 *cp) { (void)d
 static void on_locked(void *d, struct zwp_locked_pointer_v1 *lp) { (void)lp; ((struct client *)d)->locked++; }
 static void on_unlocked(void *d, struct zwp_locked_pointer_v1 *lp) { (void)lp; ((struct client *)d)->unlocked++; }
 static void on_rel(void *d, struct zwp_relative_pointer_v1 *rp, uint32_t hi, uint32_t lo, wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t udx, wl_fixed_t udy) {
-    (void)rp;(void)hi;(void)lo;(void)udx;(void)udy; struct client *c = d;
+    (void)rp;
+    struct client *c = d;
+    /* Xwayland keeps one pending delta until wl_pointer.frame. */
+    assert(c->framed == c->rel_n);
+    c->rel_us = ((uint64_t)hi << 32) | lo;
+    c->unaccel_dx = wl_fixed_to_double(udx);
+    c->unaccel_dy = wl_fixed_to_double(udy);
     c->rel_n++; c->rel_dx = wl_fixed_to_double(dx); c->rel_dy = wl_fixed_to_double(dy);
+}
+
+static void expect_motion(struct client *c, int count, uint64_t us, double dx, double dy) {
+    sync_host(c);
+    assert(c->rel_n == count && c->framed == count && c->rel_us == us);
+    assert(c->rel_dx == dx && c->rel_dy == dy);
+    assert(c->unaccel_dx == dx && c->unaccel_dy == dy);
 }
 
 static void test_cursor(struct client *c) {
@@ -223,7 +246,6 @@ static void test_cursor(struct client *c) {
     struct wl_surface *cs = wl_compositor_create_surface(c->compositor);
     wl_pointer_set_cursor(c->pointer, c->enter_serial, cs, 3, 4);
     commit_shm(c, cs, 16, 16, WL_SHM_FORMAT_ARGB8888, 0xff112233U);
-    dev_host_pointer(0, 30, 80.f, 60.f, 0);
     cur = expect_cur(c, &st, 1, 0);
     assert(cur.dw == 16 && cur.px == 0xff332211U);
 
@@ -232,20 +254,15 @@ static void test_cursor(struct client *c) {
     assert(cur.dx == 87 && cur.dy == 66);
 
     wl_pointer_set_cursor(c->pointer, c->enter_serial, cs, 6, 8);
-    sync_host(c); // Deliver the new hotspot before queuing Android motion.
-    dev_host_pointer(0, 45, 90.f, 70.f, 0);
     cur = expect_cur(c, &st, 0, 1);
     assert(cur.dx == 84 && cur.dy == 62);
 
     commit_shm(c, cs, 16, 16, WL_SHM_FORMAT_ARGB8888, 0xff445566U); /* same size, new pixels */
-    dev_host_pointer(0, 50, 95.f, 75.f, 0);
     cur = expect_cur(c, &st, 1, 0);
     assert(cur.px == 0xff665544U);
 
     /* Hide via NULL cursor (single hide, no repeat while hidden), restore default arrow. */
     wl_pointer_set_cursor(c->pointer, c->enter_serial, NULL, 0, 0);
-    sync_host(c);
-    dev_host_pointer(0, 60, 110.f, 80.f, 0);
     cur = expect_cur(c, &st, 0, 1);
     assert(cur.vis == 0);
     dev_host_pointer(0, 65, 115.f, 85.f, 0);
@@ -253,8 +270,6 @@ static void test_cursor(struct client *c) {
 
     wl_pointer_set_cursor(c->pointer, c->enter_serial, cs, 0, 0);
     wl_surface_destroy(cs);
-    sync_host(c);
-    dev_host_pointer(0, 70, 120.f, 90.f, 0);
     cur = expect_cur(c, &st, 1, 0);
     assert(cur.dw == 24);
 
@@ -315,7 +330,8 @@ static void test_cursor(struct client *c) {
     cur = expect_cur(c, &st, 0, 0);
     assert(cur.destroys > destroys_before && cur.soft_vis == 1);
     wl_pointer_set_cursor(c->pointer, c->enter_serial, NULL, 0, 0);
-    sync_host(c);
+    cur = expect_cur(c, &st, 0, 1); /* Hide the still-attached rootless layer. */
+    assert(!cur.vis && !cur.shown);
     dev_host_desktop_cursor(80.f, 90.f, 0, 1); /* client-hidden stays hidden in soft fallback */
     cur = expect_cur(c, &st, 0, 0);
     assert(!cur.soft_vis);
@@ -401,7 +417,7 @@ static void test_touch_and_tablet(struct client *c) {
     puts("PASS test_touch_and_tablet");
 }
 
-static void test_gestures_and_constraints(struct client *c) {
+static void test_gestures(struct client *c) {
     assert(!(dev_host_caps() & (DEV_CAP_GESTURES | DEV_CAP_PINCH | DEV_CAP_CONSTRAINT)));
 
     static const struct zwp_pointer_gesture_swipe_v1_listener swl = { .begin = on_swipe_beg, .update = on_swipe_upd, .end = on_swipe_end };
@@ -432,6 +448,40 @@ static void test_gestures_and_constraints(struct client *c) {
     assert(c->pinch_end == 1 && fabs(c->pinch_scale - 1.5) < 0.05 && fabs(c->pinch_rot - 22.5) < 0.5);
     assert(c->hold_end == 1 && c->hold_cancel == 1);
 
+    zwp_pointer_gesture_hold_v1_destroy(hd);
+    zwp_pointer_gesture_pinch_v1_destroy(pn);
+    zwp_pointer_gesture_swipe_v1_destroy(sw);
+    sync_host(c);
+    puts("PASS test_gestures");
+}
+
+static void test_captured_buttons(struct client *c) {
+    dev_host_focus(1);
+    dev_host_pointer(0, 380, 64, 42, 0);
+    dev_host_pointer(4, 381, 0, 0, 0);
+    sync_host(c);
+    int btns = c->ptr_btns;
+    uint32_t serial = c->enter_serial;
+    /* Captured clicks carry no position. Recover the last cursor, never (0, 0). */
+    dev_host_pointer(5, 382, 0, 0, 0x110);
+    dev_host_pointer(6, 383, 0, 0, 0x110);
+    sync_host(c);
+    assert(c->enter_serial != serial && c->ptr_btns == btns + 2);
+    assert(c->ptr_x == 64 && c->ptr_y == 42);
+    dev_host_focus(0);
+    dev_host_pointer(5, 384, 0, 0, 0x110);
+    dev_host_pointer(6, 385, 0, 0, 0x110);
+    sync_host(c);
+    assert(c->ptr_btns == btns + 2);
+    puts("PASS test_captured_buttons");
+}
+
+static void test_pointer_motion(struct client *c) {
+    static const struct zwp_relative_pointer_v1_listener rpl = { .relative_motion = on_rel };
+    struct zwp_relative_pointer_v1 *rp = zwp_relative_pointer_manager_v1_get_relative_pointer(c->rel_mgr, c->pointer);
+    zwp_relative_pointer_v1_add_listener(rp, &rpl, c);
+    int n = 0;
+
     /* Confined pointer constraint. */
     dev_host_focus(1);
     dev_host_pointer(0, 400, 60.f, 50.f, 0);
@@ -445,17 +495,25 @@ static void test_gestures_and_constraints(struct client *c) {
     zwp_confined_pointer_v1_add_listener(cp, &cpl, c);
     sync_host(c);
     assert(c->confined == 1 && (dev_host_caps() & (DEV_CAP_CONSTRAINT | DEV_CAP_LOCKED)) == DEV_CAP_CONSTRAINT);
+    int frames = c->ptr_frames;
+    dev_host_pointer(0, 407, 260.f, 50.f, 0);
+    expect_motion(c, ++n, 407000, 200, 0); /* Unclipped, in the same frame as absolute motion. */
+    assert(c->ptr_frames == frames + 1);
+    assert(c->ptr_x == 119 && c->ptr_y == 50);
+    dev_host_pointer(0, 408, 260.f, 67.f, 0);
+    expect_motion(c, ++n, 408000, 0, 17);
+    assert(c->ptr_x == 119 && c->ptr_y == 67);
+    dev_host_pointer(0, 409, 240.f, 67.f, 0);
+    expect_motion(c, ++n, 409000, -20, 0);
+    assert(c->ptr_x == 99 && c->ptr_y == 67);
     dev_host_pointer(0, 410, 260.f, 180.f, 0);
-    sync_host(c);
-    assert(c->ptr_x >= 20.0 && c->ptr_x <= 120.0 && c->ptr_y >= 20.0 && c->ptr_y <= 100.0);
+    expect_motion(c, ++n, 410000, 20, 113);
+    assert(c->ptr_x == 119 && c->ptr_y == 99);
     zwp_confined_pointer_v1_destroy(cp);
     sync_host(c);
 
     /* Locked pointer + relative motion + unlock. */
-    static const struct zwp_relative_pointer_v1_listener rpl = { .relative_motion = on_rel };
     static const struct zwp_locked_pointer_v1_listener lpl = { .locked = on_locked, .unlocked = on_unlocked };
-    struct zwp_relative_pointer_v1 *rp = zwp_relative_pointer_manager_v1_get_relative_pointer(c->rel_mgr, c->pointer);
-    zwp_relative_pointer_v1_add_listener(rp, &rpl, c);
     struct zwp_locked_pointer_v1 *lp = zwp_pointer_constraints_v1_lock_pointer(
         c->constraints, c->surface, c->pointer, NULL, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
     zwp_locked_pointer_v1_add_listener(lp, &lpl, c);
@@ -463,25 +521,185 @@ static void test_gestures_and_constraints(struct client *c) {
     dev_host_wait_ptr_lock(1);
     assert(c->locked == 1 && (dev_host_caps() & (DEV_CAP_CONSTRAINT | DEV_CAP_LOCKED)) == (DEV_CAP_CONSTRAINT | DEV_CAP_LOCKED));
 
-    double fx = c->ptr_x, fy = c->ptr_y;
-    dev_host_pointer_relative(14.f, -7.f, 50000);
-    dev_host_pointer_delta(420, 9.f, 4.f);
+    /* Cursor requests and buffer commits take effect without a motion event. */
+    struct dev_cursor cur = dev_cursor_snap();
+    assert(cur.shown && cur.vis);
+    wl_pointer_set_cursor(c->pointer, c->enter_serial, NULL, 0, 0);
+    cur = expect_cur(c, &cur, 0, 1);
+    assert(!cur.shown && !cur.vis);
+    struct wl_surface *cs = wl_compositor_create_surface(c->compositor);
+    wl_pointer_set_cursor(c->pointer, c->enter_serial, cs, 2, 3);
+    commit_shm(c, cs, 16, 16, WL_SHM_FORMAT_ARGB8888, 0xff112233U);
+    cur = dev_cursor_snap();
+    assert(cur.shown && cur.dw == 16 && cur.px == 0xff332211U);
+    wl_surface_destroy(cs);
     sync_host(c);
-    assert(c->rel_n == 2 && fabs(c->rel_dx - 9.0) < 0.5 && fabs(c->rel_dy - 4.0) < 0.5);
-    assert(fabs(c->ptr_x - fx) < 0.5 && fabs(c->ptr_y - fy) < 0.5);
 
+    /* An absolute input arriving before capture still moves the camera.
+     * Measure successive samples, even though the cursor stays locked. */
+    double fx = c->ptr_x, fy = c->ptr_y;
+    frames = c->ptr_frames;
+    int motions = c->ptr_motions;
+    dev_host_pointer(0, 411, 267.f, 177.f, 0);
+    expect_motion(c, ++n, 411000, 7, -3);
+    dev_host_pointer(0, 412, 263.f, 179.f, 0);
+    expect_motion(c, ++n, 412000, -4, 2);
+
+    /* The Android view now has two pixels per surface unit. Captured
+     * counts and logical trackpad deltas are already independent of it. */
+    dev_host_bind(1, 640, 400, 240);
+    dev_host_pointer(0, 413, 514.f, 320.f, 0); /* Rebase after layout change. */
+    dev_host_pointer_relative(14.f, -7.f, 0x100000001LL);
+    expect_motion(c, ++n, 0x100000001LL, 14, -7);
+    dev_host_pointer_relative(-4.f, 3.f, 0x100000002LL);
+    expect_motion(c, ++n, 0x100000002LL, -4, 3);
+    dev_host_pointer_delta(420, 9.f, 4.f);
+    expect_motion(c, ++n, 420000, 9, 4);
+    dev_host_pointer_relative(0.f, 0.f, 421000);
+    dev_host_pointer(0, 422, 300.f, 200.f, 0);
+    dev_host_pointer(0, 423, 309.f, 194.f, 0);
+    expect_motion(c, ++n, 423000, 4.5, -3);
+    assert(c->ptr_frames == frames + 6 && c->ptr_motions == motions);
+    assert(c->ptr_x == fx && c->ptr_y == fy);
+
+    int btns = c->ptr_btns;
+    dev_host_pointer(5, 424, 0, 0, 0x110);
+    dev_host_pointer(6, 425, 0, 0, 0x110);
+    sync_host(c);
+    assert(c->ptr_btns == btns + 2 && c->rel_n == n && c->ptr_motions == motions);
+
+    dev_host_focus(0);
+    sync_host(c);
+    dev_host_wait_ptr_lock(0);
+    dev_host_pointer_relative(40.f, 50.f, 426000);
+    dev_host_focus(1);
+    dev_host_pointer(0, 427, 80.f, 60.f, 0);
+    sync_host(c);
+    dev_host_wait_ptr_lock(1);
+    assert(c->locked == 2 && c->unlocked == 1 && c->rel_n == n);
+    dev_host_pointer_relative(7.f, 4.f, 428000);
+    expect_motion(c, ++n, 428000, 7, 4);
+
+    zwp_locked_pointer_v1_set_cursor_position_hint(lp, wl_fixed_from_int(160), wl_fixed_from_int(100));
+    wl_surface_commit(c->surface);
+    zwp_locked_pointer_v1_set_cursor_position_hint(lp, wl_fixed_from_int(15), wl_fixed_from_int(17));
+    sync_host(c); /* Only the first hint has been committed. */
+    assert(c->ptr_x == 40 && c->ptr_y == 30);
+    btns = c->ptr_btns;
+    dev_host_pointer(5, 429, 0, 0, 0x110);
     dev_host_pointer_unlock();
     sync_host(c);
     dev_host_wait_ptr_lock(0);
-    assert(c->unlocked == 1 && !(dev_host_caps() & (DEV_CAP_CONSTRAINT | DEV_CAP_LOCKED)));
+    assert(c->unlocked == 2 && !(dev_host_caps() & (DEV_CAP_CONSTRAINT | DEV_CAP_LOCKED)));
+    assert(c->ptr_btns == btns + 2); /* Escape releases the held button without leaving. */
+    cur = dev_cursor_snap();
+    assert(cur.x == 320 && cur.y == 200 && c->ptr_x == 160 && c->ptr_y == 100 && c->rel_n == n);
 
-    zwp_locked_pointer_v1_destroy(lp);
-    zwp_relative_pointer_v1_destroy(rp);
-    zwp_pointer_gesture_hold_v1_destroy(hd);
-    zwp_pointer_gesture_pinch_v1_destroy(pn);
-    zwp_pointer_gesture_swipe_v1_destroy(sw);
+    /* A persistent lock survives host escape. Hover and re-entry cannot rearm it. */
+    dev_host_pointer_relative(20.f, -5.f, 430000);
+    dev_host_pointer(6, 430, 0, 0, 0x110);
+    dev_host_pointer(0, 431, 322, 204, 0);
     sync_host(c);
-    puts("PASS test_gestures_and_constraints");
+    assert(c->locked == 2 && c->ptr_btns == btns + 2 && c->rel_n == n && c->ptr_x == 161 && c->ptr_y == 102);
+    dev_host_pointer(4, 432, 0, 0, 0);
+    dev_host_pointer(0, 433, 324, 206, 0);
+    sync_host(c);
+    assert(c->locked == 2 && !(dev_host_caps() & DEV_CAP_CONSTRAINT));
+    dev_host_pointer(1, 434, 324, 206, 0x110);
+    dev_host_pointer(2, 435, 324, 206, 0x110);
+    sync_host(c);
+    assert(c->locked == 3);
+    dev_host_wait_ptr_lock(1);
+    zwp_locked_pointer_v1_set_cursor_position_hint(lp, wl_fixed_from_int(90), wl_fixed_from_int(80));
+    wl_surface_commit(c->surface);
+    zwp_locked_pointer_v1_destroy(lp);
+    sync_host(c);
+    dev_host_wait_ptr_lock(0);
+    cur = dev_cursor_snap();
+    assert(cur.x == 180 && cur.y == 160 && c->ptr_x == 90 && c->ptr_y == 80 && c->rel_n == n);
+    dev_host_bind(1, 320, 200, 120);
+    dev_host_pointer(0, 440, 30.f, 20.f, 0);
+    sync_host(c);
+    assert(c->rel_n == n);
+    frames = c->ptr_frames;
+    dev_host_pointer_delta(450, 4.f, -1.f);
+    expect_motion(c, ++n, 450000, 4, -1);
+    assert(c->ptr_frames == frames + 1 && c->ptr_x == 34 && c->ptr_y == 19);
+    dev_host_pointer(0, 460, 319.f, 19.f, 0); /* First absolute sample after relative input. */
+    sync_host(c);
+    assert(c->rel_n == n);
+    motions = c->ptr_motions;
+    dev_host_pointer_delta(470, 20.f, 0.f);
+    expect_motion(c, ++n, 470000, 20, 0);
+    assert(c->ptr_x == 319 && c->ptr_motions == motions);
+    zwp_relative_pointer_v1_destroy(rp);
+    sync_host(c);
+    puts("PASS test_pointer_motion");
+}
+
+static void test_constraint_lifetime(struct client *c) {
+    static const struct zwp_locked_pointer_v1_listener lpl = { .locked = on_locked, .unlocked = on_unlocked };
+    int locks = c->locked, unlocks = c->unlocked;
+    dev_host_pointer(0, 480, 40, 40, 0);
+    sync_host(c);
+    struct wl_region *reg = wl_compositor_create_region(c->compositor);
+    wl_region_add(reg, 50, 50, 25, 25);
+    struct zwp_locked_pointer_v1 *lp = zwp_pointer_constraints_v1_lock_pointer(
+        c->constraints, c->surface, c->pointer, reg, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_ONESHOT);
+    zwp_locked_pointer_v1_add_listener(lp, &lpl, c);
+    sync_host(c);
+    assert(c->locked == locks);
+    dev_host_pointer(0, 481, 60, 60, 0);
+    sync_host(c);
+    assert(c->locked == ++locks);
+    dev_host_wait_ptr_lock(1);
+
+    /* Replacing the region only takes effect on commit. One-shot deactivation
+     * destroys the server object during this commit. */
+    wl_region_subtract(reg, 50, 50, 25, 25);
+    wl_region_add(reg, 30, 30, 15, 15);
+    zwp_locked_pointer_v1_set_region(lp, reg);
+    wl_region_destroy(reg);
+    sync_host(c);
+    assert(c->unlocked == unlocks);
+    wl_surface_commit(c->surface);
+    sync_host(c);
+    assert(c->unlocked == ++unlocks);
+    dev_host_wait_ptr_lock(0);
+    dev_host_pointer(0, 482, 40, 40, 0);
+    sync_host(c);
+    assert(c->locked == locks);
+    zwp_locked_pointer_v1_destroy(lp);
+
+    /* A failed Android capture can be followed by an immediate new request. */
+    lp = zwp_pointer_constraints_v1_lock_pointer(
+        c->constraints, c->surface, c->pointer, NULL, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_ONESHOT);
+    zwp_locked_pointer_v1_add_listener(lp, &lpl, c);
+    sync_host(c);
+    assert(c->locked == ++locks);
+    dev_host_wait_ptr_lock(1);
+    dev_host_pointer_unlock();
+    sync_host(c);
+    assert(c->unlocked == ++unlocks);
+    dev_host_wait_ptr_lock(0);
+    zwp_locked_pointer_v1_destroy(lp);
+    lp = zwp_pointer_constraints_v1_lock_pointer(
+        c->constraints, c->surface, c->pointer, NULL, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
+    zwp_locked_pointer_v1_add_listener(lp, &lpl, c);
+    sync_host(c);
+    dev_host_pointer(0, 483, 41, 40, 0);
+    sync_host(c);
+    assert(c->locked == locks && !(dev_host_caps() & DEV_CAP_CONSTRAINT));
+    dev_host_focus(0);
+    dev_host_focus(1);
+    dev_host_pointer(0, 484, 42, 40, 0);
+    sync_host(c);
+    assert(c->locked == locks + 1);
+    dev_host_wait_ptr_lock(1);
+    zwp_locked_pointer_v1_destroy(lp);
+    sync_host(c);
+    dev_host_wait_ptr_lock(0);
+    puts("PASS test_constraint_lifetime");
 }
 
 static void test_hud(struct client *c) {
@@ -587,7 +805,10 @@ int main(void) {
     sync_host(&c);
     assert(dev_host_moves() == 1);
     test_touch_and_tablet(&c);
-    test_gestures_and_constraints(&c);
+    test_gestures(&c);
+    test_captured_buttons(&c);
+    test_pointer_motion(&c);
+    test_constraint_lifetime(&c);
     test_hud(&c);
 
     xdg_toplevel_destroy(c.top);
