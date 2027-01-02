@@ -60,7 +60,6 @@ public final class WaylandServer {
     public interface WindowListener {
         void onWindowOpened(int winId, String title, String appId, String instanceId);
         void onWindowClosed(int winId);
-        default void onWindowActivated(int winId, String appKey, String appId, String instanceId) {}
         default void onWindowChanged(int winId) {}
     }
 
@@ -1012,12 +1011,6 @@ public final class WaylandServer {
     public static boolean launchPendingBalWindow(Activity fg, String instId, String appKey,
                                           String wmClass, String execBase) {
         return WaylandTaskController.launchPendingBalWindow(fg, instId, appKey, wmClass, execBase);
-    }
-
-    /** Must be called on the main thread while fg is in the foreground (e.g. ShortcutLaunchActivity). */
-    public static boolean activateExistingWindow(Activity fg, String instId, String appKey,
-                                          String wmClass, String execBase) {
-        return WaylandTaskController.activateExistingWindow(fg, instId, appKey, wmClass, execBase);
     }
 
     static void refreshNotificationChannel(Context ctx) {

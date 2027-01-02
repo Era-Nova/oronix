@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import today.honkai.oronix.I18n;
@@ -34,26 +36,61 @@ public final class WindowTaskMatcher {
     }
 
     static class PendingCandidate {
-        final String instanceId, wmClass, execBase;
+        final int token;
+        final String instanceId, appKey, wmClass, execBase;
         final long generation;
+        IntConsumer ready;
         long ts;
         PendingQueue<?> owner;
 
-        PendingCandidate(long generation, String instanceId, String wmClass, String execBase, long ts) {
+        PendingCandidate(long generation, int token, String instanceId, String appKey,
+                         String wmClass, String execBase, long now, IntConsumer ready) {
             this.generation = generation;
-            this.instanceId = instanceId != null ? instanceId : "";
-            this.wmClass = wmClass != null ? wmClass.toLowerCase(Locale.US) : "";
-            this.execBase = execBase != null ? execBase.toLowerCase(Locale.US) : "";
-            this.ts = ts;
+            this.token = token;
+            this.instanceId = instanceId;
+            this.appKey = appKey != null ? appKey : "";
+            this.wmClass = wmClass;
+            this.execBase = execBase;
+            this.ts = now;
+            this.ready = ready;
+        }
+    }
+
+    /** Use elapsed realtime in nanos to order registrations, OPEN and ACTIVATE even in one millisecond.
+     * A late owner or app ID can resolve an event, but cannot create one or replay a delivery. */
+    static final class WindowHandoff {
+        final long generation, openedAt;
+        long activatedAt;
+        private long deliveredThrough;
+        int processToken;
+
+        WindowHandoff(long generation, long openedAt) {
+            this.generation = generation;
+            this.openedAt = openedAt;
+        }
+
+        int activationScore(PendingCandidate p, String instanceId, String appKey, String appId) {
+            if (p.generation != generation || p.ts <= Math.max(openedAt, deliveredThrough) || p.ready == null
+                    || instanceId == null || instanceId.isEmpty() || !instanceId.equals(p.instanceId)) return 0;
+            return matchWindowScore(instanceId, appKey, appId, p.instanceId, p.appKey, p.wmClass, p.execBase);
+        }
+
+        private int score(PendingCandidate p, String instanceId, String appKey, String appId) {
+            if (p.ts > openedAt) {
+                return p.ts <= activatedAt ? activationScore(p, instanceId, appKey, appId) : 0;
+            }
+            if (deliveredThrough >= openedAt || !instanceId.equals(p.instanceId)) return 0;
+            // A second window from a known launcher cannot claim a same-name sibling.
+            if (processToken != 0) return p.token == processToken ? Integer.MAX_VALUE : 0;
+            return matchWindowScore(instanceId, "", appId, p.instanceId, p.appKey, p.wmClass, p.execBase);
         }
     }
 
     /** Both a background launcher and a splash handoff may enqueue before main-thread cleanup. */
     static final class PendingQueue<T extends PendingCandidate> {
-        private static final long MAX_AGE_MS = 30_000L;
+        private static final long MAX_AGE_NS = TimeUnit.SECONDS.toNanos(30);
         private final List<T> entries = new ArrayList<>();
         private final LongSupplier current;
-
         private final Predicate<T> currentSession;
 
         PendingQueue(LongSupplier current, Predicate<T> currentSession) {
@@ -97,39 +134,71 @@ public final class WindowTaskMatcher {
         }
 
         private void prune(long generation, long now) {
-            entries.removeIf(p -> p.generation != generation || now - p.ts > MAX_AGE_MS || !currentSession.test(p));
+            entries.removeIf(p -> p.generation != generation || now - p.ts > MAX_AGE_NS || !currentSession.test(p));
         }
 
-        synchronized T take(long generation, String instanceId, String appId, long now) {
-            if (generation == 0 || generation != current.getAsLong()) return null;
-            prune(generation, now);
-            int index = matchPendingLaunchIndex(entries, instanceId, appId, now, MAX_AGE_MS, 12_000L);
-            return index < 0 ? null : entries.remove(index);
+        /** An anonymous window may borrow a label and icon, never a registration. */
+        synchronized T hint(WindowHandoff window, String instanceId, String appId, long now) {
+            if (window.processToken != 0 || (appId != null && !appId.isEmpty())
+                    || instanceId == null || instanceId.isEmpty() || window.generation != current.getAsLong()) return null;
+            prune(window.generation, now);
+            for (int i = entries.size() - 1; i >= 0; --i) {
+                T p = entries.get(i);
+                if (instanceId.equals(p.instanceId) && p.ts <= window.openedAt
+                        && now - p.ts <= TimeUnit.SECONDS.toNanos(12)) return p;
+            }
+            return null;
+        }
+
+        synchronized T pending(int token, long now) {
+            prune(current.getAsLong(), now);
+            for (T p : entries) if (p.token == token && p.ready != null) return p;
+            return null;
+        }
+
+        /** Only OPEN and successful activation create opportunities. Equal scores retain FIFO. */
+        synchronized T take(WindowHandoff window, String instanceId, String appKey, String appId, long now) {
+            if (instanceId == null || instanceId.isEmpty() || window.generation == 0
+                    || window.generation != current.getAsLong()) return null;
+            prune(window.generation, now);
+            T best = null;
+            int bestScore = 0;
+            for (T p : entries) {
+                if (p.ts > now) continue;
+                int score = window.score(p, instanceId, appKey, appId);
+                if (score > bestScore) {
+                    best = p;
+                    bestScore = score;
+                }
+            }
+            if (best != null) {
+                entries.remove(best);
+                window.deliveredThrough = Math.max(window.openedAt, window.activatedAt);
+            }
+            return best;
+        }
+
+        /** A successful exit explicitly targets its own registration, even among identical launches. */
+        synchronized boolean activated(WindowHandoff window, T p, String instanceId, String appKey, String appId, long now) {
+            if (!live(p) || window.activationScore(p, instanceId, appKey, appId) == 0 || !entries.remove(p)) return false;
+            window.deliveredThrough = now;
+            return true;
+        }
+
+        /** Route the window before finishing the foreground activity. A splash only returns metadata. */
+        boolean deliver(T launch) {
+            IntConsumer ready;
+            synchronized (this) {
+                if (launch.owner != this || !live(launch) || launch.ready == null) return false;
+                ready = launch.ready;
+                launch.ready = null;
+            }
+            ready.accept(launch.token);
+            return true;
         }
 
         synchronized void remove(T launch) { entries.remove(launch); }
         synchronized void clear(long generation) { entries.removeIf(p -> p.generation == generation); }
-    }
-
-    /** Match metadata only after ownership is known. Preserve FIFO for matching launches. */
-    static int matchPendingLaunchIndex(List<? extends PendingCandidate> candidates,
-                                       String authoritativeInstanceId, String appId,
-                                       long nowMs, long maxAgeMs, long fallbackWindowMs) {
-        if (authoritativeInstanceId == null || authoritativeInstanceId.isEmpty()) return -1;
-        String key = appId != null ? appId.toLowerCase(Locale.US) : "";
-        int fallback = -1;
-        for (int i = 0; i < candidates.size(); i++) {
-            PendingCandidate p = candidates.get(i);
-            if (!authoritativeInstanceId.equals(p.instanceId)) continue;
-            long age = nowMs - p.ts;
-            if (age < 0 || age > maxAgeMs) continue;
-            if (!key.isEmpty() && (key.equals(p.execBase)
-                    || (!p.wmClass.isEmpty() && key.contains(p.wmClass)))) return i;
-            if (age <= fallbackWindowMs && (fallback < 0 || p.ts >= candidates.get(fallback).ts)) {
-                fallback = i;
-            }
-        }
-        return fallback;
     }
 
     /**

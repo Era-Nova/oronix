@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.input.ImeEditor;
@@ -113,18 +114,17 @@ public final class WaylandWindowRegistry {
     private static long nextSurfaceGen = 0L;
 
     static final class PendingLaunch extends WindowTaskMatcher.PendingCandidate {
-        final String appKey, title;
+        final String title;
         final Bitmap icon;
 
         // A successful launcher can finish before its first window. Keep the identity
         // for splash handoff without keeping a stopped session's infrastructure alive.
         private final WeakReference<SessionManager.InstanceSession> session;
 
-        PendingLaunch(long generation, SessionManager.InstanceSession session,
-                      String appKey, String wmClass, String execBase, String title, Bitmap icon) {
-            super(generation, session.id, wmClass, execBase, SystemClock.elapsedRealtime());
+        PendingLaunch(long generation, SessionManager.InstanceSession session, int token,
+                      String appKey, String wmClass, String execBase, String title, Bitmap icon, IntConsumer ready) {
+            super(generation, token, session.id, appKey, wmClass, execBase, SystemClock.elapsedRealtimeNanos(), ready);
             this.session = new WeakReference<>(session);
-            this.appKey = appKey != null ? appKey : "";
             this.title = title != null ? title : "";
             this.icon = icon;
         }
@@ -139,13 +139,14 @@ public final class WaylandWindowRegistry {
         final int winId;
         final long generation = WaylandServer.currentGeneration();
         String instanceId = "", appKey = "";
-        final long openTimeMs = SystemClock.uptimeMillis();
         final WindowDisplayOverrides display = new WindowDisplayOverrides();
         Bitmap icon;
         boolean iconReal;
         int iconGen;
         String resolvedAppKey = "", iconLookupKey = "";
         String resolvedInstanceId = ""; // Process lookup result before attribution.
+        final WindowTaskMatcher.WindowHandoff handoff =
+            new WindowTaskMatcher.WindowHandoff(generation, SystemClock.elapsedRealtimeNanos());
         PendingLaunch launchMeta;
         String appId, title;
         int clientW, clientH, parentWinId;
@@ -174,6 +175,8 @@ public final class WaylandWindowRegistry {
                 : (!this.appId.isEmpty() ? this.appId : "Linux #" + winId);
         }
 
+        boolean acceptsLaunch() { return current() && (launchMeta == null || launchMeta.isCurrentSession()); }
+
         boolean current() { return generation != 0 && generation == WaylandServer.currentGeneration(); }
 
         int clientPgid() { return processGroup != null ? processGroup[0] : 0; }
@@ -193,7 +196,6 @@ public final class WaylandWindowRegistry {
     }
     static void notifyWindowOpened(int winId, String label, String appId, String logInst) { for (WaylandServer.WindowListener l : WIN_LISTENERS) { try { l.onWindowOpened(winId, label, appId, logInst); } catch (Throwable ignored) {} } }
     static void notifyWindowClosed(int winId) { for (WaylandServer.WindowListener l : WIN_LISTENERS) { try { l.onWindowClosed(winId); } catch (Throwable ignored) {} } }
-    static void notifyWindowActivated(int winId, String appKey, String appId, String instanceId) { for (WaylandServer.WindowListener l : WIN_LISTENERS) { try { l.onWindowActivated(winId, appKey, appId, instanceId); } catch (Throwable ignored) {} } }
 
     public static int windowCount() { return openWindowCount; }
     static void syncWindowCount() { openWindowCount = WINDOWS.size(); }
@@ -442,22 +444,38 @@ public final class WaylandWindowRegistry {
     }
 
     private static void applyLaunchMetadata(WindowEntry e, AppProcessRunner.RunningAppMatch app) {
-        PendingLaunch pl = PENDING_LAUNCHES.take(e.generation, e.instanceId, e.appId, SystemClock.elapsedRealtime());
-        e.launchMeta = pl;
-        // Display overrides and task snapshots read the canonical keys, including after late resolution.
-        if (pl != null) e.resolvedAppKey = pl.appKey;
-        e.appKey = app != null && !app.appKey.isEmpty() ? app.appKey : e.resolvedAppKey;
-        if (pl != null && pl.icon != null && !e.iconReal) {
-            e.icon = pl.icon;
+        if (app != null) {
+            e.handoff.processToken = app.token;
+            e.appKey = app.appKey;
+        }
+        long now = SystemClock.elapsedRealtimeNanos();
+        PendingLaunch pl = PENDING_LAUNCHES.take(e.handoff, e.instanceId, e.appKey, e.appId, now);
+        if (pl != null) {
+            e.launchMeta = pl;
+            e.appKey = e.resolvedAppKey = pl.appKey;
+        }
+        PendingLaunch label = pl != null ? pl : PENDING_LAUNCHES.hint(e.handoff, e.instanceId, e.appId, now);
+        if (label != null && label.icon != null && !e.iconReal) {
+            e.icon = label.icon;
             e.iconGen++;
         }
-        String name = app != null && !app.name.isEmpty() ? app.name : (pl != null ? pl.title : "");
+        String name = app != null && !app.name.isEmpty() ? app.name : (label != null ? label.title : "");
         // The native open callback uses "Linux" for a missing title.
         if (!name.isEmpty() && ("Linux".equals(e.title) || e.title.equals("Linux #" + e.winId))) e.title = name;
         boolean live = WINDOWS.get(e.winId) == e;
-        if (WindowDisplayOverrides.resolveFresh(e, WINDOWS) && live) applyWindowDisplay(e);
+        if (live) WindowDisplayOverrides.resolveOnMetadataChanged(e, WINDOWS, WaylandWindowRegistry::applyWindowDisplay);
+        else WindowDisplayOverrides.resolveFresh(e, WINDOWS);
         resolveWindowIcon(e);
-        if (live) publishWindowMetadata(e);
+        if (live) {
+            publishWindowMetadata(e);
+            if (pl != null) {
+                if (ExternalDisplayController.isProjecting()) {
+                    ExternalDisplayController.getInstance().onWindowOpenedWhileProjecting(
+                        e, true, WaylandTaskController.foregroundActivity());
+                }
+                PENDING_LAUNCHES.deliver(pl);
+            }
+        }
     }
 
     private static void publishWindowMetadata(WindowEntry e) {
@@ -588,10 +606,10 @@ public final class WaylandWindowRegistry {
     }
 
     public static WindowTaskMatcher.PendingRegistration registerPendingLaunch(
-            long generation, SessionManager.InstanceSession session, String appKey,
-            String wmClass, String execBase, String title, Bitmap icon) {
+            long generation, SessionManager.InstanceSession session, int token, String appKey,
+            String wmClass, String execBase, String title, Bitmap icon, IntConsumer ready) {
         return PENDING_LAUNCHES.add(new PendingLaunch(
-            generation, session, appKey, wmClass, execBase, title, icon));
+            generation, session, token, appKey, wmClass, execBase, title, icon, ready));
     }
 
     public static void onServerStarted() {
@@ -731,16 +749,12 @@ public final class WaylandWindowRegistry {
             WindowEntry e = WINDOWS.get(winId);
             if (e == null) return;
             e.appId = appId != null ? appId : "";
-            syncX11WindowCache(e);
-            if (!e.instanceId.isEmpty()) {
-                WindowDisplayOverrides.resolveOnAppIdChanged(e, WINDOWS, WaylandWindowRegistry::applyWindowDisplay);
-                if (!e.iconReal) resolveWindowIcon(e);
+            if (!e.instanceId.isEmpty() && e.appKey.isEmpty()) {
+                applyLaunchMetadata(e, null);
+            } else {
+                if (!e.instanceId.isEmpty() && !e.iconReal) resolveWindowIcon(e);
+                publishWindowMetadata(e);
             }
-            DesktopHostBridge dh = activeDesktopHost();
-            if (dh != null && e.externalHost == null) {
-                dh.onDesktopWindowMetaChanged(winId);
-            }
-            notifyWindowChanged(winId);
         });
     }
 

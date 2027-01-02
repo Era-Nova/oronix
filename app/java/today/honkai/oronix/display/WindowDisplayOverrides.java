@@ -208,17 +208,13 @@ final class WindowDisplayOverrides {
                                         SparseArray<WaylandWindowRegistry.WindowEntry> windows,
                                         Consumer<WaylandWindowRegistry.WindowEntry> onDisplayChanged) {
         if (e == null || !e.appKey.isEmpty() || e.parentWinId <= 0) return;
-        Snapshot before = new Snapshot(e.display);
-        boolean displayChanged = resolveFresh(e, windows);
-        if (displayChanged) onDisplayChanged.accept(e);
-        if (before.anyDiffersFrom(e.display)) propagateToDescendants(e, windows, onDisplayChanged);
+        resolveOnMetadataChanged(e, windows, onDisplayChanged);
     }
 
-    /** Re-resolves a window after appId arrives, preserving parent precedence over sibling/appId fallbacks. */
-    static void resolveOnAppIdChanged(WaylandWindowRegistry.WindowEntry e,
-                                      SparseArray<WaylandWindowRegistry.WindowEntry> windows,
-                                      Consumer<WaylandWindowRegistry.WindowEntry> onDisplayChanged) {
-        if (e == null || !e.appKey.isEmpty()) return;
+    /** Also refresh inheriting descendants when a late app ID or owner supplies the app key. */
+    static void resolveOnMetadataChanged(WaylandWindowRegistry.WindowEntry e,
+                                         SparseArray<WaylandWindowRegistry.WindowEntry> windows,
+                                         Consumer<WaylandWindowRegistry.WindowEntry> onDisplayChanged) {
         Snapshot before = new Snapshot(e.display);
         boolean displayChanged = resolveFresh(e, windows);
         if (displayChanged) onDisplayChanged.accept(e);

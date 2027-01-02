@@ -23,7 +23,6 @@ import today.honkai.oronix.core.AppLogStore;
 import today.honkai.oronix.desktop.DesktopHostActivity;
 import today.honkai.oronix.desktop.DesktopWmLogic;
 import today.honkai.oronix.display.WaylandTaskController;
-import today.honkai.oronix.display.WindowTaskMatcher;
 import today.honkai.oronix.distro.AppCatalog;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
@@ -39,7 +38,7 @@ import today.honkai.oronix.widget.UiKit;
 
 /**
  * Exported entry point for pinned desktop shortcuts and in-app launches.
- * Stays in the foreground until WaylandServer opens the first window so Android 14+ BAL allows it.
+ * Stays in the foreground until the requested application has a window so Android 14+ BAL allows it.
  * Accepts only instanceId + appKey identifiers (never arbitrary shell commands).
  */
 public final class ShortcutLaunchActivity extends Activity {
@@ -93,32 +92,16 @@ public final class ShortcutLaunchActivity extends Activity {
         finish();
     }
 
-    private final WaylandServer.WindowListener winListener = new WaylandServer.WindowListener() {
-        @Override
-        public void onWindowOpened(int winId, String title, String appId, String instId) {
-            completeLaunch();
-        }
-        @Override
-        public void onWindowActivated(int winId, String appKey, String appId, String instId) {
-            if (!isActive() || launchApp == null) return;
-            if (WindowTaskMatcher.matchWindowScore(instId, appKey, appId,
-                    instanceId, launchApp.key, launchApp.wmClass, launchApp.execBase) > 0) {
-                completeLaunch();
-            }
-        }
-        @Override public void onWindowClosed(int winId) {}
-    };
-
     private final AppProcessRunner.LaunchListener launchListener = new AppProcessRunner.LaunchListener() {
+        @Override public void onLaunchWindow(int token) {
+            if (launch != null && launch.token() == token) completeLaunch();
+        }
+
         @Override
         public void onAppExited(int token, int exitCode, String tail) {
             if (launch == null || token != launch.token() || !isActive()) return;
-            if (exitCode == 0 && launchApp != null) {
-                if (WaylandServer.activateExistingWindow(ShortcutLaunchActivity.this,
-                        instanceId, launchApp.key, launchApp.wmClass, launchApp.execBase)) {
-                    completeLaunch();
-                    return;
-                }
+            if (exitCode == 0) {
+                if (WaylandTaskController.activateExistingWindow(ShortcutLaunchActivity.this, token)) return;
                 /* Allow launchers that fork to background and exit 0 (e.g. ghidraRun) a short window. */
                 state = LaunchState.WAITING_BG_WINDOW;
                 exitZeroTail = tail != null ? tail : "";
@@ -264,7 +247,6 @@ public final class ShortcutLaunchActivity extends Activity {
             return;
         }
 
-        WaylandServer.addWindowListener(winListener);
         AppProcessRunner.addLaunchListener(launchListener);
         WaylandServer.setForeground(this, true);
         launch = LinuxService.launchApp(this, inst.id, app.key);
@@ -354,7 +336,6 @@ public final class ShortcutLaunchActivity extends Activity {
     protected void onDestroy() {
         main.removeCallbacks(timeoutTask);
         main.removeCallbacks(exitZeroTask);
-        WaylandServer.removeWindowListener(winListener);
         AppProcessRunner.removeLaunchListener(launchListener);
         super.onDestroy();
     }
