@@ -8,13 +8,13 @@
 - `app/java/today/honkai/oronix/display/WaylandActivity.java` hosts a rootless window. `display/` owns surface lifetime, application metadata, popups, viewport, HUD and external projection including the phone touchpad and tablet controls.
 - `app/java/today/honkai/oronix/desktop/DesktopHostActivity.java` hosts a desktop session. Bind the launch Intent and desktop host to the same instance session and compositor run. The desktop worker serializes WM attempts, IPC and shutdown. Release the session task after queued socket and child cleanup. `wm/oronix-wm-niri/` is the reference Linux peer.
 - Neither package may depend on `store/`. Keep display and desktop policy free of Android references. Trace launch, surface detach and close through `WaylandServer` when changing lifetime.
+- `WindowTask` in `platform/` links only native clients in a live launch’s process group. Refresh group membership off MAIN while the list is open. Keep unmatched launches visible, including X11 launchers. Application metadata and SID can identify an app for display but never grant group control.
 
 ## Window attribution
 
 - `AppProcessRunner` registers a `PendingLaunch` before fork. Revoke only that registration on failure or cancellation, including after splash handoff. Keep successful launches eligible after launcher exit. Require the original instance session and compositor run for insertion, splash handoff and matching. A peer may keep the same compositor alive across an instance restart. The desktop menu requests the launch once through the service.
-- `WaylandWindowRegistry` uses `WindowTaskMatcher` to identify the instance in order of Xwayland PID, Xwayland SID, running app (PID, PGID, SID), parent window, then sole running instance.
+- `WaylandWindowRegistry` uses `WindowTaskMatcher` to choose the owner in order of Xwayland PID, Xwayland SID, running app (PID, PGID, SID), parent window, then sole running instance.
 - Leave unknown owners empty until asynchronous `ProcInstanceMapper` resolution. Consume metadata only within the identified instance, matching app ID for up to 30 s or falling back to its latest launch within 12 s.
-- `WindowTask` in `platform/` links only native clients in a live launch’s process group. Refresh group membership off MAIN while the list is open. Keep unmatched launches visible, including X11 launchers. Application metadata and SID can identify an app for display but never grant group control.
 
 ## Android routing and lifecycle
 
@@ -32,6 +32,8 @@
 - Keep `oronix-wm-v1` scene layers aligned 1:1 with `WLGPU_SCENE_{I,F}_*` for the lazy-loaded EGL/GLES2 sink. Plain read/write avoids Janux SIGSYS on hot frames. Use `SCM_RIGHTS` only once per `ORWM_C2H_OVERLAY_ATTACH`.
 
 ## Known Debt (Do Not Imitate)
+
+The X11 proxy exposes its own PID. An X11 window and a live launcher can appear as two tasks. Preserve direct access to the launcher until an individual client can be identified.
 
 `ShortcutLaunchActivity` checks the instance and app on window activation, but accepts any window-open event. A window from another instance can complete a pending shortcut launch.
 
