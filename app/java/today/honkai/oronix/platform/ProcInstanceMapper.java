@@ -9,19 +9,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import today.honkai.oronix.display.WindowTaskMatcher;
 
-/**
- * {@code /proc} inspection utilities mapping Linux PIDs back to running Oronix instances,
- * parsing PGID/SID via {@link WindowTaskMatcher}, and collecting protected daemon/terminal PIDs.
- */
+/** Maps Linux clients to instances and identifies protected daemon and terminal PIDs. */
 public final class ProcInstanceMapper {
     private static final int MAX_CMDLINE_BYTES = 16384;
 
     private ProcInstanceMapper() {}
 
     /** Returns PIDs that must never be force-killed individually (xwayland-satellite &amp; active terminals). */
-    public static int[] protectedPids() {
+    static int[] protectedPids() {
         List<Integer> pids = new ArrayList<>();
         for (int p : SessionManager.activeXwaylandPids()) {
             if (p > 0) pids.add(p);
@@ -35,13 +31,13 @@ public final class ProcInstanceMapper {
         return out;
     }
 
-    public static int[] readProcPgidSid(int pid) {
+    public static ClientProcess readClient(int pid) {
         if (pid <= 0) return null;
         try (FileInputStream in = new FileInputStream("/proc/" + pid + "/stat")) {
             byte[] buf = new byte[512];
             int n = in.read(buf);
             if (n <= 0) return null;
-            return WindowTaskMatcher.parseProcStatPgidSid(new String(buf, 0, n, StandardCharsets.UTF_8));
+            return ClientProcess.parse(new String(buf, 0, n, StandardCharsets.UTF_8));
         } catch (Throwable ignored) {
             return null;
         }

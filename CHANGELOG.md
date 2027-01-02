@@ -10,6 +10,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 ### 中文
 
 #### Bug 修复
+- 修复从运行中任务强制结束窗口时可能误停同名应用的问题
+  - 仅按原生窗口的进程或进程组关联受管应用。X11 窗口与仍在运行的启动进程分开显示和计数
 - 修复 USB 授权等待可能提前中断、关闭伴侣后旧请求仍在等待的问题
   - USB 和 Android API 会在关闭时取消等待中的请求。API 断连时由请求线程回复 Linux 应用，避免阻塞界面
   - USB 连接时先读取设备列表，避免设置页短暂显示没有设备
@@ -21,6 +23,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 ### English
 
 #### Fixed
+- Fixed force-stopping a window sometimes stopping a different app with the same name
+  - Running Tasks links native windows to managed launches by process or process group. X11 windows and their live launchers appear and count separately
 - Fixed USB permission prompts ending early and requests lingering after a bridge was disabled
   - Disabling USB or Android API cancels pending requests. API workers reply to Linux apps on disconnect without blocking the UI
   - USB reads the device list before reporting a connection so Settings no longer briefly shows an empty list

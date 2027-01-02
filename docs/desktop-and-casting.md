@@ -27,6 +27,8 @@ Oronix's shared Wayland compositor maps every Linux top-level window 1:1 to an A
 - **Per-window viewport and virtual resolution** support centered `1:1`, aspect-fit and client-chosen sizes. Save a default per app or switch in **Running Tasks**. In `client` and `client@fit` modes, resizable windows can still request maximization or fullscreen on the available canvas.
 - **Per-app display & launch overrides**: long-press any app card inside an instance to customize DPI scaling, window size & virtual resolution, orientation, IME layout & auto-popup, Back action, launch recipe, arguments, and environment variables.
 
+In **Running Tasks**, closing a window sends a close request to that window. Force-stopping a native Wayland window in a managed process group stops the entire group. X11 windows only offer a close request. A running X11 launcher appears as a separate process row with its own stop action. Both rows count toward the task total.
+
 ### On-Demand Rootless X11
 
 Legacy X11 applications automatically launch rootless `Xwayland` via `xwayland-satellite`, complete with:

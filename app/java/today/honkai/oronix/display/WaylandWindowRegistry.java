@@ -19,6 +19,7 @@ import today.honkai.oronix.WaylandServer;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.input.ImeEditor;
 import today.honkai.oronix.platform.AppProcessRunner;
+import today.honkai.oronix.platform.ClientProcess;
 import today.honkai.oronix.platform.ProcInstanceMapper;
 import today.honkai.oronix.platform.SessionManager;
 
@@ -155,7 +156,8 @@ public final class WaylandWindowRegistry {
         long lastLegacyLiftMs, lastActiveSeq, surfaceGen;
         ImeEditor editor;
         final int clientPid;
-        private final int[] processGroup;
+        private final ClientProcess client;
+        private WeakReference<SessionManager.InstanceSession> session;
         volatile boolean pointerLocked;
         WaylandActivity activity;
         WaylandWindowHost externalHost, surfaceOwner;
@@ -168,7 +170,7 @@ public final class WaylandWindowRegistry {
             clientPid = pid;
             resolvedInstanceId = ProcInstanceMapper.xwaylandInstanceForPid(pid);
             isX11 = !resolvedInstanceId.isEmpty();
-            processGroup = !isX11 && pid > 0 ? ProcInstanceMapper.readProcPgidSid(pid) : null;
+            client = isX11 ? null : ProcInstanceMapper.readClient(pid);
             this.appId = appId != null ? appId : "";
             this.title = title != null && !title.isEmpty() ? title
                 : (!this.appId.isEmpty() ? this.appId : "Linux #" + winId);
@@ -176,8 +178,8 @@ public final class WaylandWindowRegistry {
 
         boolean current() { return generation != 0 && generation == WaylandServer.currentGeneration(); }
 
-        int clientPgid() { return processGroup != null ? processGroup[0] : 0; }
-        int clientSid() { return processGroup != null ? processGroup[1] : 0; }
+        int clientPgid() { return client != null ? client.pgid : 0; }
+        int clientSid() { return client != null ? client.sid : 0; }
     }
 
     public static void addWindowListener(WaylandServer.WindowListener l) { if (l != null) WIN_LISTENERS.addIfAbsent(l); }
@@ -423,6 +425,7 @@ public final class WaylandWindowRegistry {
             return "";
         }
         e.instanceId = owner;
+        e.session = new WeakReference<>(SessionManager.getRunningSession(owner));
         applyLaunchMetadata(e, app);
         return owner;
     }
@@ -500,9 +503,9 @@ public final class WaylandWindowRegistry {
         if (pid <= 0) return "";
         String inst = ProcInstanceMapper.xwaylandInstanceForPid(pid);
         if (!inst.isEmpty()) return inst;
-        int[] ps = ProcInstanceMapper.readProcPgidSid(pid);
-        if (ps != null && ps.length >= 2 && ps[1] > 0) {
-            inst = ProcInstanceMapper.xwaylandInstanceForPid(ps[1]);
+        ClientProcess client = ProcInstanceMapper.readClient(pid);
+        if (client != null) {
+            inst = ProcInstanceMapper.xwaylandInstanceForPid(client.sid);
             if (!inst.isEmpty()) return inst;
         }
         return "";
@@ -551,16 +554,28 @@ public final class WaylandWindowRegistry {
         return !xwl.isEmpty() ? xwl : SessionManager.soleRunningInstanceId();
     }
 
+    /** MAIN only. A peer can keep the same compositor alive across an instance restart. */
+    public static SessionManager.InstanceSession windowSession(WaylandServer.WindowSnapshot w) {
+        WindowEntry e = getWindowEntry(w.winId);
+        if (e == null || !e.current() || e.generation != w.generation || e.clientPid != w.clientPid
+                || e.client != w.client || e.isX11 != w.isX11 || e.session == null) return null;
+        SessionManager.InstanceSession owner = e.session.get();
+        return owner != null && owner == SessionManager.getRunningSession(w.instanceId) ? owner : null;
+    }
+
     /** Must be called on the main thread. Returns a single window snapshot or null if not open. */
     public static WaylandServer.WindowSnapshot getWindowSnapshot(int winId) {
         WindowEntry e = getWindowEntry(winId);
         if (e == null) return null;
-        String instId = resolveWindowInstanceFast(e);
+        return snapshot(e, resolveWindowInstanceFast(e));
+    }
+
+    private static WaylandServer.WindowSnapshot snapshot(WindowEntry e, String instId) {
         boolean hasAct = e.activity != null && !e.activity.isFinishing() && !e.activity.isDestroyed();
         boolean projected = e.externalHost != null && e.externalHost.isHostAlive()
             && ExternalDisplayController.getInstance().getProjectedWinId() == e.winId;
         return new WaylandServer.WindowSnapshot(e.winId, e.title, e.appId, e.appKey, instId,
-            e.parentWinId, e.modalMode, e.clientPid, e.clientPgid(), e.clientSid(), e.isX11,
+            e.parentWinId, e.modalMode, e.clientPid, e.generation, e.client, e.isX11,
             hasAct, projected, e.pendingBal, e.closeRequested, e.lastActiveSeq, e.icon,
             effectiveWindowSize(e), e.clientW, e.clientH);
     }
@@ -572,13 +587,7 @@ public final class WaylandWindowRegistry {
             WindowEntry e = WINDOWS.valueAt(i);
             String instId = resolveWindowInstanceFast(e);
             if (instIdFilter != null && !instIdFilter.isEmpty() && !instIdFilter.equals(instId)) continue;
-            boolean hasAct = e.activity != null && !e.activity.isFinishing() && !e.activity.isDestroyed();
-            boolean projected = e.externalHost != null && e.externalHost.isHostAlive()
-                && ExternalDisplayController.getInstance().getProjectedWinId() == e.winId;
-            out.add(new WaylandServer.WindowSnapshot(e.winId, e.title, e.appId, e.appKey, instId,
-                e.parentWinId, e.modalMode, e.clientPid, e.clientPgid(), e.clientSid(), e.isX11,
-                hasAct, projected, e.pendingBal, e.closeRequested, e.lastActiveSeq, e.icon,
-                effectiveWindowSize(e), e.clientW, e.clientH));
+            out.add(snapshot(e, instId));
         }
         out.sort((a, b) -> {
             int cmp = Long.compare(b.lastActiveSeq, a.lastActiveSeq);

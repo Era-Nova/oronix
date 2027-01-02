@@ -32,6 +32,7 @@ import today.honkai.oronix.gpu.TurnipStore;
 import today.honkai.oronix.input.GraphicsTabletLogic;
 import today.honkai.oronix.input.ImeEditor;
 import today.honkai.oronix.input.InputPrefs;
+import today.honkai.oronix.platform.ClientProcess;
 import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.x11.DndLogic;
 import today.honkai.oronix.x11.WaylandClipboardBridge;
@@ -73,8 +74,8 @@ public final class WaylandServer {
         public final int parentWinId;
         public final int modalMode;
         public final int clientPid;
-        public final int clientPgid;
-        public final int clientSid;
+        public final long generation;
+        public final ClientProcess client;
         public final boolean isX11;
         public final boolean hasActivity;
         public final boolean projected;
@@ -87,7 +88,7 @@ public final class WaylandServer {
         public final int clientH;
 
         public WindowSnapshot(int winId, String title, String appId, String appKey, String instanceId,
-                       int parentWinId, int modalMode, int clientPid, int clientPgid, int clientSid,
+                       int parentWinId, int modalMode, int clientPid, long generation, ClientProcess client,
                        boolean isX11, boolean hasActivity, boolean projected, boolean pendingBal,
                        boolean closeRequested, long lastActiveSeq, Bitmap icon, String windowSize,
                        int clientW, int clientH) {
@@ -99,8 +100,8 @@ public final class WaylandServer {
             this.parentWinId = parentWinId;
             this.modalMode = modalMode;
             this.clientPid = clientPid;
-            this.clientPgid = clientPgid;
-            this.clientSid = clientSid;
+            this.generation = generation;
+            this.client = client;
             this.isX11 = isX11;
             this.hasActivity = hasActivity;
             this.projected = projected;

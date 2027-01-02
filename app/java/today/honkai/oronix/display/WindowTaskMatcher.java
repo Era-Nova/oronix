@@ -2,7 +2,6 @@ package today.honkai.oronix.display;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.LongSupplier;
@@ -11,8 +10,7 @@ import today.honkai.oronix.I18n;
 import today.honkai.oronix.S;
 
 /**
- * Pure-JVM window-to-app matching, {@code /proc/<pid>/stat} PGID/SID parsing,
- * parent/modal Z-order traversal, splash handoff, force-kill guardrails, and active-task labels.
+ * Display metadata matching, parent/modal traversal, splash handoff and active-task labels.
  */
 public final class WindowTaskMatcher {
     static final long SPLASH_MAX_OPEN_MS = 15_000L;
@@ -284,173 +282,6 @@ public final class WindowTaskMatcher {
         long elapsed = nowUptimeMs - lastLaunchUptimeMs;
         if (elapsed < 0L || elapsed >= graceMs) return 0L;
         return graceMs - elapsed;
-    }
-
-    /**
-     * Parses {pgid, sid} from a Linux /proc/<pid>/stat line, tolerating spaces and ')' in comm.
-     * Returns null when malformed or missing fields.
-     */
-    public static int[] parseProcStatPgidSid(String statLine) {
-        if (statLine == null || statLine.isEmpty()) return null;
-        int rp = statLine.lastIndexOf(')');
-        if (rp < 0 || rp + 1 >= statLine.length()) return null;
-        String rest = statLine.substring(rp + 1).trim();
-        if (rest.isEmpty()) return null;
-        String[] parts = rest.split("\\s+");
-        if (parts.length < 4) return null;
-        try {
-            int pgid = Integer.parseInt(parts[2]);
-            int sid = Integer.parseInt(parts[3]);
-            if (pgid < 0 || sid < 0 || (pgid == 0 && sid == 0)) return null;
-            return new int[]{ pgid, sid };
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    public static class WindowMatchInput {
-        final int winId;
-        final String instanceId;
-        final String appKey;
-        final String appId;
-        final int clientPid;
-        final int clientPgid;
-        final int clientSid;
-        final boolean isX11;
-
-        public WindowMatchInput(int winId, String instanceId, String appKey, String appId,
-                         int clientPid, int clientPgid, int clientSid, boolean isX11) {
-            this.winId = winId;
-            this.instanceId = instanceId != null ? instanceId : "";
-            this.appKey = appKey != null ? appKey : "";
-            this.appId = appId != null ? appId : "";
-            this.clientPid = clientPid;
-            this.clientPgid = clientPgid;
-            this.clientSid = clientSid;
-            this.isX11 = isX11;
-        }
-    }
-
-    public static class AppMatchInput {
-        final int token;
-        final int pid;
-        final String instanceId;
-        final String appKey;
-        final String wmClass;
-        final String execBase;
-        final long startTimeMs;
-
-        public AppMatchInput(int token, int pid, String instanceId, String appKey,
-                      String wmClass, String execBase, long startTimeMs) {
-            this.token = token;
-            this.pid = pid;
-            this.instanceId = instanceId != null ? instanceId : "";
-            this.appKey = appKey != null ? appKey : "";
-            this.wmClass = wmClass != null ? wmClass : "";
-            this.execBase = execBase != null ? execBase : "";
-            this.startTimeMs = startTimeMs;
-        }
-    }
-
-    public static class TaskMatchResult {
-        public final int[] windowToApp;
-        public final boolean[] appHasWindow;
-
-        public TaskMatchResult(int[] windowToApp, boolean[] appHasWindow) {
-            this.windowToApp = windowToApp;
-            this.appHasWindow = appHasWindow;
-        }
-    }
-
-    /**
-     * Associates graphical windows with launched RunningApps for deduplication and kill-linking.
-     * Pass 1 matches native Wayland windows by exact clientPid / pgid / sid == app.pid (never X11).
-     * Pass 2 scores windows with known owners, preferring unclaimed apps on ties so
-     * multi-launch instances without a window remain visible as background processes.
-     */
-    public static TaskMatchResult matchWindowsToApps(WindowMatchInput[] windows, AppMatchInput[] apps) {
-        int wn = windows != null ? windows.length : 0;
-        int an = apps != null ? apps.length : 0;
-        int[] winToApp = new int[wn];
-        Arrays.fill(winToApp, -1);
-        boolean[] appHasWin = new boolean[an];
-        if (wn == 0 || an == 0) return new TaskMatchResult(winToApp, appHasWin);
-
-        boolean[] appMatchedByPid = new boolean[an];
-        for (int wi = 0; wi < wn; wi++) {
-            WindowMatchInput w = windows[wi];
-            if (w == null || w.isX11) continue;
-            int bestAi = -1;
-            int bestRank = 0;
-            for (int ai = 0; ai < an; ai++) {
-                AppMatchInput a = apps[ai];
-                if (a == null || a.pid <= 0) continue;
-                if (!w.instanceId.isEmpty() && !a.instanceId.isEmpty() && !w.instanceId.equals(a.instanceId)) continue;
-                int rank = 0;
-                if (w.clientPid == a.pid) rank = 3;
-                else if (w.clientPgid == a.pid) rank = 2;
-                else if (w.clientSid == a.pid) rank = 1;
-                if (rank > bestRank) {
-                    bestRank = rank;
-                    bestAi = ai;
-                }
-            }
-            if (bestAi >= 0) {
-                winToApp[wi] = bestAi;
-                appHasWin[bestAi] = true;
-                appMatchedByPid[bestAi] = true;
-            }
-        }
-
-        for (int wi = 0; wi < wn; wi++) {
-            if (winToApp[wi] >= 0) continue;
-            WindowMatchInput w = windows[wi];
-            if (w == null || w.instanceId.isEmpty()) continue;
-            int bestAi = -1;
-            int bestScore = 0;
-            boolean bestUnclaimed = false;
-            long bestStart = Long.MAX_VALUE;
-            for (int ai = 0; ai < an; ai++) {
-                AppMatchInput a = apps[ai];
-                if (a == null) continue;
-                if (!w.isX11 && w.clientPid > 0 && appMatchedByPid[ai]) continue;
-                int sc = matchWindowScore(w.instanceId, w.appKey, w.appId,
-                    a.instanceId, a.appKey, a.wmClass, a.execBase);
-                if (sc <= 0) continue;
-                boolean unclaimed = !appHasWin[ai];
-                boolean better = sc > bestScore
-                    || (sc == bestScore && unclaimed && !bestUnclaimed)
-                    || (sc == bestScore && unclaimed == bestUnclaimed && a.startTimeMs < bestStart);
-                if (better) {
-                    bestAi = ai;
-                    bestScore = sc;
-                    bestUnclaimed = unclaimed;
-                    bestStart = a.startTimeMs;
-                }
-            }
-            if (bestAi >= 0) {
-                winToApp[wi] = bestAi;
-                appHasWin[bestAi] = true;
-            }
-        }
-        return new TaskMatchResult(winToApp, appHasWin);
-    }
-
-    /** Guardrail preventing direct kill of X11 proxy (xwayland-satellite), host self, or terminal/daemon PIDs. */
-    public static boolean canForceKillWindowPid(boolean isX11, int pid, int selfPid, int[] protectedPids) {
-        if (isX11 || pid <= 1 || pid == selfPid) return false;
-        if (protectedPids != null) {
-            for (int p : protectedPids) {
-                if (p > 0 && p == pid) return false;
-            }
-        }
-        return true;
-    }
-
-    /** Force-kill is allowed via linked RunningApp group kill (safe for X11 too) or guarded direct PID kill. */
-    public static boolean canForceKillWindow(boolean isX11, int clientPid, int linkedAppToken,
-                                      int selfPid, int[] protectedPids) {
-        return linkedAppToken > 0 || canForceKillWindowPid(isX11, clientPid, selfPid, protectedPids);
     }
 
     public static int countActiveItems(int windowCount, int terminalCount, int backgroundAppCount) {

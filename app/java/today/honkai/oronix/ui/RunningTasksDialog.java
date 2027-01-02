@@ -9,9 +9,6 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Process;
-import android.system.Os;
-import android.system.OsConstants;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -43,7 +40,6 @@ import today.honkai.oronix.distro.AppCatalog;
 import today.honkai.oronix.distro.Instance;
 import today.honkai.oronix.distro.InstanceStore;
 import today.honkai.oronix.platform.AppProcessRunner;
-import today.honkai.oronix.platform.ProcInstanceMapper;
 import today.honkai.oronix.platform.ReliabilityLogic;
 import today.honkai.oronix.platform.ReliabilityMonitor;
 import today.honkai.oronix.platform.ReliabilityUi;
@@ -51,28 +47,25 @@ import today.honkai.oronix.platform.SessionManager;
 import today.honkai.oronix.platform.TerminalActivity;
 import today.honkai.oronix.platform.TerminalSessionManager;
 import today.honkai.oronix.platform.WakeLockController;
+import today.honkai.oronix.platform.WindowTask;
 import today.honkai.oronix.widget.UiKit;
 
 /**
- * Live-updating dialog listing running Wayland/X11 windows, built-in terminals, and windowless
- * background app processes, allowing one-tap focus/restore or closing.
+ * Live-updating dialog listing running Wayland/X11 windows, built-in terminals, and separate
+ * managed app processes, allowing one-tap focus/restore or closing.
  */
 public final class RunningTasksDialog {
     public static final class Snapshot {
-        public final List<WaylandServer.WindowSnapshot> windows;
-        final int[] windowLinkedToken;
-        final int[] windowLinkedPid;
+        public final List<WindowTask> windows;
         final List<TerminalSessionManager.SharedTerminalInfo> sharedTerminals;
         final List<TerminalActivity.DedicatedTerminalInfo> dedicatedTerminals;
         public final List<AppProcessRunner.RunningAppInfo> backgroundApps;
 
-        public Snapshot(List<WaylandServer.WindowSnapshot> windows, int[] windowLinkedToken, int[] windowLinkedPid,
+        Snapshot(List<WindowTask> windows,
                  List<TerminalSessionManager.SharedTerminalInfo> sharedTerminals,
                  List<TerminalActivity.DedicatedTerminalInfo> dedicatedTerminals,
                  List<AppProcessRunner.RunningAppInfo> backgroundApps) {
             this.windows = windows;
-            this.windowLinkedToken = windowLinkedToken;
-            this.windowLinkedPid = windowLinkedPid;
             this.sharedTerminals = sharedTerminals;
             this.dedicatedTerminals = dedicatedTerminals;
             this.backgroundApps = backgroundApps;
@@ -95,38 +88,15 @@ public final class RunningTasksDialog {
         List<TerminalActivity.DedicatedTerminalInfo> dedicated = TerminalActivity.listDedicatedTerminals(filter);
         List<AppProcessRunner.RunningAppInfo> apps = AppProcessRunner.listRunningApps(filter);
 
-        int wn = wins.size();
-        int an = apps.size();
-        WindowTaskMatcher.WindowMatchInput[] winInputs = new WindowTaskMatcher.WindowMatchInput[wn];
-        for (int i = 0; i < wn; i++) {
-            WaylandServer.WindowSnapshot w = wins.get(i);
-            winInputs[i] = new WindowTaskMatcher.WindowMatchInput(
-                w.winId, w.instanceId, w.appKey, w.appId, w.clientPid, w.clientPgid, w.clientSid, w.isX11);
-        }
-        WindowTaskMatcher.AppMatchInput[] appInputs = new WindowTaskMatcher.AppMatchInput[an];
-        for (int i = 0; i < an; i++) {
-            AppProcessRunner.RunningAppInfo a = apps.get(i);
-            appInputs[i] = new WindowTaskMatcher.AppMatchInput(
-                a.token, a.pid, a.instanceId, a.appKey, a.wmClass, a.execBase, a.startTimeMs);
-        }
-
-        WindowTaskMatcher.TaskMatchResult match = WindowTaskMatcher.matchWindowsToApps(winInputs, appInputs);
-        int[] linkedTokens = new int[wn];
-        int[] linkedPids = new int[wn];
-        for (int i = 0; i < wn; i++) {
-            int ai = match.windowToApp[i];
-            if (ai >= 0 && ai < an) {
-                AppProcessRunner.RunningAppInfo ra = apps.get(ai);
-                linkedTokens[i] = ra.token;
-                linkedPids[i] = ra.pid;
-            }
-        }
-        List<AppProcessRunner.RunningAppInfo> bgApps = new ArrayList<>();
-        for (int i = 0; i < an; i++) {
-            if (!match.appHasWindow[i]) bgApps.add(apps.get(i));
+        List<WindowTask> windows = new ArrayList<>(wins.size());
+        List<AppProcessRunner.RunningAppInfo> bgApps = new ArrayList<>(apps);
+        for (WaylandServer.WindowSnapshot w : wins) {
+            WindowTask task = new WindowTask(w, apps);
+            windows.add(task);
+            bgApps.removeIf(task::represents);
         }
         bgApps.sort((a, b) -> Long.compare(b.startTimeMs, a.startTimeMs));
-        return new Snapshot(wins, linkedTokens, linkedPids, shared, dedicated, bgApps);
+        return new Snapshot(windows, shared, dedicated, bgApps);
     }
 
     public static int activeItemCount(String instIdFilter) {
@@ -389,10 +359,9 @@ public final class RunningTasksDialog {
 
         int count = 0;
         /* 1. Graphical windows (already sorted by lastActiveSeq descending) */
-        for (int i = 0; i < snap.windows.size(); i++) {
+        for (WindowTask task : snap.windows) {
             if (count++ > 0) list.addView(UiKit.hairline(act, p, 52));
-            list.addView(buildWindowRow(act, p, dialog, snap.windows.get(i),
-                snap.windowLinkedToken[i], snap.windowLinkedPid[i], global, instNames));
+            list.addView(buildWindowRow(act, p, dialog, task, global, instNames));
         }
         /* 2. Built-in terminals (shared + dedicated) */
         for (TerminalSessionManager.SharedTerminalInfo st : snap.sharedTerminals) {
@@ -403,7 +372,7 @@ public final class RunningTasksDialog {
             if (count++ > 0) list.addView(UiKit.hairline(act, p, 52));
             list.addView(buildDedicatedTerminalRow(act, p, dialog, dt, global, instNames));
         }
-        /* 3. Windowless background apps */
+        /* 3. Managed apps without a confirmed window in their process group */
         for (AppProcessRunner.RunningAppInfo ra : snap.backgroundApps) {
             if (count++ > 0) list.addView(UiKit.hairline(act, p, 52));
             list.addView(buildBackgroundAppRow(act, p, dialog, ra, global, instNames));
@@ -411,8 +380,9 @@ public final class RunningTasksDialog {
     }
 
     private static View buildWindowRow(Activity act, UiKit.Palette p, Dialog dialog,
-                                       WaylandServer.WindowSnapshot w, int linkedToken, int linkedPid,
+                                       WindowTask task,
                                        boolean global, Map<String, String> instNames) {
+        WaylandServer.WindowSnapshot w = task.window;
         String title = !w.title.isEmpty() ? w.title : (!w.appId.isEmpty() ? w.appId : ("Linux #" + w.winId));
         boolean desktopHosted = WaylandWindowRegistry.isDesktopHosted(w.winId);
         String badge;
@@ -463,7 +433,6 @@ public final class RunningTasksDialog {
         if (w.isX11) subParts.add("X11");
         if (!w.appId.isEmpty() && !w.appId.equalsIgnoreCase(title)) subParts.add(w.appId);
         if (!w.isX11 && w.clientPid > 0) subParts.add("PID " + w.clientPid);
-        else if (linkedPid > 0) subParts.add("PID " + linkedPid);
 
         Bitmap bmp = w.icon != null ? w.icon : AppCatalog.makeMonogram(title, 96);
         View iconView = buildBitmapIcon(act, bmp);
@@ -484,14 +453,14 @@ public final class RunningTasksDialog {
             focusOrSwitchWindow(act, ExternalDisplayController.getInstance(), ExternalDisplayController.isProjecting(), w.winId);
         });
         row.setOnLongClickListener(v -> {
-            showWindowMenu(act, dialog, v, w, linkedToken);
+            showWindowMenu(act, dialog, v, task);
             return true;
         });
         closeBtnOut[0].setOnClickListener(v -> {
             if (!w.closeRequested) {
                 WaylandServer.requestClose(w.winId);
             } else {
-                showWindowMenu(act, dialog, v, w, linkedToken);
+                showWindowMenu(act, dialog, v, task);
             }
         });
         return row;
@@ -652,12 +621,8 @@ public final class RunningTasksDialog {
     }
 
     private static void showWindowMenu(Activity act, Dialog dialog, View anchor,
-                                       WaylandServer.WindowSnapshot w, int linkedToken) {
-        int selfPid = Process.myPid();
-        int[] protectedPids = ProcInstanceMapper.protectedPids();
-        boolean canForceKill = WindowTaskMatcher.canForceKillWindow(
-            w.isX11, w.clientPid, linkedToken, selfPid, protectedPids);
-
+                                       WindowTask task) {
+        WaylandServer.WindowSnapshot w = task.window;
         boolean hudOn = PrefsStore.isHudEnabled(act);
         boolean trackpadOn = PrefsStore.isTrackpadMode(act);
         boolean railOn = PrefsStore.isModRailEnabled(act);
@@ -676,7 +641,7 @@ public final class RunningTasksDialog {
         pm.getMenu().add(0, 7, 4, I18n.t(trackpadOn ? S.tasks_menu_touch_direct : S.tasks_menu_touch_trackpad));
         pm.getMenu().add(0, 8, 5, I18n.t(railOn ? S.tasks_menu_rail_hide : S.tasks_menu_rail_show));
         pm.getMenu().add(0, 2, 6, I18n.t(S.tasks_close_win));
-        if (canForceKill) pm.getMenu().add(0, 3, 7, I18n.t(S.tasks_menu_force_kill));
+        if (task.canStop()) pm.getMenu().add(0, 3, 7, I18n.t(S.tasks_menu_force_kill));
         pm.getMenu().add(0, 4, 8, I18n.t(S.tasks_menu_logs));
         pm.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
@@ -708,17 +673,7 @@ public final class RunningTasksDialog {
             } else if (id == 2) {
                 WaylandServer.requestClose(w.winId);
             } else if (id == 3) {
-                // A linked app owns the process group. Never fall back to a stale
-                // window PID when that launch has already finished stopping.
-                boolean killed;
-                if (linkedToken > 0) {
-                    killed = AppProcessRunner.stopApp(linkedToken);
-                } else {
-                    killed = WindowTaskMatcher.canForceKillWindowPid(
-                        w.isX11, w.clientPid, Process.myPid(), ProcInstanceMapper.protectedPids());
-                    if (killed) forceKillPidAsync(w.clientPid);
-                }
-                if (!killed) Toast.makeText(act, I18n.t(S.tasks_err_kill_unsafe), Toast.LENGTH_SHORT).show();
+                task.stop(() -> Toast.makeText(act, I18n.t(S.tasks_err_kill_unsafe), Toast.LENGTH_SHORT).show());
             } else if (id == 4) {
                 dialog.dismiss();
                 openLogs(act, w.instanceId);
@@ -813,15 +768,6 @@ public final class RunningTasksDialog {
             return true;
         });
         pm.show();
-    }
-
-    private static void forceKillPidAsync(int pid) {
-        ReliabilityMonitor.markUserKilledPid(pid);
-        AsyncActionRunner.runBackground(() -> {
-            try { Os.kill(pid, OsConstants.SIGTERM); } catch (Throwable ignored) {}
-            try { Thread.sleep(50L); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
-            try { Os.kill(pid, OsConstants.SIGKILL); } catch (Throwable ignored) {}
-        });
     }
 
     private static void openTouchpad(Activity act) {
