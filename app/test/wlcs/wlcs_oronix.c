@@ -529,50 +529,18 @@ static void stage_focus_win(struct wlcs_oronix_server *srv, int win_id) {
     }
 }
 
-static int stage_query_ptr_hold(struct wlcs_oronix_server *srv, int *out_win_id,
-                                double *out_bx, double *out_by,
-                                int *out_locked, int *out_constrained, int *out_btn_grab) {
-    *out_win_id = 0;
-    *out_bx = 0.0;
-    *out_by = 0.0;
-    *out_locked = 0;
-    *out_constrained = 0;
-    *out_btn_grab = 0;
-
-    int wid = 0;
-    int locked = 0;
-    int btn_grab = 0;
-    double bx = 0.0, by = 0.0;
-
+/* Grabs and constraints select a window. The compositor alone decides
+ * how that window's pointer moves and which relative events to send. */
+static bool stage_query_ptr_hold(struct wlcs_oronix_server *srv, double gx, double gy,
+                                 struct wlcs_hit *out) {
     pthread_mutex_lock(&g_stage_lock);
-    wid = srv->cur_ptr_win_id > 0 ? srv->cur_ptr_win_id : srv->locked_win_id;
+    int wid = srv->cur_ptr_win_id > 0 ? srv->cur_ptr_win_id : srv->locked_win_id;
     struct wlcs_stage_win *sw = stage_find_win_locked(srv, wid);
-    if (sw) {
-        bx = (double)sw->x;
-        by = (double)sw->y;
-        locked = (srv->locked_win_id == wid);
-        btn_grab = (srv->ptr_nbtns > 0);
-    } else {
-        wid = 0;
-    }
+    if (sw && out) *out = (struct wlcs_hit){ wid, sw->x, sw->y, gx - sw->x, gy - sw->y };
+    bool held = srv->ptr_nbtns > 0 || srv->locked_win_id == wid;
     pthread_mutex_unlock(&g_stage_lock);
-
-    if (wid <= 0) return 0;
-
-    int constrained = locked;
-    if (!constrained) {
-        constrained = Java_today_honkai_oronix_WaylandServer_nativeHasActivePointerConstraint(
-            &g_wl_jni_env, k_fake_cls, (jint)wid) ? 1 : 0;
-    }
-    if (!locked && !constrained && !btn_grab) return 0;
-
-    *out_win_id = wid;
-    *out_bx = bx;
-    *out_by = by;
-    *out_locked = locked;
-    *out_constrained = constrained;
-    *out_btn_grab = btn_grab;
-    return 1;
+    return sw && (held || Java_today_honkai_oronix_WaylandServer_nativeHasActivePointerConstraint(
+        &g_wl_jni_env, k_fake_cls, (jint)wid));
 }
 
 /* ============================================================================
@@ -590,41 +558,8 @@ static void pointer_move_to(struct wlcs_oronix_server *srv, double gx, double gy
     }
     pthread_mutex_unlock(&g_stage_lock);
     uint32_t tms = wl_test_now_ms();
-    int hold_wid = 0, locked = 0, constrained = 0, btn_grab = 0;
-    double hbx = 0.0, hby = 0.0;
-    if (stage_query_ptr_hold(srv, &hold_wid, &hbx, &hby,
-                             &locked, &constrained, &btn_grab)) {
-        if (locked) {
-            double dx = 0.0, dy = 0.0;
-            pthread_mutex_lock(&g_stage_lock);
-            if (srv->ptr_pos_init) {
-                dx = gx - srv->ptr_x;
-                dy = gy - srv->ptr_y;
-            }
-            srv->ptr_x = gx;
-            srv->ptr_y = gy;
-            srv->ptr_pos_init = 1;
-            pthread_mutex_unlock(&g_stage_lock);
-            if (dx != 0.0 || dy != 0.0) {
-                Java_today_honkai_oronix_WaylandServer_nativePointerRelative(
-                    &g_wl_jni_env, k_fake_cls, (jint)hold_wid,
-                    (jfloat)dx, (jfloat)dy, (jlong)wl_test_now_us());
-            }
-            return;
-        }
-        pthread_mutex_lock(&g_stage_lock);
-        srv->ptr_x = gx;
-        srv->ptr_y = gy;
-        srv->ptr_pos_init = 1;
-        pthread_mutex_unlock(&g_stage_lock);
-        Java_today_honkai_oronix_WaylandServer_nativePointer(
-            &g_wl_jni_env, k_fake_cls, (jint)hold_wid, 0, 0 /* motion */,
-            (jint)tms, (jfloat)(gx - hbx), (jfloat)(gy - hby), 0);
-        return;
-    }
-
     struct wlcs_hit hit;
-    int got = stage_hit_test(srv, gx, gy, &hit);
+    int got = stage_query_ptr_hold(srv, gx, gy, &hit) || stage_hit_test(srv, gx, gy, &hit);
 
     int prev_wid = 0;
     pthread_mutex_lock(&g_stage_lock);
@@ -652,12 +587,7 @@ static void pointer_sync_hover(struct wlcs_oronix_server *srv, double gx, double
     bool grabbing = srv->grab.id != 0;
     pthread_mutex_unlock(&g_stage_lock);
     if (grabbing) return;
-    int hold_wid = 0, locked = 0, constrained = 0, btn_grab = 0;
-    double hbx = 0.0, hby = 0.0;
-    if (stage_query_ptr_hold(srv, &hold_wid, &hbx, &hby,
-                             &locked, &constrained, &btn_grab)) {
-        return;
-    }
+    if (stage_query_ptr_hold(srv, gx, gy, NULL)) return;
 
     struct wlcs_hit hit;
     int got = stage_hit_test(srv, gx, gy, &hit);
@@ -684,42 +614,15 @@ static void wlcs_pointer_move_relative(WlcsPointer *ptr, wl_fixed_t dx, wl_fixed
     double ddx = wl_fixed_to_double(dx);
     double ddy = wl_fixed_to_double(dy);
 
-    int hold_wid = 0, locked = 0, constrained = 0, btn_grab = 0;
-    double hbx = 0.0, hby = 0.0;
-    if (stage_query_ptr_hold(srv, &hold_wid, &hbx, &hby,
-                             &locked, &constrained, &btn_grab)) {
-        if (locked) {
-            Java_today_honkai_oronix_WaylandServer_nativePointerRelative(
-                &g_wl_jni_env, k_fake_cls, (jint)hold_wid,
-                (jfloat)ddx, (jfloat)ddy, (jlong)wl_test_now_us());
-            return;
-        }
-        if (constrained) {
-            Java_today_honkai_oronix_WaylandServer_nativePointerMoveDelta(
-                &g_wl_jni_env, k_fake_cls, (jint)hold_wid,
-                (jint)wl_test_now_ms(), (jfloat)ddx, (jfloat)ddy);
-            return;
-        }
-    }
-
     double nx = ddx, ny = ddy;
-    int rel_wid = 0;
     pthread_mutex_lock(&g_stage_lock);
     if (srv->ptr_pos_init) {
         nx = srv->ptr_x + ddx;
         ny = srv->ptr_y + ddy;
     }
-    rel_wid = srv->cur_ptr_win_id;
     pthread_mutex_unlock(&g_stage_lock);
+    /* The compositor derives relative motion from the same host sample. */
     pointer_move_to(srv, nx, ny);
-    pthread_mutex_lock(&g_stage_lock);
-    if (srv->cur_ptr_win_id > 0) rel_wid = srv->cur_ptr_win_id;
-    pthread_mutex_unlock(&g_stage_lock);
-    if (rel_wid > 0 && (ddx != 0.0 || ddy != 0.0)) {
-        Java_today_honkai_oronix_WaylandServer_nativePointerRelative(
-            &g_wl_jni_env, k_fake_cls, (jint)rel_wid,
-            (jfloat)ddx, (jfloat)ddy, (jlong)wl_test_now_us());
-    }
 }
 
 static void wlcs_pointer_button_down(WlcsPointer *ptr, int button) {
@@ -738,21 +641,9 @@ static void wlcs_pointer_button_down(WlcsPointer *ptr, int button) {
     double gy = srv->ptr_y;
     pthread_mutex_unlock(&g_stage_lock);
 
-    int hold_wid = 0, locked = 0, constrained = 0, btn_grab = 0;
-    double hbx = 0.0, hby = 0.0;
-    if (stage_query_ptr_hold(srv, &hold_wid, &hbx, &hby,
-                             &locked, &constrained, &btn_grab)) {
-        pthread_mutex_lock(&g_stage_lock);
-        stage_ptr_btn_add_locked(srv, (uint32_t)button);
-        pthread_mutex_unlock(&g_stage_lock);
-        Java_today_honkai_oronix_WaylandServer_nativePointer(
-            &g_wl_jni_env, k_fake_cls, (jint)hold_wid, 0, 1 /* down */,
-            (jint)tms, (jfloat)(gx - hbx), (jfloat)(gy - hby), (jint)button);
-        return;
-    }
-
     struct wlcs_hit hit;
-    if (!stage_hit_test(srv, gx, gy, &hit)) return;
+    bool held = stage_query_ptr_hold(srv, gx, gy, &hit);
+    if (!held && !stage_hit_test(srv, gx, gy, &hit)) return;
 
     int prev_wid = 0;
     pthread_mutex_lock(&g_stage_lock);
@@ -766,7 +657,7 @@ static void wlcs_pointer_button_down(WlcsPointer *ptr, int button) {
             &g_wl_jni_env, k_fake_cls, (jint)prev_wid, 0, 4 /* leave */,
             (jint)tms, 0.0f, 0.0f, 0);
     }
-    stage_focus_win(srv, hit.win_id);
+    if (!held) stage_focus_win(srv, hit.win_id);
     Java_today_honkai_oronix_WaylandServer_nativePointer(
         &g_wl_jni_env, k_fake_cls, (jint)hit.win_id, 0, 1 /* down */,
         (jint)tms, (jfloat)hit.local_x, (jfloat)hit.local_y, (jint)button);
@@ -809,17 +700,10 @@ static void wlcs_pointer_button_up(WlcsPointer *ptr, int button) {
         &g_wl_jni_env, k_fake_cls, (jint)cur_wid, 0, 2 /* up */,
         (jint)tms, (jfloat)(gx - bx), (jfloat)(gy - by), (jint)button);
 
-    if (remaining == 0) {
-        int hold_wid = 0, locked = 0, constrained = 0, btn_grab = 0;
-        double hbx = 0.0, hby = 0.0;
-        if (!stage_query_ptr_hold(srv, &hold_wid, &hbx, &hby,
-                                  &locked, &constrained, &btn_grab)) {
-            struct wlcs_hit hit;
-            int got = stage_hit_test(srv, gx, gy, &hit);
-            if (!got || hit.win_id != cur_wid) {
-                pointer_move_to(srv, gx, gy);
-            }
-        }
+    if (!remaining && !stage_query_ptr_hold(srv, gx, gy, NULL)) {
+        struct wlcs_hit hit;
+        if (!stage_hit_test(srv, gx, gy, &hit) || hit.win_id != cur_wid)
+            pointer_move_to(srv, gx, gy);
     }
 }
 
