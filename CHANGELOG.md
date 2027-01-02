@@ -10,6 +10,10 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 ### 中文
 
 #### Bug 修复
+- 修复无根窗口中部分游戏锁定鼠标后无法转动视角的问题
+  - Xwayland 现在可以逐次收到鼠标位移，视口缩放不再改变捕获到的鼠标增量。Android 捕获超时后，合成器继续从绝对坐标计算位移，避免中断拖拽和长按
+  - 光标碰到受限区域边缘后可立即反向移动。锁定期间可正常隐藏或更换软光标，解锁时可按应用指定的位置复位
+  - 按 `Ctrl+Alt+G` 强制解锁后，移动鼠标不会重新锁定。再次点击窗口或让窗口重新获得键盘焦点后，应用才能恢复锁定
 - 修复 USB 授权等待可能提前中断、关闭伴侣后旧请求仍在等待的问题
   - USB 和 Android API 会在关闭时取消等待中的请求。API 断连时由请求线程回复 Linux 应用，避免阻塞界面
   - USB 连接时先读取设备列表，避免设置页短暂显示没有设备
@@ -21,6 +25,10 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 ### English
 
 #### Fixed
+- Fixed mouse look in games that lock the pointer in a rootless window
+  - Xwayland now receives each movement as it happens. Viewport scaling preserves captured mouse deltas. If Android capture times out, the compositor derives motion from absolute positions without interrupting drags or long presses
+  - A confined cursor can reverse immediately at an edge. Apps can hide or change the soft cursor while locked and restore its position on unlock
+  - After `Ctrl+Alt+G`, moving the mouse alone no longer reactivates a lock. Click the window or return keyboard focus to it to allow the app to lock the pointer again
 - Fixed USB permission prompts ending early and requests lingering after a bridge was disabled
   - Disabling USB or Android API cancels pending requests. API workers reply to Linux apps on disconnect without blocking the UI
   - USB reads the device list before reporting a connection so Settings no longer briefly shows an empty list

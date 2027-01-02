@@ -92,8 +92,14 @@ Oronix 的多个实例共享 `libwlbridge.so`。libwayland-server 管理连接�
 | :--- | :--- |
 | **表面与窗口外壳** | `wl_compositor` v6, `wl_subcompositor`, `xdg_wm_base` v3, `xdg_wm_dialog_v1`, `zxdg_decoration_manager_v1`, `xdg_activation_v1`, `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_presentation` v1 |
 | **GPU** | 只读 SHM、单平面 `zwp_linux_dmabuf_v1` v3、按驱动能力启用 UBWC、异步 fence 释放和逐表面待提交帧。 |
-| **输入** | `wl_keyboard`（基于 `O_RDONLY` 已解链文件的 XKB 键位表，兼容 Linux `< 6.7` 的 `MAP_SHARED` 只读映射）、`wl_touch`、`wl_pointer`（基于 `wl_pointer.set_cursor` 的 `ASurfaceControl` 硬件光标、可选相对触控板模式、触控模拟指针回退、鼠标前进/后退侧键）、`zwp_relative_pointer_manager_v1`、`zwp_pointer_constraints_v1`（Android `requestPointerCapture()`）、`zwp_pointer_gestures_v1` v3（捏合 / 滑动）、`zwp_tablet_manager_v2`（手写笔压感 / 倾斜角 / 悬停、`set_cursor`、防误触、笔身侧键 / 橡皮擦）、`zwp_text_input_manager_v3`（按提交传递完整编辑器快照，宿主管理软键盘显隐，无根窗口独立平移视口） |
+| **输入** | `wl_keyboard`（基于 `O_RDONLY` 已解链文件的 XKB 键位表，兼容 Linux `< 6.7` 的 `MAP_SHARED` 只读映射）、`wl_touch`、`wl_pointer`（基于 `wl_pointer.set_cursor` 的 `ASurfaceControl` 硬件光标、可选相对触控板模式、触控模拟指针回退、鼠标前进/后退侧键）、`zwp_relative_pointer_manager_v1`、`zwp_pointer_constraints_v1`（锁定或限制指针活动区域）、`zwp_pointer_gestures_v1` v3（捏合 / 滑动）、`zwp_tablet_manager_v2`（手写笔压感 / 倾斜角 / 悬停、`set_cursor`、防误触、笔身侧键 / 橡皮擦）、`zwp_text_input_manager_v3`（按提交传递完整编辑器快照，宿主管理软键盘显隐，无根窗口独立平移视口） |
 | **剪贴板与选择** | `wl_data_device_manager` v3（剪贴板通知跟随键盘焦点，延迟复制校验发送端输入序号和剪贴板版本，支持 Android → Linux 拖放）、`zwp_primary_selection_v1`（划词中键选择，与 Android 系统剪贴板隔离并对 Box64 自动隐藏）、可选 `ext_data_control_manager_v1` / `zwlr_data_control_manager_v1`（默认关闭） |
+
+指针锁定时，合成器固定光标位置，继续向有指针焦点的客户端发送相对位移。Android 通过 `requestPointerCapture()` 获取的鼠标增量按 1:1 传递。只有从连续绝对坐标计算位移时才需要换算视口比例。每次移动以 `wl_pointer.frame` 结束，Xwayland 收到它后才分发该次位移。
+
+在无根窗口中，`CapturedMouseController` 独立管理 Android 指针捕获。请求超时后，控制器停止申请捕获，继续转发绝对坐标，保留应用的指针锁定和按键按下状态。用户主动释放指针，或系统在窗口仍有焦点时撤销已生效的捕获，都会触发解锁请求。
+
+每个 Wayland 座席独立管理指针约束。限制光标活动区域时，合成器用同一笔原始位移计算受限位置并发送相对移动，所以光标碰到边界后可以立即反向移动。宿主强制解锁后，只有再次点击或重新获得键盘焦点才允许恢复约束。解锁时，合成器将客户端已提交的有效 `cursor_hint` 从表面坐标换算到宿主视口，复位光标的动作不会产生相对位移。
 
 #### 配套原生与宿主桥接组件
 

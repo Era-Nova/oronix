@@ -2,7 +2,7 @@
 
 # Desktop, External Display & `scrcpy` Virtual Display
 
-Oronix includes a built-in pure-C Wayland compositor, on-demand rootless X11 (`Xwayland`), audio/gamepad/portal bridges, external display projection with Graphics Tablet Mode, pluggable external Linux Desktop Window Managers (`oronix-wm-v1`), and built-in refinements for streaming to a PC with `scrcpy --new-display`.
+Oronix includes a built-in Wayland compositor based on `wlroots`, on-demand rootless X11 (`Xwayland`), audio/gamepad/portal bridges, external display projection with Graphics Tablet Mode, pluggable external Linux Desktop Window Managers (`oronix-wm-v1`), and built-in refinements for streaming to a PC with `scrcpy --new-display`.
 
 ---
 
@@ -44,7 +44,8 @@ For the full list of implemented Wayland protocols, see [Architecture](./archite
 
 - **Direct touch & hardware cursor**: Default direct touch with touch-to-pointer fallback for desktop apps that do not handle touch directly, plus hardware-composited cursors, pipelined 120/144 Hz `dmabuf` presentation, and per-display peak refresh-rate requests (including Android 15+ / API 35+ ARR high-Hz voting).
 - **Relative Trackpad mode** (**Settings → Touch & Trackpad**, opt-in): Turns the entire screen (including letterbox bars) into a laptop-style touchpad with physical-millimeter acceleration, 1-finger move/tap/double-tap-drag, 2-finger tap right-click, 2-finger scroll and pinch (with automatic `Ctrl+Wheel` fallback for apps without native pinch gesture support), and safe 3-finger tap middle-click (plus an optional 3-finger drag middle-click toggle).
-- **Captured physical mouse**: Uses Android pointer capture for 1:1 raw relative deltas in 3D apps and games. Press **`Ctrl+Alt+G`** (customizable) at any time to release pointer capture.
+- **Physical mouse in rootless windows** — Oronix passes captured mouse deltas to games and 3D apps at 1:1. If Android capture times out, Oronix uses changes in mouse position without interrupting drags or long presses. In this mode, you can turn only until the Android pointer reaches the edge of the screen.
+- **Release the pointer** — Press **`Ctrl+Alt+G`** (customizable). Moving the mouse over the window keeps the pointer free. The app can lock it again once you click in the window or return keyboard focus to it.
 - **Desktop peripherals**: Supports mouse side back/forward buttons and full numpad input (`NumLock`).
 
 ### Stylus & Pen Support
