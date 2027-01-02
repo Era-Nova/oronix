@@ -162,6 +162,12 @@ public final class WaylandWindowRegistry {
         WaylandWindowHost externalHost, surfaceOwner;
         Runnable launchWatchdog;
         Runnable balNotifTask;
+        private WeakReference<SessionManager.InstanceSession> session;
+
+        SessionManager.InstanceSession currentSession() {
+            SessionManager.InstanceSession owner = session == null ? null : session.get();
+            return owner != null && owner == SessionManager.getRunningSession(instanceId) ? owner : null;
+        }
 
         /** Constructed by the service thread, before OPEN enters the main queue. */
         WindowEntry(int winId, String title, String appId, int pid) {
@@ -175,7 +181,7 @@ public final class WaylandWindowRegistry {
                 : (!this.appId.isEmpty() ? this.appId : "Linux #" + winId);
         }
 
-        boolean acceptsLaunch() { return current() && (launchMeta == null || launchMeta.isCurrentSession()); }
+        boolean acceptsLaunch() { return current() && currentSession() != null; }
 
         boolean current() { return generation != 0 && generation == WaylandServer.currentGeneration(); }
 
@@ -425,6 +431,7 @@ public final class WaylandWindowRegistry {
             return "";
         }
         e.instanceId = owner;
+        e.session = new WeakReference<>(SessionManager.getRunningSession(owner));
         applyLaunchMetadata(e, app);
         return owner;
     }
@@ -749,7 +756,7 @@ public final class WaylandWindowRegistry {
             WindowEntry e = WINDOWS.get(winId);
             if (e == null) return;
             e.appId = appId != null ? appId : "";
-            if (!e.instanceId.isEmpty() && e.appKey.isEmpty()) {
+            if (e.acceptsLaunch() && e.appKey.isEmpty()) {
                 applyLaunchMetadata(e, null);
             } else {
                 if (!e.instanceId.isEmpty() && !e.iconReal) resolveWindowIcon(e);

@@ -70,14 +70,16 @@ public final class WindowTaskMatcher {
         }
 
         int activationScore(PendingCandidate p, String instanceId, String appKey, String appId) {
-            if (p.generation != generation || p.ts <= Math.max(openedAt, deliveredThrough) || p.ready == null
+            if (p.generation != generation || p.ts <= openedAt || p.ready == null
                     || instanceId == null || instanceId.isEmpty() || !instanceId.equals(p.instanceId)) return 0;
             return matchWindowScore(instanceId, appKey, appId, p.instanceId, p.appKey, p.wmClass, p.execBase);
         }
 
         private int score(PendingCandidate p, String instanceId, String appKey, String appId) {
             if (p.ts > openedAt) {
-                return p.ts <= activatedAt ? activationScore(p, instanceId, appKey, appId) : 0;
+                // A second ACTIVATE can satisfy a concurrent request. A metadata refresh cannot.
+                return activatedAt > deliveredThrough && p.ts <= activatedAt
+                    ? activationScore(p, instanceId, appKey, appId) : 0;
             }
             if (deliveredThrough >= openedAt || !instanceId.equals(p.instanceId)) return 0;
             // A second window from a known launcher cannot claim a same-name sibling.

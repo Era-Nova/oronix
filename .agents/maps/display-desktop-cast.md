@@ -12,7 +12,7 @@
 ## Window attribution
 
 - `AppProcessRunner` registers a `PendingLaunch` before fork. Revoke only that registration on failure or cancellation, including after splash handoff. Keep successful launches eligible after launcher exit. Require the original instance session and compositor run for insertion, splash handoff and matching. A peer may keep the same compositor alive across an instance restart. The desktop menu requests the launch once through the service.
-- `WaylandWindowRegistry` uses `WindowTaskMatcher` to choose the owner in order of Xwayland PID, Xwayland SID, running app (PID, PGID, SID), parent window, then sole running instance.
+- `WaylandWindowRegistry` uses `WindowTaskMatcher` to identify the instance in order of Xwayland PID, Xwayland SID, running app (PID, PGID, SID), parent window, then sole running instance.
 - Leave unknown owners empty until asynchronous `ProcInstanceMapper` resolution. Recheck the original OPEN or successful ACTIVATE when ownership or app ID arrives. Ordinary refreshes cannot claim newer requests.
 - Require the same nonempty instance. Prefer the native launch token for OPEN, otherwise score app IDs against the desktop key, WM class and executable for up to 30 s. Only an empty app ID may borrow a same-instance title and icon for 12 s. A hint grants no app key, projection priority or completion.
 - Route the window before delivering the selected token to `ShortcutLaunchActivity` and the touchpad start menu. A launcher exiting successfully may activate an existing matching window for its own token. Splash handoff reuses the registration without repeating completion.

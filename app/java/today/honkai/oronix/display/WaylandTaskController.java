@@ -778,7 +778,7 @@ public final class WaylandTaskController {
         int bestScore = 0;
         for (int i = 0; i < windows.size(); i++) {
             WaylandWindowRegistry.WindowEntry e = windows.valueAt(i);
-            if (!e.pendingBal || e.activity != null || e.instanceId.isEmpty() || !e.acceptsLaunch()) continue;
+            if (!e.pendingBal || e.activity != null || !e.acceptsLaunch()) continue;
             int sc = WindowTaskMatcher.matchWindowScore(
                 e.instanceId, e.appKey, e.appId, instId, appKey, wmClass, execBase);
             if (sc > bestScore || (sc > 0 && sc == bestScore && e.lastActiveSeq > best.lastActiveSeq)) {
@@ -1086,8 +1086,9 @@ public final class WaylandTaskController {
         WaylandServer.WINDOW_EVENTS.execute(() -> {
             WaylandWindowRegistry.WindowEntry e = WaylandWindowRegistry.WINDOWS.get(winId);
             if (e == null) return;
-            if (bringToFront(foregroundActivity(), e) && e.acceptsLaunch()) {
+            if (bringToFront(foregroundActivity(), e)) {
                 e.handoff.activatedAt = activatedAt;
+                if (!e.acceptsLaunch()) return;
                 WaylandWindowRegistry.PendingLaunch launch = WaylandWindowRegistry.PENDING_LAUNCHES.take(
                     e.handoff, e.instanceId, e.appKey, e.appId, SystemClock.elapsedRealtimeNanos());
                 if (launch != null) WaylandWindowRegistry.PENDING_LAUNCHES.deliver(launch);

@@ -139,6 +139,8 @@ public final class WindowTaskMatcherTest {
         check(queue.take(window, "A", "", "editor", 131) == null, "activation following OPEN cannot repeat it");
         check(window.activationScore(second, "A", "", "editor") == 0, "exit cannot claim a concurrent new window");
         WindowHandoff existing = new WindowHandoff(1, 50);
+        PendingCandidate concurrent = editor(1, 4, "A", 120);
+        queue.add(concurrent);
         existing.activatedAt = 140;
         check(queue.take(existing, "", "", "editor", 141) == null
             && queue.take(existing, "A", "", "", 142) == null, "activation waits for instance and metadata");
@@ -147,6 +149,9 @@ public final class WindowTaskMatcherTest {
         check(queue.take(existing, "A", "org.editor.desktop", "", 160) == second,
             "existing window activation accepts its canonical key");
         check(queue.take(existing, "A", "", "editor", 161) == null, "later launch needs another activation");
+        existing.activatedAt = 165;
+        check(queue.take(existing, "A", "", "editor", 166) == concurrent,
+            "a distinct activation can serve the other outstanding request");
         check(existing.activationScore(later, "", "", "editor") == 0
             && existing.activationScore(later, "B", "", "editor") == 0
             && existing.activationScore(later, "A", "", "editor") > 0, "activation requires the exact owner");
