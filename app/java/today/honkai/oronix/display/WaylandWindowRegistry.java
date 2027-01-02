@@ -157,12 +157,17 @@ public final class WaylandWindowRegistry {
         ImeEditor editor;
         final int clientPid;
         private ClientProcess client;
-        private WeakReference<SessionManager.InstanceSession> session;
         volatile boolean pointerLocked;
         WaylandActivity activity;
         WaylandWindowHost externalHost, surfaceOwner;
         Runnable launchWatchdog;
         Runnable balNotifTask;
+        private WeakReference<SessionManager.InstanceSession> session;
+
+        SessionManager.InstanceSession currentSession() {
+            SessionManager.InstanceSession owner = session == null ? null : session.get();
+            return owner != null && owner == SessionManager.getRunningSession(instanceId) ? owner : null;
+        }
 
         /** Constructed by the service thread, before OPEN enters the main queue. */
         WindowEntry(int winId, String title, String appId, int pid) {
@@ -558,9 +563,8 @@ public final class WaylandWindowRegistry {
     public static SessionManager.InstanceSession windowSession(WaylandServer.WindowSnapshot w) {
         WindowEntry e = getWindowEntry(w.winId);
         if (e == null || !e.current() || e.generation != w.generation || e.clientPid != w.clientPid
-                || e.client != w.client || e.isX11 != w.isX11 || e.session == null) return null;
-        SessionManager.InstanceSession owner = e.session.get();
-        return owner != null && owner == SessionManager.getRunningSession(w.instanceId) ? owner : null;
+                || e.client != w.client || e.isX11 != w.isX11 || !e.instanceId.equals(w.instanceId)) return null;
+        return e.currentSession();
     }
 
     /** Apply a worker observation only to the exact window and client it sampled. */
