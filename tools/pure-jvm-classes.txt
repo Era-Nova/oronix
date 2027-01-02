@@ -51,6 +51,7 @@ app/java/today/honkai/oronix/input/TrackpadLogic.java
 app/java/today/honkai/oronix/input/WaylandInputLogic.java
 app/java/today/honkai/oronix/platform/AppLaunchLifecycle.java
 app/java/today/honkai/oronix/platform/AudioFocusLogic.java
+app/java/today/honkai/oronix/platform/ClientProcess.java
 app/java/today/honkai/oronix/platform/DiagnosticsLogic.java
 app/java/today/honkai/oronix/platform/GuestEnvBuilder.java
 app/java/today/honkai/oronix/platform/GuestLaunchSpec.java

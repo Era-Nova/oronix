@@ -5,9 +5,10 @@
 
 ## Display ownership
 
-- `app/java/today/honkai/oronix/display/WaylandActivity.java` hosts a rootless window. `display/` owns surface lifetime, task matching, popups, viewport, HUD and external projection including the phone touchpad and tablet controls.
+- `app/java/today/honkai/oronix/display/WaylandActivity.java` hosts a rootless window. `display/` owns surface lifetime, application metadata, popups, viewport, HUD and external projection including the phone touchpad and tablet controls.
 - `app/java/today/honkai/oronix/desktop/DesktopHostActivity.java` hosts a desktop session. Bind the launch Intent and desktop host to the same instance session and compositor run. The desktop worker serializes WM attempts, IPC and shutdown. Release the session task after queued socket and child cleanup. `wm/oronix-wm-niri/` is the reference Linux peer.
-- Neither package may depend on `store/`. Keep task matching and display/desktop policy free of Android references. Trace launch, surface detach and close through `WaylandServer` when changing lifetime.
+- Neither package may depend on `store/`. Keep display and desktop policy free of Android references. Trace launch, surface detach and close through `WaylandServer` when changing lifetime.
+- `WindowTask` in `platform/` links only native clients in a live launch’s process group. Refresh group membership off MAIN while the list is open. Keep unmatched launches visible, including X11 launchers. Application metadata and SID can identify an app for display but never grant group control.
 
 ## Window attribution
 
@@ -32,7 +33,7 @@
 
 ## Known Debt (Do Not Imitate)
 
-`RunningTasksDialog` uses the heuristic matches from `WindowTaskMatcher` to select a launch token for termination. A window started from a terminal can share metadata with an unrelated managed application. A display match alone cannot establish process ownership.
+The X11 proxy exposes its own PID. An X11 window and a live launcher can appear as two tasks. Preserve direct access to the launcher until an individual client can be identified.
 
 `ShortcutLaunchActivity` checks the instance and app on window activation, but accepts any window-open event. A window from another instance can complete a pending shortcut launch.
 

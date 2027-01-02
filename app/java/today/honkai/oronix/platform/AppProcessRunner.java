@@ -41,7 +41,7 @@ public final class AppProcessRunner {
 
     public static final class RunningAppInfo {
         public final int token, pid;
-        public final String instanceId, instanceName, appKey, name, wmClass, execBase;
+        public final String instanceId, instanceName, appKey, name, execBase;
         public final long startTimeMs;
 
         private RunningAppInfo(int token, int pid, Instance inst, AppCatalog.LinuxApp app) {
@@ -51,7 +51,6 @@ public final class AppProcessRunner {
             instanceName = inst.name;
             appKey = app.key;
             name = app.name;
-            wmClass = app.wmClass;
             execBase = app.execBase;
             startTimeMs = System.currentTimeMillis();
         }
