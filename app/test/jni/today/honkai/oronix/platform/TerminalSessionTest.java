@@ -73,6 +73,10 @@ final class TerminalSessionTest {
     private static final class GuiEvents implements AppProcessRunner.LaunchListener {
         final BlockingQueue<String> events = new LinkedBlockingQueue<>();
 
+        @Override public void onLaunchWindow(int token) {
+            events.add(token + "/window");
+        }
+
         @Override public void onAppExited(int token, int code, String tail) {
             events.add(token + "/" + code + "/" + tail);
         }
@@ -149,6 +153,12 @@ final class TerminalSessionTest {
             awaitAppLine(owner.id, "gui-ready");
             List<AppProcessRunner.RunningAppInfo> live = AppProcessRunner.listRunningApps(owner.id);
             check(live.size() == 1 && live.get(0).token == running.token(), "wrong live GUI launcher");
+
+            int pid = live.get(0).pid;
+            check(AppProcessRunner.findRunningAppForProcess(pid, 0, 0).token == running.token()
+                    && AppProcessRunner.findRunningAppForProcess(0, pid, 0).token == running.token()
+                    && AppProcessRunner.findRunningAppForProcess(0, 0, pid).token == running.token(),
+                "window process match lost the launch token");
 
             starting.start("read -r input");
             created.get(3, TimeUnit.SECONDS);

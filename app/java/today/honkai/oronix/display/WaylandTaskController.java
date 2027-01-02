@@ -24,6 +24,7 @@ import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.LinuxService;
@@ -49,7 +50,6 @@ import today.honkai.oronix.x11.WaylandClipboardBridge;
 public final class WaylandTaskController {
     private static final String BAL_CHANNEL_ID = "oronix_wl_win";
     private static final int BAL_NOTIF_BASE = 2000;
-    private static final long HANDOFF_HOLD_MS = 3500L;
     private static final long LAUNCH_WATCHDOG_MS = 1500L;
     private static final long LEGACY_LIFT_BACKOFF_MS = 5000L;
 
@@ -80,7 +80,6 @@ public final class WaylandTaskController {
     private static int handoffWinId = 0;
     private static String handoffTitle = "";
     private static WaylandActivity handoffActivity = null;
-    private static WaylandWindowRegistry.PendingLaunch handoffLaunch = null;
     private static final Runnable handoffTimeoutTask = WaylandTaskController::finishHandoff;
 
     public interface DesktopStartMenuHost {
@@ -777,7 +776,7 @@ public final class WaylandTaskController {
         int bestScore = 0;
         for (int i = 0; i < windows.size(); i++) {
             WaylandWindowRegistry.WindowEntry e = windows.valueAt(i);
-            if (!e.pendingBal || e.activity != null || e.instanceId.isEmpty()) continue;
+            if (!e.pendingBal || e.activity != null || !e.acceptsLaunch()) continue;
             int sc = WindowTaskMatcher.matchWindowScore(
                 e.instanceId, e.appKey, e.appId, instId, appKey, wmClass, execBase);
             if (sc > bestScore || (sc > 0 && sc == bestScore && e.lastActiveSeq > best.lastActiveSeq)) {
@@ -788,23 +787,27 @@ public final class WaylandTaskController {
         return best != null && bringToFront(fg, best);
     }
 
-    /** Must be called on the main thread while fg is in the foreground (e.g. ShortcutLaunchActivity). */
-    public static boolean activateExistingWindow(Activity fg, String instId, String appKey,
-                                          String wmClass, String execBase) {
+    /** An exit-0 launcher can raise a pre-existing single-instance window without xdg-activation. */
+    public static boolean activateExistingWindow(Activity fg, int token) {
+        WaylandWindowRegistry.PendingLaunch launch =
+            WaylandWindowRegistry.PENDING_LAUNCHES.pending(token, SystemClock.elapsedRealtimeNanos());
+        if (launch == null) return false;
         SparseArray<WaylandWindowRegistry.WindowEntry> windows = WaylandWindowRegistry.WINDOWS;
         WaylandWindowRegistry.WindowEntry best = null;
         int bestScore = 0;
         for (int i = 0; i < windows.size(); i++) {
             WaylandWindowRegistry.WindowEntry e = windows.valueAt(i);
-            if (e.instanceId.isEmpty()) continue;
-            int sc = WindowTaskMatcher.matchWindowScore(
-                e.instanceId, e.appKey, e.appId, instId, appKey, wmClass, execBase);
+            if (!e.acceptsLaunch()) continue;
+            int sc = e.handoff.activationScore(launch, e.instanceId, e.appKey, e.appId);
             if (sc > bestScore || (sc > 0 && sc == bestScore && e.lastActiveSeq > best.lastActiveSeq)) {
                 best = e;
                 bestScore = sc;
             }
         }
-        return best != null && bringToFront(fg, best);
+        return best != null && bringToFront(fg, best)
+            && WaylandWindowRegistry.PENDING_LAUNCHES.activated(best.handoff, launch,
+                best.instanceId, best.appKey, best.appId, SystemClock.elapsedRealtimeNanos())
+            && WaylandWindowRegistry.PENDING_LAUNCHES.deliver(launch);
     }
 
     private static void launchWindow(Activity fg, WaylandWindowRegistry.WindowEntry e) {
@@ -899,29 +902,22 @@ public final class WaylandTaskController {
     }
 
     private static void beginHandoff(int winId, String title, WaylandActivity act,
-                                     WaylandWindowRegistry.PendingLaunch meta) {
+                                     WaylandWindowRegistry.PendingLaunch meta, long closedAt) {
         finishHandoff();
         handoffWinId = winId;
         handoffTitle = title != null ? title : "";
         handoffActivity = act;
         if (act != null) act.markHandoffPending();
-        if (meta != null && WaylandWindowRegistry.PENDING_LAUNCHES.requeue(meta, SystemClock.elapsedRealtime())) {
-            handoffLaunch = meta;
-        }
-        WaylandServer.MAIN.postDelayed(handoffTimeoutTask, HANDOFF_HOLD_MS);
+        if (meta != null) WaylandWindowRegistry.PENDING_LAUNCHES.requeue(meta, closedAt);
+        WaylandServer.MAIN.postDelayed(handoffTimeoutTask, WindowTaskMatcher.HANDOFF_HOLD_MS);
     }
 
     private static void finishHandoff() {
         WaylandServer.MAIN.removeCallbacks(handoffTimeoutTask);
         WaylandActivity act = handoffActivity;
-        WaylandWindowRegistry.PendingLaunch pl = handoffLaunch;
         handoffWinId = 0;
         handoffTitle = "";
         handoffActivity = null;
-        handoffLaunch = null;
-        if (pl != null) {
-            WaylandWindowRegistry.PENDING_LAUNCHES.remove(pl);
-        }
         if (act != null && !act.isFinishing() && !act.isDestroyed()) {
             act.closeFromServer();
         }
@@ -1012,12 +1008,14 @@ public final class WaylandTaskController {
                     deferBackgroundWindow(ctx, e, logInst);
                 }
             }
+            if (e.launchMeta != null) WaylandWindowRegistry.PENDING_LAUNCHES.deliver(e.launchMeta);
             WaylandWindowRegistry.notifyWindowOpened(winId, label, appId, logInst);
             WaylandWindowRegistry.notifyWindowChanged(winId);
         });
     }
 
     public static void onWindowClose(int winId) {
+        long closedAt = SystemClock.elapsedRealtimeNanos();
         WaylandServer.WINDOW_EVENTS.execute(() -> {
             SparseArray<WaylandWindowRegistry.WindowEntry> windows = WaylandWindowRegistry.WINDOWS;
             WaylandWindowRegistry.WindowEntry e = windows.get(winId);
@@ -1043,11 +1041,11 @@ public final class WaylandTaskController {
             if (e != null) {
                 AppLogStore.append(WaylandWindowRegistry.effectiveInstanceId(e), AppLogStore.CAT_EVENT, "wayland",
                     "Closed window #" + winId + " · " + e.title);
-                long ageMs = SystemClock.uptimeMillis() - e.openTimeMs;
+                long ageMs = TimeUnit.NANOSECONDS.toMillis(closedAt - e.handoff.openedAt);
                 if (projecting) {
                     if (e.launchMeta != null && WindowTaskMatcher.shouldHoldSplashHandoff(
                             closedParent, e.closeRequested, e.userInteracted, ageMs, hasNewer)) {
-                        beginHandoff(winId, e.title, null, e.launchMeta);
+                        beginHandoff(winId, e.title, null, e.launchMeta, closedAt);
                     }
                     if (e.activity != null) e.activity.closeFromServer();
                 } else if (dhOwnsClosed) {
@@ -1058,7 +1056,7 @@ public final class WaylandTaskController {
                             && (isActivityInForeground(e.activity) || !e.activity.hasBeenResumed()));
                     if (fgOrLaunching && WindowTaskMatcher.shouldHoldSplashHandoff(
                             e.parentWinId, e.closeRequested, e.userInteracted, ageMs, hasNewer)) {
-                        beginHandoff(winId, e.title, e.activity, e.launchMeta);
+                        beginHandoff(winId, e.title, e.activity, e.launchMeta, closedAt);
                     } else if (e.activity != null) {
                         e.activity.closeFromServer();
                     }
@@ -1075,11 +1073,16 @@ public final class WaylandTaskController {
     }
 
     public static void onWindowActivate(int winId) {
+        long activatedAt = SystemClock.elapsedRealtimeNanos();
         WaylandServer.WINDOW_EVENTS.execute(() -> {
             WaylandWindowRegistry.WindowEntry e = WaylandWindowRegistry.WINDOWS.get(winId);
             if (e == null) return;
             if (bringToFront(foregroundActivity(), e)) {
-                WaylandWindowRegistry.notifyWindowActivated(winId, e.appKey, e.appId, e.instanceId);
+                e.handoff.activatedAt = activatedAt;
+                if (!e.acceptsLaunch()) return;
+                WaylandWindowRegistry.PendingLaunch launch = WaylandWindowRegistry.PENDING_LAUNCHES.take(
+                    e.handoff, e.instanceId, e.appKey, e.appId, SystemClock.elapsedRealtimeNanos());
+                if (launch != null) WaylandWindowRegistry.PENDING_LAUNCHES.deliver(launch);
             }
         });
     }

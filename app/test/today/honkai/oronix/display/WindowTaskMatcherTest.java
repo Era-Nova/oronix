@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import today.honkai.oronix.I18n;
 import today.honkai.oronix.display.WindowTaskMatcher.PendingCandidate;
+import today.honkai.oronix.display.WindowTaskMatcher.PendingQueue;
+import today.honkai.oronix.display.WindowTaskMatcher.WindowHandoff;
 
 public final class WindowTaskMatcherTest {
     private static int passed = 0;
@@ -30,35 +32,25 @@ public final class WindowTaskMatcherTest {
             && WindowTaskMatcher.resolveAuthoritativeInstance(null, null, null, null, null).isEmpty(),
             "no known owner leaves the window unattributed");
 
-        PendingCandidate a = new PendingCandidate(1, "A", "Editor", "editor-bin", 1_000);
-        PendingCandidate b = new PendingCandidate(1, "B", "Editor", "editor-bin", 2_000);
-        List<PendingCandidate> pending = new ArrayList<>(List.of(a, b));
-        String owner = WindowTaskMatcher.resolveAuthoritativeInstance("", "", "B", "", "");
-        int index = match(pending, owner, "editor", 3_000);
-        check(index == 1 && pending.remove(index) == b && pending.equals(List.of(a)),
-            "B's native editor opens first and leaves A's identical launch queued");
-        String x11 = WindowTaskMatcher.resolveAuthoritativeInstance("B", "", "A", "", "");
-        check(match(pending, x11, "editor", 3_000) == -1 && match(pending, x11, "", 3_000) == -1,
-            "X11 ownership excludes both app ID matches and recent launches from A");
-        check(match(pending, "", "editor", 3_000) == -1 && match(pending, null, null, 3_000) == -1,
-            "unknown owner cannot claim even the only pending launch");
-        check(match(pending, "A", "org.example.EDITOR", 15_000) == 0,
-            "late /proc owner can still claim A by WM class substring");
-        check(match(pending, "A", "EDITOR-BIN", 31_000) == 0
-            && match(pending, "A", "editor", 31_001) == -1,
-            "exec basename matches through 30 seconds and all metadata expires after that");
+        PendingQueue<PendingCandidate> queue = new PendingQueue<>(() -> 1, p -> true);
+        PendingCandidate a = editor(1, 1, "A", 1_000);
+        PendingCandidate b = editor(1, 2, "B", 2_000);
+        queue.add(a);
+        queue.add(b);
+        WindowHandoff window = new WindowHandoff(1, 3_000);
+        check(queue.take(window, "", "", "editor", 3_000) == null
+            && queue.take(window, null, "", "editor", 3_000) == null,
+            "unknown owner cannot claim a launch");
+        check(queue.take(window, "B", "", "org.example.EDITOR", 10_000) == b,
+            "late /proc owner takes only B's editor");
+        check(queue.take(window, "B", "", "editor", 10_001) == null, "metadata cannot repeat delivery");
+        check(take(queue, 1, "B", "editor", 10_002) == null, "X11 B cannot claim A's editor");
+        check(take(queue, 1, "A", "EDITOR-BIN", 30_000_001_000L) == a, "exec basename valid through 30s");
+        queue.add(a);
+        check(take(queue, 1, "A", "editor", 30_000_001_001L) == null, "expires beyond 30s");
 
-        String sole = WindowTaskMatcher.resolveAuthoritativeInstance("", "", "", "", "A");
-        check(match(pending, sole, null, 13_000) == 0 && match(pending, sole, "unrelated", 13_001) == -1,
-            "single-instance fallback includes 12 seconds and expires immediately after");
-        PendingCandidate other = new PendingCandidate(1, "A", "Viewer", "view", 1_500);
-        check(match(List.of(a, other, b), "A", "unknown", 3_000) == 1,
-            "fallback selects the newest launch within A despite a newer B launch");
-        check(match(List.of(a, other, b), "A", "editor", 3_000) == 0,
-            "matching metadata beats a more recent fallback");
-        check(match(List.of(a, b, a), "A", "editor", 3_000) == 0,
-            "matching launches within an instance retain FIFO order");
-        check(match(List.of(a, b), "B", "editor", 1_999) == -1,
+        queue.add(editor(1, 3, "A", 40_000_000_000L));
+        check(take(queue, 1, "A", "editor", 39_000_000_000L) == null,
             "future timestamps cannot supply a match");
 
         WindowTaskMatcher.AppMatchInput[] editors = {
@@ -76,65 +68,158 @@ public final class WindowTaskMatcherTest {
             "native task links prefer PID over PGID and PGID over SID");
     }
 
-    private static int match(List<PendingCandidate> pending, String instance, String appId, long now) {
-        return WindowTaskMatcher.matchPendingLaunchIndex(pending, instance, appId, now, 30_000, 12_000);
+    private static PendingCandidate editor(long generation, int token, String instance, long now) {
+        return new PendingCandidate(generation, token, instance, "org.editor.desktop", "Editor", "editor-bin",
+            now, ignored -> {});
+    }
+
+    private static PendingCandidate take(PendingQueue<PendingCandidate> queue, long generation,
+                                         String instance, String appId, long now) {
+        return queue.take(new WindowHandoff(generation, now), instance, "", appId, now);
+    }
+
+    private static void testLateMetadata() {
+        PendingQueue<PendingCandidate> queue = new PendingQueue<>(() -> 1, p -> true);
+        PendingCandidate first = editor(1, 1, "A", 100);
+        PendingCandidate other = new PendingCandidate(1, 2, "A", "view.desktop", "Viewer", "view", 110, n -> {});
+        queue.add(first);
+        queue.add(other);
+        queue.add(editor(1, 3, "B", 120));
+        WindowHandoff window = new WindowHandoff(1, 130);
+        check(queue.hint(window, "", "", 140) == null && queue.hint(window, "A", "unrelated", 140) == null,
+            "only anonymous windows of a known instance can borrow metadata");
+        check(queue.hint(window, "A", "", 12_000_000_110L) == other
+                && queue.hint(window, "A", "", 12_000_000_111L) == null,
+            "the newest same-instance label is available for twelve seconds");
+        check(queue.take(window, "A", "", "", 150) == null
+                && queue.take(window, "A", "", "EditorExtra", 160) == null,
+            "neither missing IDs nor WM class substrings complete launches");
+        check(queue.take(window, "A", "", "org.example.EDITOR", 170) == first
+                && queue.pending(other.token, 170) == other, "late app ID overrides the hint without stealing it");
+        WindowHandoff old = new WindowHandoff(1, 90);
+        check(queue.take(old, "A", "", "view", 180) == null && queue.hint(old, "A", "", 180) == null,
+            "ordinary refresh on an older window ignores later launches");
+        check(queue.take(window, "A", "", "view", 190) == null, "one OPEN delivers once");
+        check(take(queue, 1, "A", "view", 200) == other, "hint remains available for its own window");
+    }
+
+    private static void testLaunchIdentity() {
+        List<Integer> ready = new ArrayList<>();
+        PendingQueue<PendingCandidate> queue = new PendingQueue<>(() -> 1, p -> true);
+        PendingCandidate first = editor(1, 1, "A", 100);
+        PendingCandidate second = new PendingCandidate(1, 2, "A", "editor.desktop", "editor", "", 110, ready::add);
+        queue.add(first);
+        queue.add(second);
+        WindowHandoff window = new WindowHandoff(1, 120);
+        window.processToken = second.token;
+        check(queue.take(window, "B", "", "", 130) == null, "process token cannot override the owner");
+        check(queue.take(window, "A", "", "unrelated", 130) == second, "process token outranks app ID and FIFO");
+        queue.deliver(second);
+        WindowHandoff sibling = new WindowHandoff(1, 140);
+        sibling.processToken = second.token;
+        check(queue.take(sibling, "A", "", "editor", 150) == null, "known process cannot take another request");
+        check(queue.requeue(second, 160), "splash requeues the same registration");
+        WindowHandoff main = new WindowHandoff(1, 170);
+        check(queue.take(main, "A", "", "", 170) == null, "anonymous main window waits for metadata");
+        main.processToken = second.token;
+        check(queue.take(main, "A", "", "", 175) == second, "splash passes metadata after attribution");
+        queue.deliver(second);
+        check(ready.equals(List.of(2)), "splash and main notify only once");
+        check(take(queue, 1, "A", "editor", 180) == first, "same-name sibling remains pending");
+        queue.requeue(second, 200);
+        PendingCandidate retry = editor(1, 3, "A", 210);
+        queue.add(retry);
+        check(take(queue, 1, "A", "editor", 220) == retry, "a splash cannot claim a same-name retry");
+        check(take(queue, 1, "A", "editor", 3_500_000_201L) == null, "splash handoff expires");
+    }
+
+    private static void testActivation() {
+        PendingQueue<PendingCandidate> queue = new PendingQueue<>(() -> 1, p -> true);
+        PendingCandidate first = editor(1, 1, "A", 100);
+        PendingCandidate second = editor(1, 2, "A", 110);
+        queue.add(first);
+        queue.add(second);
+        WindowHandoff window = new WindowHandoff(1, 120);
+        check(queue.take(window, "A", "", "editor", 121) == first, "equal matches retain FIFO");
+        window.activatedAt = 130;
+        check(queue.take(window, "A", "", "editor", 131) == null, "activation following OPEN cannot repeat it");
+        check(window.activationScore(second, "A", "", "editor") == 0, "exit cannot claim a concurrent new window");
+        WindowHandoff existing = new WindowHandoff(1, 50);
+        PendingCandidate concurrent = editor(1, 4, "A", 120);
+        queue.add(concurrent);
+        existing.activatedAt = 140;
+        check(queue.take(existing, "", "", "editor", 141) == null
+            && queue.take(existing, "A", "", "", 142) == null, "activation waits for instance and metadata");
+        PendingCandidate later = editor(1, 3, "A", 150);
+        queue.add(later);
+        check(queue.take(existing, "A", "org.editor.desktop", "", 160) == second,
+            "existing window activation accepts its canonical key");
+        check(queue.take(existing, "A", "", "editor", 161) == null, "later launch needs another activation");
+        existing.activatedAt = 165;
+        check(queue.take(existing, "A", "", "editor", 166) == concurrent,
+            "a distinct activation can serve the other outstanding request");
+        check(existing.activationScore(later, "", "", "editor") == 0
+            && existing.activationScore(later, "B", "", "editor") == 0
+            && existing.activationScore(later, "A", "", "editor") > 0, "activation requires the exact owner");
+        check(queue.activated(existing, later, "A", "", "editor", 170) && queue.pending(later.token, 171) == null,
+            "successful launcher fallback consumes its own token");
     }
 
     private static void testPendingGenerations() {
         long[] live = {1};
-        WindowTaskMatcher.PendingQueue<PendingCandidate> queue = new WindowTaskMatcher.PendingQueue<>(() -> live[0], p -> true);
-        PendingCandidate old = new PendingCandidate(1, "A", "Editor", "", 100);
+        PendingQueue<PendingCandidate> queue = new PendingQueue<>(() -> live[0], p -> true);
+        PendingCandidate old = editor(1, 1, "A", 100);
         queue.add(old);
         live[0] = 2;
-        check(queue.take(2, "A", "Editor", 200) == null, "new window cannot consume previous launch");
-        PendingCandidate first = new PendingCandidate(2, "A", "Editor", "", 201);
+        check(take(queue, 2, "A", "Editor", 200) == null, "new window cannot consume previous launch");
+        PendingCandidate first = editor(2, 2, "A", 201);
         queue.add(first);
-        for (int i = 1; i < 8; ++i) queue.add(new PendingCandidate(2, "A", "Editor", "", 201 + i));
+        for (int i = 1; i < 8; ++i) queue.add(editor(2, 2 + i, "A", 201 + i));
         queue.add(old);
         queue.clear(1);
-        check(queue.take(1, "A", "Editor", 210) == null, "late previous window cannot consume new launch");
-        check(queue.take(2, "A", "Editor", 210) == first, "late splash cannot evict new launch at capacity");
+        check(take(queue, 1, "A", "Editor", 210) == null, "late previous window cannot consume new launch");
+        check(take(queue, 2, "A", "Editor", 210) == first, "late splash cannot evict new launch at capacity");
         queue.clear(2);
-        check(queue.take(2, "A", "Editor", 211) == null, "cleanup retires its generation");
+        check(take(queue, 2, "A", "Editor", 211) == null, "cleanup retires its generation");
     }
 
     private static void testSessionReplacement() {
         // Instance B keeps the compositor running while instance A restarts.
-        PendingCandidate old = new PendingCandidate(1, "A", "Editor", "", 100);
-        PendingCandidate splash = new PendingCandidate(1, "A", "Viewer", "", 101);
-        PendingCandidate other = new PendingCandidate(1, "B", "Editor", "", 102);
+        PendingCandidate old = editor(1, 1, "A", 100);
+        PendingCandidate splash = new PendingCandidate(1, 2, "A", "view.desktop", "Viewer", "", 101, n -> {});
+        PendingCandidate other = editor(1, 3, "B", 102);
         List<PendingCandidate> live = new ArrayList<>(List.of(old, splash, other));
-        WindowTaskMatcher.PendingQueue<PendingCandidate> queue =
-            new WindowTaskMatcher.PendingQueue<>(() -> 1, live::contains);
+        PendingQueue<PendingCandidate> queue =
+            new PendingQueue<>(() -> 1, live::contains);
         queue.add(old);
         queue.add(splash);
         queue.add(other);
-        check(queue.take(1, "A", "Viewer", 103) == splash, "splash belongs to the first session");
+        check(take(queue, 1, "A", "Viewer", 103) == splash, "splash belongs to the first session");
         live.remove(old);
         live.remove(splash);
         check(!queue.requeue(splash, 104), "old splash cannot rejoin a replacement session");
-        check(queue.take(1, "A", "Editor", 105) == null, "old launcher cannot label a new window");
-        PendingCandidate fresh = new PendingCandidate(1, "A", "Editor", "", 106);
+        check(take(queue, 1, "A", "Editor", 105) == null, "old launcher cannot label a new window");
+        PendingCandidate fresh = editor(1, 4, "A", 106);
         live.add(fresh);
         queue.add(fresh);
         queue.add(old);
-        check(queue.take(1, "A", "Editor", 107) == fresh, "replacement launch retained");
-        check(queue.take(1, "B", "Editor", 107) == other, "other session unaffected");
+        check(take(queue, 1, "A", "Editor", 107) == fresh, "replacement launch retained");
+        check(take(queue, 1, "B", "Editor", 107) == other, "other session unaffected");
     }
 
     private static void testPendingRevocation() {
         long[] live = {1};
-        WindowTaskMatcher.PendingQueue<PendingCandidate> queue = new WindowTaskMatcher.PendingQueue<>(() -> live[0], p -> true);
-        PendingCandidate first = new PendingCandidate(1, "A", "Editor", "", 100);
-        PendingCandidate second = new PendingCandidate(1, "A", "Editor", "", 101);
+        PendingQueue<PendingCandidate> queue = new PendingQueue<>(() -> live[0], p -> true);
+        PendingCandidate first = editor(1, 1, "A", 100);
+        PendingCandidate second = editor(1, 2, "A", 101);
         WindowTaskMatcher.PendingRegistration cancel = queue.add(first);
         queue.add(second);
-        check(queue.take(1, "A", "editor", 110) == first, "splash consumes first launch");
+        check(take(queue, 1, "A", "editor", 110) == first, "splash consumes first launch");
         check(queue.requeue(first, 120), "splash can restore a successful launch");
         cancel.revoke();
         cancel.revoke();
-        check(queue.take(1, "A", "editor", 130) == second, "cancel leaves identical sibling intact");
-        check(queue.take(1, "A", "editor", 130) == null, "cancel removes restored launch");
+        check(take(queue, 1, "A", "editor", 130) == second, "cancel leaves identical sibling intact");
+        check(take(queue, 1, "A", "editor", 130) == null, "cancel removes restored launch");
         check(!queue.requeue(first, 140), "late splash cannot resurrect revoked launch");
         live[0] = 2;
         check(!queue.requeue(second, 150), "old splash cannot cross generations");
@@ -168,6 +253,9 @@ public final class WindowTaskMatcherTest {
 
     public static void main(String[] args) {
         testWindowAttribution();
+        testLateMetadata();
+        testLaunchIdentity();
+        testActivation();
         testPendingGenerations();
         testSessionReplacement();
         testPendingRevocation();

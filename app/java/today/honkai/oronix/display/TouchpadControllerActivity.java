@@ -134,7 +134,6 @@ public final class TouchpadControllerActivity extends Activity
 
     private final WaylandServer.WindowListener winListener = new WaylandServer.WindowListener() {
         @Override public void onWindowOpened(int id, String t, String appId, String instId) {
-            clearMatchedPendingStartLaunches(instId, appId);
             if (isAlive()) refreshWindowDock();
         }
         @Override public void onWindowClosed(int id) { if (isAlive()) refreshWindowDock(); }
@@ -146,14 +145,17 @@ public final class TouchpadControllerActivity extends Activity
     };
 
     private final AppProcessRunner.LaunchListener startMenuLaunchListener = new AppProcessRunner.LaunchListener() {
+        @Override public void onLaunchWindow(int token) {
+            pendingStartLaunches.remove(token);
+        }
+
         @Override public void onAppExited(int token, int exitCode, String tail) {
             PendingStartLaunch psl = pendingStartLaunches.get(token);
             if (psl == null) return;
             pendingStartLaunches.remove(token);
             if (!isAlive()) return;
             if (exitCode == 0) {
-                WaylandServer.activateExistingWindow(TouchpadControllerActivity.this,
-                    psl.instId, psl.app.key, psl.app.wmClass, psl.app.execBase);
+                WaylandTaskController.activateExistingWindow(TouchpadControllerActivity.this, token);
                 return;
             }
             String msg;
@@ -780,18 +782,6 @@ public final class TouchpadControllerActivity extends Activity
             if (w.winId == activeWinId && !w.instanceId.isEmpty()) return w.instanceId;
         }
         return "";
-    }
-
-    private void clearMatchedPendingStartLaunches(String instId, String appId) {
-        long now = SystemClock.uptimeMillis();
-        for (int i = pendingStartLaunches.size() - 1; i >= 0; i--) {
-            PendingStartLaunch psl = pendingStartLaunches.valueAt(i);
-            if (psl == null || (now - psl.launchedAtMs) > 30_000L
-                    || WindowTaskMatcher.matchWindowScore(instId, "", appId, psl.instId,
-                        psl.app.key, psl.app.wmClass, psl.app.execBase) > 0) {
-                pendingStartLaunches.removeAt(i);
-            }
-        }
     }
 
     private void launchAppFromStartMenu(Instance inst, AppCatalog.LinuxApp app) {

@@ -17,6 +17,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - 修复终端和应用启动时可能收到无效显示地址或其他实例音频端口的问题
   - 自定义整个 `/run/user/0` 时不再启动内置图形和音频服务或挂载 GPU 垫片。仅当运行目录可用且明确绑定了 `wayland-0` 时才自动设置显示地址
   - 自定义运行目录或单独绑定 `/run/user/0/bus` 时，由用户配置会话总线。内置文件选择器沿用所属会话的显示设置
+- 修复无关窗口导致快捷方式提前结束、触控板开始菜单一次清除多个同名启动请求的问题
+  - 窗口所属实例或应用标识稍后才确定时，重新匹配原启动请求。已有的单实例应用窗口激活后也能完成启动
 
 ### English
 
@@ -28,6 +30,8 @@ For older releases (`v0.3.0` – `v0.5.10`), see [`docs/changelogs/v0.3-v0.5.md`
 - Fixed terminals and apps receiving an unavailable display address or another instance’s audio port
   - Binding a custom `/run/user/0` no longer starts built-in graphics or audio services or mounts GPU shims. Automatic display setup requires a usable runtime and a `wayland-0` socket bind
   - Users manage the session bus when binding their own runtime or `/run/user/0/bus`. The native file chooser inherits the session’s display settings
+- Fixed unrelated windows dismissing shortcut launches and one window clearing multiple launches of the same app from the touchpad Start menu
+  - Oronix rechecks the original launch when a window’s instance or app ID becomes available. Activating an existing window can also complete a single-instance app launch
 
 ## v0.7.1 (2026-12-31)
 

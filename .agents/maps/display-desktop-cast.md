@@ -12,8 +12,10 @@
 ## Window attribution
 
 - `AppProcessRunner` registers a `PendingLaunch` before fork. Revoke only that registration on failure or cancellation, including after splash handoff. Keep successful launches eligible after launcher exit. Require the original instance session and compositor run for insertion, splash handoff and matching. A peer may keep the same compositor alive across an instance restart. The desktop menu requests the launch once through the service.
-- `WaylandWindowRegistry` uses `WindowTaskMatcher` to choose the owner in order of Xwayland PID, Xwayland SID, running app (PID, PGID, SID), parent window, then sole running instance.
-- Leave unknown owners empty until asynchronous `ProcInstanceMapper` resolution. Consume metadata only within the identified instance, matching app ID for up to 30 s or falling back to its latest launch within 12 s.
+- `WaylandWindowRegistry` uses `WindowTaskMatcher` to identify the instance in order of Xwayland PID, Xwayland SID, running app (PID, PGID, SID), parent window, then sole running instance.
+- Leave unknown owners empty until asynchronous `ProcInstanceMapper` resolution. Recheck the original OPEN or successful ACTIVATE when ownership or app ID arrives. Ordinary refreshes cannot claim newer requests.
+- Require the same nonempty instance. Prefer the native launch token for OPEN, otherwise score app IDs against the desktop key, WM class and executable for up to 30 s. Only an empty app ID may borrow a same-instance title and icon for 12 s. A hint grants no app key, projection priority or completion.
+- Route the window before delivering the selected token to `ShortcutLaunchActivity` and the touchpad start menu. A launcher exiting successfully may activate an existing matching window for its own token. A timeout withdraws only the window request. Splash metadata remains eligible for 3.5 s after close, even after the Android host retires.
 
 ## Android routing and lifecycle
 
@@ -33,8 +35,6 @@
 ## Known Debt (Do Not Imitate)
 
 `RunningTasksDialog` uses the heuristic matches from `WindowTaskMatcher` to select a launch token for termination. A window started from a terminal can share metadata with an unrelated managed application. A display match alone cannot establish process ownership.
-
-`ShortcutLaunchActivity` checks the instance and app on window activation, but accepts any window-open event. A window from another instance can complete a pending shortcut launch.
 
 The 600 ms background activity launch grace period masks false alerts when secondary dialogs arrive during another window’s pause/resume transition. Preserve that behavior. If races recur, model the in-flight launch and its outcome explicitly before adjusting timers.
 

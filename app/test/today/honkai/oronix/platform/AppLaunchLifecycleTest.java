@@ -81,6 +81,25 @@ public final class AppLaunchLifecycleTest {
             "cancel while waiting for a background window must revoke once");
     }
 
+    private void testWindowTimeout() {
+        SessionTasks tasks = new SessionTasks(sessions, start("A"));
+        AppLaunchLifecycle<String> slow = prepare("A", tasks);
+        slow.withdrawWindowRequest();
+        check(slow.beginSpawn(() -> { throw new AssertionError("registered after timeout"); }),
+            "window timeout cancelled the process");
+        slow.publish("slow", () -> {});
+        slow.finish();
+
+        AppLaunchLifecycle<String> live = prepare("A", tasks);
+        live.beginSpawn(() -> () -> actions.add("withdraw"));
+        live.publish("child", () -> {});
+        live.withdrawWindowRequest();
+        check(live.active() && actions.equals(List.of("withdraw")), "timeout stopped the child");
+        live.cancelRequest();
+        check(actions.equals(List.of("withdraw", "child")), "stop did not retain the original child");
+        live.finish();
+    }
+
     private void testInstanceDrain() throws Exception {
         Object first = start("A");
         SessionTasks a = new SessionTasks(sessions, first);
@@ -167,6 +186,7 @@ public final class AppLaunchLifecycleTest {
     public static void main(String[] args) throws Exception {
         new AppLaunchLifecycleTest().testCancellation();
         new AppLaunchLifecycleTest().testFailuresAndSuccess();
+        new AppLaunchLifecycleTest().testWindowTimeout();
         new AppLaunchLifecycleTest().testInstanceDrain();
         new AppLaunchLifecycleTest().testDesktopDrain();
         new AppLaunchLifecycleTest().testExceptionalDrain();

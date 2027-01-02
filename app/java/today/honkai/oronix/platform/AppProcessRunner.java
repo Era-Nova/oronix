@@ -35,6 +35,7 @@ public final class AppProcessRunner {
         new CopyOnWriteArrayList<>();
 
     public interface LaunchListener {
+        void onLaunchWindow(int token);
         void onAppExited(int token, int exitCode, String tail);
         void onLaunchError(int token, String error);
     }
@@ -71,9 +72,11 @@ public final class AppProcessRunner {
     private AppProcessRunner() {}
 
     public static final class RunningAppMatch {
+        public final int token;
         public final String instanceId, appKey, name;
 
         private RunningAppMatch(RunningAppInfo app) {
+            token = app.token;
             instanceId = app.instanceId;
             appKey = app.appKey;
             name = app.name;
@@ -159,6 +162,13 @@ public final class AppProcessRunner {
         if (launch != null && launch.reject()) notifyLaunchError(token, err);
     }
 
+    /** MAIN, after routing the window while the launching activity is still in front. */
+    private static void notifyLaunchWindow(int token) {
+        for (LaunchListener l : LAUNCH_LISTENERS) {
+            try { l.onLaunchWindow(token); } catch (Throwable ignored) {}
+        }
+    }
+
     private static void notifyLaunchError(int token, String err) {
         AppLogStore.append("", AppLogStore.CAT_EVENT, "launch", "Launch failed: " + err);
         for (LaunchListener l : LAUNCH_LISTENERS) {
@@ -239,7 +249,8 @@ public final class AppProcessRunner {
 
         Bitmap launchIcon = icon;
         if (!request.beginSpawn(() -> WaylandWindowRegistry.registerPendingLaunch(
-                launch.generation, sess, app.key, app.wmClass, app.execBase, app.name, launchIcon)::revoke)) return;
+                launch.generation, sess, request.token, app.key, app.wmClass, app.execBase,
+                app.name, launchIcon, AppProcessRunner::notifyLaunchWindow)::revoke)) return;
         if (!launch.valid() || !request.active()) {
             request.failed(I18n.t(S.svc_err_wayland));
             return;
