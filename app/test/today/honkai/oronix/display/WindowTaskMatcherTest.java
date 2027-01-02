@@ -127,6 +127,9 @@ public final class WindowTaskMatcherTest {
         check(ready.equals(List.of(2)), "splash and main notify only once");
         check(take(queue, 1, "A", "editor", 180) == first, "same-name sibling remains pending");
         queue.requeue(second, 200);
+        PendingCandidate retry = editor(1, 3, "A", 210);
+        queue.add(retry);
+        check(take(queue, 1, "A", "editor", 220) == retry, "a splash cannot claim a same-name retry");
         check(take(queue, 1, "A", "editor", 3_500_000_201L) == null, "splash handoff expires");
     }
 

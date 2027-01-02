@@ -161,7 +161,7 @@ public final class WindowTaskMatcher {
             return null;
         }
 
-        /** Only OPEN and successful activation create opportunities. Equal scores retain FIFO. */
+        /** For equal matches, waiting requests precede splash metadata. Keep FIFO within each. */
         synchronized T take(WindowHandoff window, String instanceId, String appKey, String appId, long now) {
             if (instanceId == null || instanceId.isEmpty() || window.generation == 0
                     || window.generation != current.getAsLong()) return null;
@@ -171,7 +171,8 @@ public final class WindowTaskMatcher {
             for (T p : entries) {
                 if (p.ts > now) continue;
                 int score = window.score(p, instanceId, appKey, appId);
-                if (score > bestScore) {
+                if (score > bestScore || (score == bestScore && best != null
+                        && best.ready == null && p.ready != null)) {
                     best = p;
                     bestScore = score;
                 }
